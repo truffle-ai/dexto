@@ -156,6 +156,173 @@ describe('sharing reads over the Dexto MCP', () => {
         await rm(path.dirname(dir), { recursive: true, force: true });
     });
 
+    it('approves a pending Site request after explicit consent', async () => {
+        const result = { requestId: 'request-1', decision: 'approved' };
+        replies = [{ result }];
+        expect(
+            await cli(
+                'workspace',
+                'share',
+                'approve-request',
+                'site-1',
+                'request-1',
+                '--yes',
+                '--json'
+            ),
+            stderr
+        ).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_share',
+                arguments: {
+                    action: 'approve_request',
+                    kind: 'site',
+                    id: 'site-1',
+                    requestId: 'request-1',
+                    confirm: true,
+                },
+            },
+        ]);
+        expect(output()).toEqual(result);
+    });
+
+    it('denies a pending Site request after explicit consent', async () => {
+        const result = { requestId: 'request-1', decision: 'denied' };
+        replies = [{ result }];
+        expect(
+            await cli(
+                'workspace',
+                'share',
+                'deny-request',
+                'site-1',
+                'request-1',
+                '--yes',
+                '--json'
+            ),
+            stderr
+        ).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_share',
+                arguments: {
+                    action: 'deny_request',
+                    kind: 'site',
+                    id: 'site-1',
+                    requestId: 'request-1',
+                    confirm: true,
+                },
+            },
+        ]);
+        expect(output()).toEqual(result);
+    });
+
+    it('requires consent for both Site request decisions and never calls after refusal', async () => {
+        for (const action of ['approve-request', 'deny-request']) {
+            stderr = '';
+            expect(await cli('workspace', 'share', action, 'site-1', 'request-1', '--json')).toBe(
+                4
+            );
+            expect(stderr).toContain('--yes');
+            prompt = async () => 'no';
+            expect(await cli('workspace', 'share', action, 'site-1', 'request-1', '--json')).toBe(
+                4
+            );
+            prompt = null;
+        }
+        expect(calls).toEqual([]);
+    });
+
+    it('sends confirmation after interactive consent and makes no call if the prompt fails', async () => {
+        prompt = async () => 'yes';
+        replies = [{ result: { requestId: 'request-1', decision: 'approved' } }];
+        expect(
+            await cli('workspace', 'share', 'approve-request', 'site-1', 'request-1', '--json'),
+            stderr
+        ).toBe(0);
+        expect(calls[0]?.arguments).toEqual({
+            action: 'approve_request',
+            kind: 'site',
+            id: 'site-1',
+            requestId: 'request-1',
+            confirm: true,
+        });
+        calls = [];
+        prompt = async () => {
+            throw new Error('Prompt unavailable');
+        };
+        expect(
+            await cli('workspace', 'share', 'approve-request', 'site-1', 'request-1', '--json')
+        ).not.toBe(0);
+        expect(calls).toEqual([]);
+    });
+
+    it('previews both Site request decisions without consent or a call', async () => {
+        for (const [command, action] of [
+            ['approve-request', 'approve_request'],
+            ['deny-request', 'deny_request'],
+        ] as const) {
+            stdout = '';
+            expect(
+                await cli(
+                    'workspace',
+                    'share',
+                    command,
+                    'site-1',
+                    'request-1',
+                    '--dry-run',
+                    '--json'
+                ),
+                stderr
+            ).toBe(0);
+            expect(output()).toEqual({
+                dryRun: true,
+                tool: 'dexto_share',
+                arguments: { action, kind: 'site', id: 'site-1', requestId: 'request-1' },
+            });
+        }
+        expect(calls).toEqual([]);
+    });
+
+    it('reports a server refusal and missing Site write scope for decisions', async () => {
+        replies = [
+            {
+                error: {
+                    code: -32003,
+                    message: 'Missing required scope: sites:write',
+                    data: { kind: 'forbidden', scope: 'sites:write' },
+                },
+            },
+        ];
+        expect(
+            await cli(
+                'workspace',
+                'share',
+                'approve-request',
+                'site-1',
+                'request-1',
+                '--yes',
+                '--json'
+            )
+        ).toBe(3);
+        expect(stderr).toContain('--scope sites:write');
+        stderr = '';
+        replies = [
+            { error: { code: -32004, message: 'Request not found.', data: { kind: 'not_found' } } },
+        ];
+        expect(
+            await cli(
+                'workspace',
+                'share',
+                'deny-request',
+                'site-1',
+                'request-1',
+                '--yes',
+                '--json'
+            )
+        ).toBe(5);
+        expect(stderr).toContain('Request not found.');
+    });
+
     it('shares a Project with the organization after explicit consent', async () => {
         const result = { created: true, organizationId: 'org-1', title: 'Plan' };
         replies = [{ result }];
@@ -545,6 +712,32 @@ describe('sharing reads over the Dexto MCP', () => {
     });
 
     describe('workspace share access', () => {
+        it('shows pending Site request IDs and requesters in text and JSON', async () => {
+            const requests = [
+                {
+                    id: 'request-1',
+                    userId: 'user-1',
+                    name: 'Bo',
+                    email: 'bo@example.com',
+                    note: null,
+                    createdAt: '2026-11-20T00:00:00.000Z',
+                },
+            ];
+            const siteAccess = { ...access, title: 'Site', requests };
+            terminal = true;
+            replies = [{ result: siteAccess }];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            expect(stdout).toContain('request-1');
+            expect(stdout).toContain('Bo <bo@example.com>');
+            stdout = '';
+            replies = [{ result: siteAccess }];
+            expect(
+                await cli('workspace', 'share', 'access', 'site', 'site-1', '--json'),
+                stderr
+            ).toBe(0);
+            expect(output()).toEqual(siteAccess);
+        });
+
         it('reads who can open a Drive item and prints the server answer as JSON', async () => {
             replies = [{ result: access }];
             expect(

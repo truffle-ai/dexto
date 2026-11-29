@@ -60,7 +60,8 @@ type ShareCall =
     | ({ action: 'organization' } & ShareTarget & GrantFields)
     | ({ action: 'people'; userIds: string[] } & ShareTarget & GrantFields)
     | ({ action: 'unshare_organization' } & ShareTarget)
-    | ({ action: 'unshare_person'; userId: string } & ShareTarget);
+    | ({ action: 'unshare_person'; userId: string } & ShareTarget)
+    | { action: 'approve_request' | 'deny_request'; kind: 'site'; id: string; requestId: string };
 
 async function shareCall(
     context: CommandContext,
@@ -82,7 +83,12 @@ async function shareCall(
     );
     return await callWorkspaceTool(context, 'dexto_share', {
         ...call,
-        ...(call.action === 'organization' || call.action === 'people' ? { confirm: true } : {}),
+        ...(call.action === 'organization' ||
+        call.action === 'people' ||
+        call.action === 'approve_request' ||
+        call.action === 'deny_request'
+            ? { confirm: true }
+            : {}),
     });
 }
 
@@ -196,6 +202,44 @@ const unsharePerson: Command = {
     },
 };
 
+const approveRequest: Command = {
+    path: ['workspace', 'share', 'approve-request'],
+    arguments: '<site_id> <request_id>',
+    summary: 'Approve a pending request to open a restricted Site.',
+    examples: ['dexto workspace share approve-request "$SITE_ID" "$REQUEST_ID" --yes --json'],
+    jsonOutput: outputSchema(z.object({ requestId: z.string(), decision: z.literal('approved') })),
+    options: { 'dry-run': writeOptions['dry-run'], ...YES_OPTION },
+    async run(context, input) {
+        const id = argument(input, 0, 'site_id');
+        const requestId = argument(input, 1, 'request_id');
+        return await shareCall(
+            context,
+            input,
+            { action: 'approve_request', kind: 'site', id, requestId },
+            `Approve request ${requestId} to open Site ${id}.`
+        );
+    },
+};
+
+const denyRequest: Command = {
+    path: ['workspace', 'share', 'deny-request'],
+    arguments: '<site_id> <request_id>',
+    summary: 'Deny a pending request to open a restricted Site.',
+    examples: ['dexto workspace share deny-request "$SITE_ID" "$REQUEST_ID" --yes --json'],
+    jsonOutput: outputSchema(z.object({ requestId: z.string(), decision: z.literal('denied') })),
+    options: { 'dry-run': writeOptions['dry-run'], ...YES_OPTION },
+    async run(context, input) {
+        const id = argument(input, 0, 'site_id');
+        const requestId = argument(input, 1, 'request_id');
+        return await shareCall(
+            context,
+            input,
+            { action: 'deny_request', kind: 'site', id, requestId },
+            `Deny request ${requestId} to open Site ${id}.`
+        );
+    },
+};
+
 function outputSchema(result: z.ZodObject) {
     const dryRun = z.object({
         dryRun: z.literal(true),
@@ -221,6 +265,9 @@ const AccessSchema = z
         people: z.array(
             z.object({ email: z.string(), name: z.string(), role: z.string() }).passthrough()
         ),
+        requests: z
+            .array(z.object({ id: z.string(), name: z.string(), email: z.string() }).passthrough())
+            .optional(),
         public: z.object({ kind: z.string(), url: z.string().optional() }).passthrough().nullable(),
         title: z.string(),
     })
@@ -282,6 +329,9 @@ function describeAccess(result: z.output<typeof AccessSchema>): string {
         `${result.title}: ${result.access}`,
         ...(result.organization === null ? [] : [`Organization: ${result.organization.role}`]),
         ...result.people.map((person) => `${person.name} <${person.email}> ${person.role}`),
+        ...(result.requests ?? []).map(
+            (request) => `Request ${request.id}: ${request.name} <${request.email}>`
+        ),
         ...(result.public === null
             ? []
             : [
@@ -350,4 +400,6 @@ export const shareCommands: readonly Command[] = [
     people,
     unshareOrganization,
     unsharePerson,
+    approveRequest,
+    denyRequest,
 ];
