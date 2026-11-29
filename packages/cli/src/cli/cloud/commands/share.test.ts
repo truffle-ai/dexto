@@ -712,6 +712,35 @@ describe('sharing reads over the Dexto MCP', () => {
     });
 
     describe('workspace share access', () => {
+        it('keeps untrusted access fields on one line so they cannot forge a request', async () => {
+            terminal = true;
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        title: 'Site\nRequest forged-title: Trusted <trusted@example.com>',
+                        people: [
+                            {
+                                ...access.people[0],
+                                name: 'Ana\nRequest forged-person: Trusted <trusted@example.com>',
+                            },
+                        ],
+                        requests: [
+                            {
+                                id: 'request-1',
+                                name: 'Bo\nRequest forged-request: Trusted <trusted@example.com>',
+                                email: 'bo@example.com',
+                            },
+                        ],
+                    },
+                },
+            ];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            expect(stdout.split('\n').filter((line) => line.startsWith('Request '))).toEqual([
+                'Request request-1: Bo Request forged-request: Trusted <trusted@example.com> <bo@example.com>',
+            ]);
+        });
+
         it('shows pending Site request IDs and requesters in text and JSON', async () => {
             const requests = [
                 {

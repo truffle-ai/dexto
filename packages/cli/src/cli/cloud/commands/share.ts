@@ -1,6 +1,7 @@
 // `workspace share`: manage who can open something you own, and see what others shared with you.
 
 import { z } from 'zod';
+import { safeText } from '@dexto/tui/signal-text';
 
 import { CommandFailure } from '../../failure.js';
 import { requireConsent } from '../../interaction.js';
@@ -326,18 +327,24 @@ const access: Command = {
 
 function describeAccess(result: z.output<typeof AccessSchema>): string {
     return [
-        `${result.title}: ${result.access}`,
-        ...(result.organization === null ? [] : [`Organization: ${result.organization.role}`]),
-        ...result.people.map((person) => `${person.name} <${person.email}> ${person.role}`),
+        `${safeText(result.title)}: ${safeText(result.access)}`,
+        ...(result.organization === null
+            ? []
+            : [`Organization: ${safeText(result.organization.role)}`]),
+        ...result.people.map(
+            (person) =>
+                `${safeText(person.name)} <${safeText(person.email)}> ${safeText(person.role)}`
+        ),
         ...(result.requests ?? []).map(
-            (request) => `Request ${request.id}: ${request.name} <${request.email}>`
+            (request) =>
+                `Request ${safeText(request.id)}: ${safeText(request.name)} <${safeText(request.email)}>`
         ),
         ...(result.public === null
             ? []
             : [
                   result.public.url === undefined
-                      ? `Public: ${result.public.kind}`
-                      : `Public link: ${result.public.url}`,
+                      ? `Public: ${safeText(result.public.kind)}`
+                      : `Public link: ${safeText(result.public.url)}`,
               ]),
     ].join('\n');
 }
