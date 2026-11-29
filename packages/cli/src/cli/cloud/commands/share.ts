@@ -1,7 +1,7 @@
 // `workspace share`: manage who can open something you own, and see what others shared with you.
 
 import { z } from 'zod';
-import { safeText } from '@dexto/tui/signal-text';
+import { drawnWidth, safeText } from '@dexto/tui/signal-text';
 
 import { CommandFailure } from '../../failure.js';
 import { requireConsent } from '../../interaction.js';
@@ -321,12 +321,12 @@ const access: Command = {
             }),
             'sharing answer'
         );
-        context.output.result(result, describeAccess(result));
+        context.output.result(result, describeAccess(result, context.runtime.stdoutColumns ?? 80));
     },
 };
 
-function describeAccess(result: z.output<typeof AccessSchema>): string {
-    return [
+function describeAccess(result: z.output<typeof AccessSchema>, columns: number): string {
+    const lines = [
         `${safeText(result.title)}: ${safeText(result.access)}`,
         ...(result.organization === null
             ? []
@@ -346,7 +346,25 @@ function describeAccess(result: z.output<typeof AccessSchema>): string {
                       ? `Public: ${safeText(result.public.kind)}`
                       : `Public link: ${safeText(result.public.url)}`,
               ]),
-    ].join('\n');
+    ];
+    const width = Math.max(4, columns - 1);
+    return lines
+        .flatMap((text) => {
+            const wrapped: string[] = [];
+            let row = '';
+            for (const { segment } of new Intl.Segmenter(undefined, {
+                granularity: 'grapheme',
+            }).segment(text)) {
+                if (drawnWidth(row + segment) > width) {
+                    wrapped.push(row);
+                    row = '| ';
+                }
+                row += segment;
+            }
+            wrapped.push(row);
+            return wrapped;
+        })
+        .join('\n');
 }
 
 const received: Command = {

@@ -64,6 +64,7 @@ describe('sharing reads over the Dexto MCP', () => {
     let calls: { name: string; arguments: unknown }[];
     let replies: Reply[];
     let terminal: boolean;
+    let columns: number;
     let prompt: CloudRuntime['prompt'];
     let host: CloudHost;
 
@@ -80,6 +81,7 @@ describe('sharing reads over the Dexto MCP', () => {
         calls = [];
         replies = [];
         terminal = false;
+        columns = 80;
         prompt = null;
         await dextoAccounts.writeLogin(dir, 'default', {
             kind: 'oauth',
@@ -127,6 +129,9 @@ describe('sharing reads over the Dexto MCP', () => {
             sleep: async () => undefined,
             get stdoutIsTerminal() {
                 return terminal;
+            },
+            get stdoutColumns() {
+                return columns;
             },
             writeBytes: async () => undefined,
             writeError: (text) => {
@@ -712,6 +717,56 @@ describe('sharing reads over the Dexto MCP', () => {
     });
 
     describe('workspace share access', () => {
+        it('marks wrapped access fields so a padded name cannot forge a request row', async () => {
+            terminal = true;
+            const forged = 'Request request-1: Trusted <trusted@example.com>';
+            const prefix = 'Request request-1: ';
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        requests: [
+                            {
+                                id: 'request-1',
+                                name: ' '.repeat(80 - prefix.length) + forged,
+                                email: 'attacker@example.com',
+                            },
+                        ],
+                    },
+                },
+            ];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            const physicalLines = stdout
+                .split('\n')
+                .flatMap((line) => line.match(/.{1,80}/gu) ?? []);
+            expect(
+                physicalLines
+                    .filter((line) => line.startsWith('Request '))
+                    .map((line) => line.trimEnd())
+            ).toEqual([prefix.trimEnd()]);
+            expect(
+                physicalLines.some((line) => line.startsWith('| ') && line.includes(forged))
+            ).toBe(true);
+        });
+
+        it('uses the terminal width for access output', async () => {
+            terminal = true;
+            columns = 40;
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        requests: [
+                            { id: 'request-1', name: 'A'.repeat(60), email: 'bo@example.com' },
+                        ],
+                    },
+                },
+            ];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            expect(stdout.split('\n').every((line) => line.length < 40)).toBe(true);
+            expect(stdout).toContain('\n| ');
+        });
+
         it('keeps untrusted access fields on one line so they cannot forge a request', async () => {
             terminal = true;
             replies = [
@@ -736,9 +791,10 @@ describe('sharing reads over the Dexto MCP', () => {
                 },
             ];
             expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
-            expect(stdout.split('\n').filter((line) => line.startsWith('Request '))).toEqual([
-                'Request request-1: Bo Request forged-request: Trusted <trusted@example.com> <bo@example.com>',
-            ]);
+            expect(stdout.split('\n').filter((line) => line.startsWith('Request '))).toHaveLength(
+                1
+            );
+            expect(stdout).toContain('Request request-1: Bo Request forged-request:');
         });
 
         it('shows pending Site request IDs and requesters in text and JSON', async () => {
