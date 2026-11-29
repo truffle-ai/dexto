@@ -321,7 +321,15 @@ const access: Command = {
             }),
             'sharing answer'
         );
-        context.output.result(result, describeAccess(result, context.runtime.stdoutColumns ?? 80));
+        const columns = context.runtime.stdoutColumns ?? 0;
+        const text =
+            (result.requests?.length ?? 0) > 0 && (!context.runtime.stdoutIsTerminal || columns < 4)
+                ? [
+                      'Pending request IDs (use --json for full access details):',
+                      ...(result.requests ?? []).map((request) => safeText(request.id)),
+                  ].join('\n')
+                : describeAccess(result, columns || 80);
+        context.output.result(result, text);
     },
 };
 

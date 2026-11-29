@@ -65,6 +65,7 @@ describe('sharing reads over the Dexto MCP', () => {
     let replies: Reply[];
     let terminal: boolean;
     let columns: number;
+    let columnsOnFetch: number | null;
     let prompt: CloudRuntime['prompt'];
     let host: CloudHost;
 
@@ -82,6 +83,7 @@ describe('sharing reads over the Dexto MCP', () => {
         replies = [];
         terminal = false;
         columns = 80;
+        columnsOnFetch = null;
         prompt = null;
         await dextoAccounts.writeLogin(dir, 'default', {
             kind: 'oauth',
@@ -107,6 +109,7 @@ describe('sharing reads over the Dexto MCP', () => {
                 if (request.url !== MCP)
                     return Response.json({ resource: MCP, dexto_app_scopes: {} });
                 const message = await request.json();
+                if (columnsOnFetch !== null) columns = columnsOnFetch;
                 calls.push(message.params);
                 const reply = replies.shift();
                 if (reply === undefined) throw new Error('Unexpected MCP call');
@@ -717,6 +720,51 @@ describe('sharing reads over the Dexto MCP', () => {
     });
 
     describe('workspace share access', () => {
+        it('does not print untrusted access details in table output when the destination width is unknown', async () => {
+            const forged = 'Request request-1: Trusted <trusted@example.com>';
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        title: forged,
+                        requests: [
+                            {
+                                id: 'request-1',
+                                name: ' '.repeat(50) + forged,
+                                email: 'attacker@example.com',
+                            },
+                        ],
+                    },
+                },
+            ];
+            expect(
+                await cli('workspace', 'share', 'access', 'site', 'site-1', '--table'),
+                stderr
+            ).toBe(0);
+            expect(stdout).toContain('request-1');
+            expect(stdout).toContain('--json');
+            expect(stdout).not.toContain('Trusted');
+            expect(stdout).not.toContain('attacker@example.com');
+        });
+
+        it('uses the current terminal width after the access request completes', async () => {
+            terminal = true;
+            columns = 80;
+            columnsOnFetch = 40;
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        requests: [
+                            { id: 'request-1', name: 'A'.repeat(60), email: 'bo@example.com' },
+                        ],
+                    },
+                },
+            ];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            expect(stdout.split('\n').every((line) => line.length < 40)).toBe(true);
+        });
+
         it('marks wrapped access fields so a padded name cannot forge a request row', async () => {
             terminal = true;
             const forged = 'Request request-1: Trusted <trusted@example.com>';

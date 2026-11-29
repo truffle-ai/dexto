@@ -63,6 +63,9 @@ export function guardRuntime(runtime: CloudRuntime): CloudRuntime {
     const { prompt } = runtime;
     return {
         ...runtime,
+        get stdoutColumns() {
+            return runtime.stdoutColumns ?? 0;
+        },
         prompt:
             prompt === null ? null : (question, options) => prompt(safeLines(question), options),
         unfiltered: runtime,
@@ -95,7 +98,7 @@ export interface ProcessResult {
 export function nodeCloudRuntime(signal: AbortSignal): CloudRuntime {
     return {
         get stdoutColumns() {
-            return process.stdout.columns ?? 80;
+            return process.stdout.columns ?? 0;
         },
         color: process.stdout.isTTY === true && chalk.level > 0,
         environment: process.env,
