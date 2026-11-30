@@ -335,13 +335,10 @@ function updateFields(input: CommandInput): Record<string, unknown> {
     const description = stringOption(input, 'description');
     const startPolicy = choiceOption(input, 'start-policy', START_POLICIES);
     const dailyCap = integerOption(input, 'daily-cap');
-    const slotCap = integerOption(input, 'slot-cap');
     const quietDays = integerOption(input, 'quiet-days');
     const handle = stringOption(input, 'handle');
     if (dailyCap !== undefined && (dailyCap < 1 || dailyCap > 200))
         throw new UsageError('--daily-cap must be between 1 and 200.');
-    if (slotCap !== undefined && (slotCap < 1 || slotCap > 12))
-        throw new UsageError('--slot-cap must be between 1 and 12.');
     if (quietDays !== undefined && (quietDays < 1 || quietDays > 90))
         throw new UsageError('--quiet-days must be between 1 and 90.');
     if (flag(input, 'pin') && flag(input, 'unpin'))
@@ -352,7 +349,6 @@ function updateFields(input: CommandInput): Record<string, unknown> {
         ...(flag(input, 'clear-description') ? { description: null } : {}),
         ...(startPolicy === undefined ? {} : { coordinatorStartPolicy: startPolicy }),
         ...(dailyCap === undefined ? {} : { coordinatorDailyChatCap: dailyCap }),
-        ...(slotCap === undefined ? {} : { workingSlotCap: slotCap }),
         ...(quietDays === undefined ? {} : { quietDays }),
         ...(handle === undefined ? {} : { handle }),
         ...(flag(input, 'pin') ? { pinned: true } : {}),
@@ -369,10 +365,10 @@ const update: Command = {
     path: ['projects', 'update'],
     arguments: PROJECT_ARGUMENT,
     summary:
-        "Change a Project's name, handle, description, pin, repository, working slots, or how its coordinator starts chats.",
+        "Change a Project's name, handle, description, pin, repository, or how its coordinator starts chats.",
     examples: [
         'dexto projects update "$PROJECT" --repository acme/web --yes --json',
-        'dexto projects update "$PROJECT" --slot-cap 6 --handle web --yes --json',
+        'dexto projects update "$PROJECT" --handle web --yes --json',
     ],
     options: {
         name: { type: 'string', valueName: 'NAME', description: 'A new name.' },
@@ -388,11 +384,6 @@ const update: Command = {
             type: 'string',
             valueName: 'N',
             description: 'Most chats the coordinator may start in any 24 hours (1-200).',
-        },
-        'slot-cap': {
-            type: 'string',
-            valueName: 'N',
-            description: "How many of the Project's chats may work at once (1-12).",
         },
         handle: {
             type: 'string',

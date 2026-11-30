@@ -315,22 +315,10 @@ describe('projects over the Dexto MCP', () => {
         ]);
     });
 
-    it("sets a Project's working slots and handle, and refuses slots out of range", async () => {
-        expect(await cli('projects', 'update', PROJECT_ID, '--slot-cap', '0', '--yes')).toBe(2);
-        expect(await cli('projects', 'update', PROJECT_ID, '--slot-cap', '13', '--yes')).toBe(2);
-        expect(calls).toEqual([]);
+    it("sets a Project's handle", async () => {
         replies = [{ project }];
         expect(
-            await cli(
-                'projects',
-                'update',
-                PROJECT_ID,
-                '--slot-cap',
-                '6',
-                '--handle',
-                'dexto-engineering',
-                '--yes'
-            ),
+            await cli('projects', 'update', PROJECT_ID, '--handle', 'dexto-engineering', '--yes'),
             stderr
         ).toBe(0);
         expect(calls).toEqual([
@@ -338,7 +326,6 @@ describe('projects over the Dexto MCP', () => {
                 name: 'dexto_project_update',
                 arguments: {
                     project: PROJECT_ID,
-                    workingSlotCap: 6,
                     handle: 'dexto-engineering',
                 },
             },
