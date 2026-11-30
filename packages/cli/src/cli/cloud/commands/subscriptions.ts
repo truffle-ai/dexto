@@ -43,7 +43,12 @@ const AccountSchema = z
         status: z.enum(['connected', 'needs_sign_in']),
         plan: z.string().nullable(),
         usage: z
-            .object({ observedAt: z.string(), stale: z.boolean(), windows: z.array(Window) })
+            .object({
+                observedAt: z.string(),
+                // Sent once Cloud marks readings older than 10 minutes (add-subscription-accounts 1.3).
+                stale: z.boolean().optional(),
+                windows: z.array(Window),
+            })
             .passthrough()
             .nullable(),
     })
@@ -63,7 +68,7 @@ function left(account: Account, kind: string): string {
     const window = account.usage?.windows.find((each) => each.kind === kind);
     if (window === undefined) return '-';
     const share = Math.round(100 - Math.min(100, Math.max(0, window.usedPercent)));
-    return `${share}% left${account.usage?.stale ? ' (stale)' : ''}`;
+    return `${share}% left${account.usage?.stale === true ? ' (stale)' : ''}`;
 }
 
 function accountName(value: string): string {

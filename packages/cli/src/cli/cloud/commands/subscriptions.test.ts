@@ -38,7 +38,7 @@ const workPro = {
     status: 'connected',
     plan: 'ChatGPT Pro',
     organizationId: null,
-    usage: { observedAt: '2026-11-30T12:00:00.000Z', stale: false, windows: WINDOWS },
+    usage: { observedAt: '2026-11-30T12:00:00.000Z', windows: WINDOWS },
 };
 const teamMax = {
     id: 'claude_code_q8m2',
@@ -181,6 +181,10 @@ describe('subscription accounts over the Dexto MCP', () => {
         expect(work).toMatch(/chatgpt_k3f9q2xa\s+chatgpt\s+WP\s+Work Pro\s+yes\s+connected/);
         expect(work).toMatch(/60% left\s+25% left/);
         expect(team).toMatch(/claude_code_q8m2\s+claude\s+TM\s+Team Max\s+no\s+needs_sign_in/);
+        stdout = '';
+        replies = [{ accounts: [{ ...workPro, usage: { ...workPro.usage, stale: true } }] }];
+        expect(await cli('subscriptions', 'list'), stderr).toBe(0);
+        expect(stdout).toContain('60% left (stale)');
     });
 
     it("turns Cloud's request for the model permission into the sign-in that grants it", async () => {
