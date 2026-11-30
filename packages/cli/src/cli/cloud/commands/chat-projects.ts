@@ -1,6 +1,7 @@
 // `projects`: your Dexto Projects, their coordinators and their chats, over the Dexto MCP.
 // Cloud build projects are a different thing and live under `cloud projects`.
 
+import type { dextoSignIn } from '@dexto/agent-management';
 import { z } from 'zod';
 
 import { CommandFailure } from '../../failure.js';
@@ -29,6 +30,7 @@ const ProjectSchema = z
     .object({
         id: z.string(),
         name: z.string(),
+        handle: z.string().optional(),
         description: z.string().nullable(),
         coordinator: z
             .object({
@@ -251,6 +253,41 @@ const DESCRIPTION_OPTION = {
     description: { type: 'string', valueName: 'TEXT', description: 'What the Project is for.' },
 } as const;
 
+const REPOSITORY_OPTION = {
+    repository: {
+        type: 'string',
+        valueName: 'OWNER/NAME',
+        description:
+            "GitHub repository its chats start with, from your Environment for it or a new one Dexto builds. Its chats' computer time is billed; needs computers:write.",
+    },
+} as const;
+
+/**
+ * The scopes a Project write needs, and what its call adds: naming a repository may build an
+ * Environment and runs chats on billed computers, so it is a money call the person agrees to.
+ */
+function repositoryCall(input: CommandInput): {
+    scopes: dextoSignIn.CliLoginScope[];
+    fields: { repository?: string; confirm?: true };
+} {
+    const repository = stringOption(input, 'repository');
+    return repository === undefined
+        ? { scopes: ['projects:write'], fields: {} }
+        : {
+              scopes: ['projects:write', 'computers:write'],
+              fields: { repository, confirm: true },
+          };
+}
+
+/** `Created Project Web (id), handle web-2.`: its handle in addresses, which may have a suffix. */
+function createdText(project: z.output<typeof ProjectSchema>): string {
+    const handle =
+        project.handle === undefined
+            ? ''
+            : `, handle ${project.handle}. Change it with dexto projects update ${project.id} --handle NEW`;
+    return `Created Project ${projectLine(project)}${handle}. Brief its coordinator with dexto projects run ${project.id} "<message>".`;
+}
+
 const create: Command = {
     path: ['projects', 'create'],
     arguments: '<name>',
@@ -262,27 +299,33 @@ const create: Command = {
             valueName: 'ZONE',
             description: 'IANA time zone for its schedules, such as Europe/London.',
         },
+        ...REPOSITORY_OPTION,
         ...YES_OPTION,
     },
     async run(context, input) {
         const name = argument(input, 0, 'name');
         const description = stringOption(input, 'description');
         const timezone = stringOption(input, 'timezone');
-        await requireLoginScopes(context, ['projects:write']);
-        await requireConsent(context, flag(input, 'yes'), `Create the Project ${name}?`);
+        const repository = repositoryCall(input);
+        await requireLoginScopes(context, repository.scopes);
+        await requireConsent(
+            context,
+            flag(input, 'yes'),
+            repository.fields.repository === undefined
+                ? `Create the Project ${name}?`
+                : `Create the Project ${name} for ${repository.fields.repository}? Its chats' computer time is billed.`
+        );
         const { project } = parsed(
             ProjectResultSchema,
             await queryWorkspaceTool(context, 'dexto_project_create', {
                 name,
                 ...(description === undefined ? {} : { description }),
                 ...(timezone === undefined ? {} : { timezone }),
+                ...repository.fields,
             }),
             'Project'
         );
-        context.output.result(
-            { project },
-            `Created Project ${projectLine(project)}. Brief its coordinator with dexto projects run ${project.id} "<message>".`
-        );
+        context.output.result({ project }, createdText(project));
     },
 };
 
@@ -292,9 +335,13 @@ function updateFields(input: CommandInput): Record<string, unknown> {
     const description = stringOption(input, 'description');
     const startPolicy = choiceOption(input, 'start-policy', START_POLICIES);
     const dailyCap = integerOption(input, 'daily-cap');
+    const slotCap = integerOption(input, 'slot-cap');
     const quietDays = integerOption(input, 'quiet-days');
+    const handle = stringOption(input, 'handle');
     if (dailyCap !== undefined && (dailyCap < 1 || dailyCap > 200))
         throw new UsageError('--daily-cap must be between 1 and 200.');
+    if (slotCap !== undefined && (slotCap < 1 || slotCap > 12))
+        throw new UsageError('--slot-cap must be between 1 and 12.');
     if (quietDays !== undefined && (quietDays < 1 || quietDays > 90))
         throw new UsageError('--quiet-days must be between 1 and 90.');
     if (flag(input, 'pin') && flag(input, 'unpin'))
@@ -305,13 +352,15 @@ function updateFields(input: CommandInput): Record<string, unknown> {
         ...(flag(input, 'clear-description') ? { description: null } : {}),
         ...(startPolicy === undefined ? {} : { coordinatorStartPolicy: startPolicy }),
         ...(dailyCap === undefined ? {} : { coordinatorDailyChatCap: dailyCap }),
+        ...(slotCap === undefined ? {} : { workingSlotCap: slotCap }),
         ...(quietDays === undefined ? {} : { quietDays }),
+        ...(handle === undefined ? {} : { handle }),
         ...(flag(input, 'pin') ? { pinned: true } : {}),
         ...(flag(input, 'unpin') ? { pinned: false } : {}),
     };
     if (description !== undefined && flag(input, 'clear-description'))
         throw new UsageError('Pass --description or --clear-description, not both.');
-    if (Object.keys(fields).length === 0)
+    if (Object.keys(fields).length === 0 && stringOption(input, 'repository') === undefined)
         throw new UsageError('Pass at least one field to change.');
     return fields;
 }
@@ -319,7 +368,12 @@ function updateFields(input: CommandInput): Record<string, unknown> {
 const update: Command = {
     path: ['projects', 'update'],
     arguments: PROJECT_ARGUMENT,
-    summary: "Change a Project's name, description, pin, or how its coordinator starts chats.",
+    summary:
+        "Change a Project's name, handle, description, pin, repository, working slots, or how its coordinator starts chats.",
+    examples: [
+        'dexto projects update "$PROJECT" --repository acme/web --yes --json',
+        'dexto projects update "$PROJECT" --slot-cap 6 --handle web --yes --json',
+    ],
     options: {
         name: { type: 'string', valueName: 'NAME', description: 'A new name.' },
         ...DESCRIPTION_OPTION,
@@ -335,6 +389,18 @@ const update: Command = {
             valueName: 'N',
             description: 'Most chats the coordinator may start in any 24 hours (1-200).',
         },
+        'slot-cap': {
+            type: 'string',
+            valueName: 'N',
+            description: "How many of the Project's chats may work at once (1-12).",
+        },
+        handle: {
+            type: 'string',
+            valueName: 'HANDLE',
+            description:
+                'Its short name in addresses, 2-40 lowercase letters, digits and dashes; the old one keeps working.',
+        },
+        ...REPOSITORY_OPTION,
         'quiet-days': {
             type: 'string',
             valueName: 'N',
@@ -347,11 +413,22 @@ const update: Command = {
     async run(context, input) {
         const project = argument(input, 0, 'project');
         const fields = updateFields(input);
-        await requireLoginScopes(context, ['projects:write']);
-        await requireConsent(context, flag(input, 'yes'), `Change the Project ${project}?`);
+        const repository = repositoryCall(input);
+        await requireLoginScopes(context, repository.scopes);
+        await requireConsent(
+            context,
+            flag(input, 'yes'),
+            repository.fields.repository === undefined
+                ? `Change the Project ${project}?`
+                : `Start the Project ${project}'s new chats from ${repository.fields.repository}? Their computer time is billed.`
+        );
         const result = parsed(
             ProjectResultSchema,
-            await queryWorkspaceTool(context, 'dexto_project_update', { project, ...fields }),
+            await queryWorkspaceTool(context, 'dexto_project_update', {
+                project,
+                ...fields,
+                ...repository.fields,
+            }),
             'Project'
         );
         context.output.result(result, `Updated Project ${projectLine(result.project)}.`);

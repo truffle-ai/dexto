@@ -304,6 +304,7 @@ describe('signInPromptText', () => {
                 verificationUri: `${APP}/auth/device`,
                 verificationUriComplete: null,
                 expiresInSeconds: 600,
+                expiresAt: '2026-11-30T18:10:00.000Z',
                 organization: 'acme',
                 scopes: ['cloud:read', 'sessions:write'],
                 computer: 'sams-laptop',
@@ -312,6 +313,7 @@ describe('signInPromptText', () => {
             [
                 `To sign in, open this link on any device and enter ABCD-EFGH:`,
                 `${APP}/auth/device`,
+                `The code expires in 10 minutes, at 2026-11-30T18:10:00.000Z.`,
                 `  Account       the one you approve with`,
                 `  Organization  acme`,
                 `  Code          ABCD-EFGH`,
@@ -424,6 +426,11 @@ describe('signInWithDevice', () => {
             .find((call) => call.url === `${APP}/api/oauth/device_authorization`)
             ?.body?.get('scope');
         expect(prompt.scopes.join(' ')).toBe(requested);
+        // Whoever relays the link learns when the code stops working (DEXTO-4386).
+        expect(Math.abs(Date.parse(prompt.expiresAt) - Date.now() - 600_000)).toBeLessThan(5_000);
+        expect(fake.notes.join('\n')).toContain(
+            `The code expires in 10 minutes, at ${prompt.expiresAt}.`
+        );
         expect(signedIn.clientId).toBe(DEXTO_CLI_CLIENT_ID);
     });
 

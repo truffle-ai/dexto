@@ -182,7 +182,7 @@ export async function login(
             : await context.dexto.signInWithBrowser({ ...input, openBrowser: options.browser });
     } catch (error) {
         context.screen.settle(false);
-        throw context.screen.look === 'signal' ? signInEndedFailure(error, device) : error;
+        throw signInEndedFailure(error, device, context.screen.look);
     }
     context.screen.settle(true);
     context.note(
@@ -230,10 +230,14 @@ export async function login(
     );
 }
 
-/** A sign-in that ended without signing in, as the Signal fault: what happened, then try again. */
-function signInEndedFailure(error: unknown, device: boolean): unknown {
+/**
+ * A sign-in that ended without signing in, with the command that starts again as its fix. Signal
+ * says what happened in its own words; plain output keeps the reason's words.
+ */
+function signInEndedFailure(error: unknown, device: boolean, look: SignInScreen['look']): unknown {
     if (!(error instanceof dextoSignIn.SignInEnded)) return error;
     const again = device ? 'dexto login --device' : 'dexto login';
+    if (look === 'plain') return new CommandFailure('failed', error.message, again);
     return new CommandFailure(
         'failed',
         error.reason === 'declined'

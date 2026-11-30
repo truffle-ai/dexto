@@ -103,6 +103,8 @@ export type SignInPrompt =
           /** The link with the code already in it, when the server gives one. */
           readonly verificationUriComplete: string | null;
           readonly expiresInSeconds: number;
+          /** When the code stops working (ISO), for whoever relays the link to the person. */
+          readonly expiresAt: string;
           /** The organization the request names (id, slug or name); null lets the page choose. */
           readonly organization: string | null;
           /** Every permission the request asks for. */
@@ -162,9 +164,16 @@ export function signInPromptText(prompt: SignInPrompt): string {
         prompt.verificationUriComplete === null
             ? `To sign in, open this link on any device and enter ${prompt.userCode}:\n${prompt.verificationUri}`
             : `To sign in, open this link on any device and check it shows ${prompt.userCode}:\n${prompt.verificationUriComplete}`,
+        `The code expires in ${minutes(prompt.expiresInSeconds)}, at ${prompt.expiresAt}.`,
         signInRequestText(devicePromptRows(prompt)),
         'Only approve this if you just ran dexto login.',
     ].join('\n');
+}
+
+/** `10 minutes`, `1 minute`: a code's lifetime, rounded down so it never promises more time. */
+function minutes(seconds: number): string {
+    const count = Math.max(1, Math.floor(seconds / 60));
+    return `${count} ${count === 1 ? 'minute' : 'minutes'}`;
 }
 
 /** A device prompt's rows: the account is learned on approval, and the page lists the scopes. */
@@ -360,6 +369,7 @@ export async function signInWithDevice(
         verificationUri: device.verification_uri,
         verificationUriComplete: device.verification_uri_complete ?? null,
         expiresInSeconds: device.expires_in,
+        expiresAt: expiresAt(device.expires_in),
         organization: input.organization,
         scopes,
         computer: hostname(),
