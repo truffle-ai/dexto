@@ -285,6 +285,14 @@ const Wait = z.discriminatedUnion('outcome', [
         reason: z.literal('expired').optional(),
         nextAction: z.string(),
     }),
+    /** Cloud refused the login, for example a different ChatGPT account than the one named. */
+    z.object({
+        outcome: z.literal('refused'),
+        reason: z.string(),
+        message: z.string(),
+        attemptId: z.string(),
+        nextAction: z.string(),
+    }),
 ]);
 const codex: Command = {
     path: ['connect', 'codex'],
@@ -377,6 +385,14 @@ export async function signInCodex(
         if (waited.outcome === 'connected') {
             writeResult(context, waited, 'Codex connected.');
             return 0;
+        }
+        if (waited.outcome === 'refused') {
+            writeResult(
+                context,
+                { ...waited, nextCommand: start.command },
+                `${waited.message} Next: ${start.command}`
+            );
+            return EXIT_CODES.failed;
         }
         if (waited.outcome === 'expired_retry_sign_in') {
             writeResult(

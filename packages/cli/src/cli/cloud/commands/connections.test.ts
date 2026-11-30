@@ -469,6 +469,36 @@ describe('subscription connections over MCP', () => {
         ).toBe(1);
         expect(stdout).toContain("Sign-in didn't finish. Run `dexto connect codex` again.");
     });
+    it('reports a Codex sign-in Cloud refused instead of failing to read it', async () => {
+        replies = [
+            {
+                outcome: 'refused',
+                reason: 'different_account',
+                message: 'That is a different ChatGPT account.',
+                attemptId: '00000000-0000-4000-8000-000000000001',
+                nextAction: 'dexto_connection_start',
+            },
+        ];
+        expect(
+            await runCloud(host, [
+                'connect',
+                'codex',
+                '--json',
+                '--attempt',
+                '00000000-0000-4000-8000-000000000001',
+                '--no-browser',
+            ]),
+            stderr + stdout
+        ).toBe(1);
+        expect(lastResult()).toEqual({
+            outcome: 'refused',
+            reason: 'different_account',
+            message: 'That is a different ChatGPT account.',
+            attemptId: '00000000-0000-4000-8000-000000000001',
+            nextAction: 'dexto_connection_start',
+            nextCommand: 'dexto connect codex',
+        });
+    });
     it('waits for Codex across pending checks with the original attempt', async () => {
         replies = [
             {
