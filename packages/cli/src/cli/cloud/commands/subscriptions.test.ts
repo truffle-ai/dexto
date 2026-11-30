@@ -291,6 +291,7 @@ describe('subscription accounts over the Dexto MCP', () => {
         expect(await cli('subscriptions', 'remove', 'chatgpt_k3f9q2xa', '--json')).toBe(4);
         expect(calls).toEqual([]);
         replies = [
+            { accounts: [workPro, teamMax] },
             {
                 outcome: 'disconnected',
                 name: 'chatgpt_k3f9q2xa',
@@ -302,9 +303,21 @@ describe('subscription accounts over the Dexto MCP', () => {
             stderr
         ).toBe(0);
         expect(calls).toEqual([
+            { name: 'dexto_subscriptions_list', arguments: {} },
             { name: 'dexto_connection_disconnect', arguments: { name: 'chatgpt_k3f9q2xa' } },
         ]);
         expect(output()).toMatchObject({ outcome: 'disconnected', name: 'chatgpt_k3f9q2xa' });
+    });
+
+    it('removes only a listed account id, never a product or connector name', async () => {
+        for (const name of ['codex', 'claude', 'github']) {
+            calls = [];
+            stderr = '';
+            replies = [{ accounts: [workPro, teamMax] }];
+            expect(await cli('subscriptions', 'remove', name, '--yes', '--json')).toBe(5);
+            expect(JSON.parse(stderr).error.fix).toBe('dexto subscriptions list');
+            expect(calls).toEqual([{ name: 'dexto_subscriptions_list', arguments: {} }]);
+        }
     });
 
     it('adds a named ChatGPT account through the Codex device sign-in', async () => {

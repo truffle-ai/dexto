@@ -79,6 +79,20 @@ function accountName(value: string): string {
     return name;
 }
 
+/** The person's account with this id, or a not_found failure that points at the list. */
+async function listedAccount(context: CommandContext, sourceId: string): Promise<Account> {
+    const account = AccountList.parse(
+        await queryWorkspaceTool(context, 'dexto_subscriptions_list', {})
+    ).accounts.find((each) => each.id === sourceId);
+    if (account === undefined)
+        throw new CommandFailure(
+            'not_found',
+            `No subscription account ${sourceId}.`,
+            'dexto subscriptions list'
+        );
+    return account;
+}
+
 /** One account write: shown with --dry-run, else sent, with the account printed back. */
 async function updateAccount(
     context: CommandContext,
@@ -182,6 +196,8 @@ const remove: Command = {
             flag(input, 'yes'),
             `Remove the subscription account ${call.name} and sign it out.`
         );
+        // dexto_connection_disconnect also takes `claude`, `codex` and connector names.
+        await listedAccount(context, call.name);
         const result = Disconnected.parse(
             await queryWorkspaceTool(context, 'dexto_connection_disconnect', call)
         );
@@ -255,15 +271,7 @@ const signInAgain: Command = {
     examples: ['dexto subscriptions sign-in "$ACCOUNT_ID" --no-browser --json'],
     async run(context, input) {
         const sourceId = argument(input, 0, 'account_id');
-        const account = AccountList.parse(
-            await queryWorkspaceTool(context, 'dexto_subscriptions_list', {})
-        ).accounts.find((each) => each.id === sourceId);
-        if (account === undefined)
-            throw new CommandFailure(
-                'not_found',
-                `No subscription account ${sourceId}.`,
-                'dexto subscriptions list'
-            );
+        const account = await listedAccount(context, sourceId);
         return await signIn(context, input, account.product, {
             account: { sourceId },
             command: `dexto subscriptions sign-in ${shellWord(sourceId)}`,
