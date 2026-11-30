@@ -1337,6 +1337,55 @@
     "examples": false
   },
   {
+    "command": "subscriptions add",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "subscriptions list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "subscriptions off",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "subscriptions on",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "subscriptions remove",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "subscriptions rename",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "subscriptions sign-in",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "trace list",
     "json": true,
     "dryRun": false,

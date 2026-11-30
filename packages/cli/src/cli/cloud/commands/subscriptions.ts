@@ -1,0 +1,288 @@
+// `dexto subscriptions`: the person's Claude and ChatGPT subscription accounts, several of each,
+// over the Cloud MCP operations that the dashboard and agents use (add-subscription-accounts §3).
+
+import { z } from 'zod';
+import { CommandFailure } from '../../failure.js';
+import { requireConsent, shellWord } from '../../interaction.js';
+import {
+    argument,
+    flag,
+    stringOption,
+    UsageError,
+    YES_OPTION,
+    type Command,
+    type CommandContext,
+    type CommandInput,
+} from '../command.js';
+import {
+    connectOptions,
+    Disconnected,
+    signInClaude,
+    signInCodex,
+    writeResult,
+    type SignInStart,
+} from './connections.js';
+import { queryWorkspaceTool } from './workspace.js';
+
+const Window = z
+    .object({
+        kind: z.string(),
+        label: z.string(),
+        usedPercent: z.number(),
+        resetsAt: z.string().nullable(),
+        windowMinutes: z.number().nullable(),
+    })
+    .passthrough();
+const AccountSchema = z
+    .object({
+        id: z.string(),
+        product: z.enum(['chatgpt', 'claude']),
+        name: z.string(),
+        badge: z.string(),
+        enabled: z.boolean(),
+        status: z.enum(['connected', 'needs_sign_in']),
+        plan: z.string().nullable(),
+        usage: z
+            .object({ observedAt: z.string(), stale: z.boolean(), windows: z.array(Window) })
+            .passthrough()
+            .nullable(),
+    })
+    .passthrough();
+const AccountList = z.object({ accounts: z.array(AccountSchema) });
+const Updated = z.object({ account: AccountSchema });
+type Account = z.output<typeof AccountSchema>;
+
+const NAME_MAX = 40;
+
+const DRY_RUN = {
+    'dry-run': { description: 'Show the call without sending it.', type: 'boolean' },
+} as const;
+
+/** The share of a window left, as T3 Code shows it: round(100 - used), clamped. */
+function left(account: Account, kind: string): string {
+    const window = account.usage?.windows.find((each) => each.kind === kind);
+    if (window === undefined) return '-';
+    const share = Math.round(100 - Math.min(100, Math.max(0, window.usedPercent)));
+    return `${share}% left${account.usage?.stale ? ' (stale)' : ''}`;
+}
+
+function accountName(value: string): string {
+    const name = value.trim();
+    if (name.length === 0) throw new UsageError('The account name is empty.');
+    if (name.length > NAME_MAX)
+        throw new UsageError(`The account name is longer than ${NAME_MAX} characters.`);
+    return name;
+}
+
+/** One account write: shown with --dry-run, else sent, with the account printed back. */
+async function updateAccount(
+    context: CommandContext,
+    input: CommandInput,
+    change: { readonly name: string } | { readonly enabled: boolean },
+    done: (account: Account) => string
+): Promise<void> {
+    const call = { sourceId: argument(input, 0, 'account_id'), ...change };
+    if (flag(input, 'dry-run'))
+        return writeResult(
+            context,
+            { dryRun: true, tool: 'dexto_subscription_update', arguments: call },
+            `Would change ${call.sourceId}.`
+        );
+    const result = Updated.parse(
+        await queryWorkspaceTool(context, 'dexto_subscription_update', call)
+    );
+    writeResult(context, result, done(result.account));
+}
+
+const list: Command = {
+    path: ['subscriptions', 'list'],
+    summary:
+        'List your Claude and ChatGPT subscription accounts: id, name, badge, on or off, status, plan and the share of each limit left.',
+    examples: ['dexto subscriptions list --json'],
+    async run(context) {
+        const result = AccountList.parse(
+            await queryWorkspaceTool(context, 'dexto_subscriptions_list', {})
+        );
+        if (context.output.json) return writeResult(context, result, '');
+        context.output.list({ data: result.accounts }, [
+            { header: 'id', value: (account) => account.id },
+            { header: 'product', value: (account) => account.product },
+            { header: 'badge', value: (account) => account.badge },
+            { header: 'name', value: (account) => account.name },
+            { header: 'on', value: (account) => (account.enabled ? 'yes' : 'no') },
+            { header: 'status', value: (account) => account.status },
+            { header: 'plan', value: (account) => account.plan ?? '-' },
+            { header: 'session', value: (account) => left(account, 'session') },
+            { header: 'weekly', value: (account) => left(account, 'weekly') },
+        ]);
+    },
+};
+
+const rename: Command = {
+    path: ['subscriptions', 'rename'],
+    arguments: '<account_id> <name>',
+    options: DRY_RUN,
+    summary: `Rename a subscription account (up to ${NAME_MAX} characters, unique per product).`,
+    examples: ['dexto subscriptions rename "$ACCOUNT_ID" "Side Pro" --json'],
+    run: (context, input) =>
+        updateAccount(
+            context,
+            input,
+            { name: accountName(argument(input, 1, 'name')) },
+            (account) => `Renamed ${account.id} to ${account.name} (${account.badge}).`
+        ),
+};
+
+const on: Command = {
+    path: ['subscriptions', 'on'],
+    arguments: '<account_id>',
+    options: DRY_RUN,
+    summary: 'Turn a subscription account on, so chats can run on it again.',
+    examples: ['dexto subscriptions on "$ACCOUNT_ID" --json'],
+    run: (context, input) =>
+        updateAccount(context, input, { enabled: true }, (account) => `${account.name} is on.`),
+};
+
+const off: Command = {
+    path: ['subscriptions', 'off'],
+    arguments: '<account_id>',
+    options: DRY_RUN,
+    summary:
+        'Turn a subscription account off: it keeps its sign-in, but no chat runs on it until it is on again.',
+    examples: ['dexto subscriptions off "$ACCOUNT_ID" --json'],
+    run: (context, input) =>
+        updateAccount(context, input, { enabled: false }, (account) => `${account.name} is off.`),
+};
+
+const remove: Command = {
+    path: ['subscriptions', 'remove'],
+    arguments: '<account_id>',
+    options: { ...DRY_RUN, ...YES_OPTION },
+    summary:
+        'Remove a subscription account and its sign-in. Its chats keep their history; its id is never reused.',
+    examples: ['dexto subscriptions remove "$ACCOUNT_ID" --yes --json'],
+    async run(context, input) {
+        const call = { name: argument(input, 0, 'account_id') };
+        if (flag(input, 'dry-run'))
+            return writeResult(
+                context,
+                { dryRun: true, tool: 'dexto_connection_disconnect', arguments: call },
+                `Would remove ${call.name}.`
+            );
+        await requireConsent(
+            {
+                invocation: context.invocation,
+                runtime: { prompt: context.output.json ? null : context.runtime.prompt },
+            },
+            flag(input, 'yes'),
+            `Remove the subscription account ${call.name} and sign it out.`
+        );
+        const result = Disconnected.parse(
+            await queryWorkspaceTool(context, 'dexto_connection_disconnect', call)
+        );
+        writeResult(context, result, `Removed ${call.name}.`);
+    },
+};
+
+const signInOptions = {
+    'no-browser': connectOptions['no-browser'],
+    'no-wait': connectOptions['no-wait'],
+    code: connectOptions.code,
+    chat: connectOptions.chat,
+    console: connectOptions.console,
+};
+
+/** Claude's sign-in, or Codex's device sign-in for a ChatGPT account, which takes no Claude options. */
+function signIn(
+    context: CommandContext,
+    input: CommandInput,
+    product: Account['product'],
+    start: SignInStart
+): Promise<number> {
+    if (product === 'claude') return signInClaude(context, input, start);
+    const claudeOnly = (['code', 'chat', 'console'] as const).find(
+        (name) => input.values[name] !== undefined
+    );
+    if (claudeOnly !== undefined)
+        throw new UsageError(`--${claudeOnly} is only for a Claude account.`);
+    return signInCodex(context, input, start);
+}
+
+const add: Command = {
+    path: ['subscriptions', 'add'],
+    arguments: '<chatgpt|claude>',
+    options: {
+        name: {
+            description: `The new account's name, up to ${NAME_MAX} characters, unique per product.`,
+            type: 'string',
+            valueName: 'NAME',
+        },
+        ...signInOptions,
+    },
+    summary:
+        "Add a named Claude or ChatGPT account through the product's own sign-in; credentials stay in Cloud.",
+    examples: [
+        'dexto subscriptions add chatgpt --name "Side Pro" --no-browser --json',
+        'dexto subscriptions add claude --name "Team Max" --no-wait --json',
+    ],
+    async run(context, input) {
+        const product = argument(input, 0, 'product');
+        if (product !== 'chatgpt' && product !== 'claude')
+            throw new UsageError('Add a chatgpt or claude account.');
+        const given = stringOption(input, 'name');
+        if (given === undefined)
+            throw new UsageError(
+                `Name the account with --name, for example: dexto subscriptions add ${product} --name "Work"`
+            );
+        const name = accountName(given);
+        return await signIn(context, input, product, {
+            account: { name },
+            command: `dexto subscriptions add ${product} --name ${shellWord(name)}`,
+        });
+    },
+};
+
+const signInAgain: Command = {
+    path: ['subscriptions', 'sign-in'],
+    arguments: '<account_id>',
+    options: signInOptions,
+    summary: 'Sign an existing subscription account in again, keeping its id, name and chats.',
+    examples: ['dexto subscriptions sign-in "$ACCOUNT_ID" --no-browser --json'],
+    async run(context, input) {
+        const sourceId = argument(input, 0, 'account_id');
+        const account = AccountList.parse(
+            await queryWorkspaceTool(context, 'dexto_subscriptions_list', {})
+        ).accounts.find((each) => each.id === sourceId);
+        if (account === undefined)
+            throw new CommandFailure(
+                'not_found',
+                `No subscription account ${sourceId}.`,
+                'dexto subscriptions list'
+            );
+        return await signIn(context, input, account.product, {
+            account: { sourceId },
+            command: `dexto subscriptions sign-in ${shellWord(sourceId)}`,
+        });
+    },
+};
+
+// A refusal with no next command of its own gets one: list the accounts to pick a valid id or name.
+export const subscriptionCommands: readonly Command[] = [
+    list,
+    rename,
+    on,
+    off,
+    remove,
+    add,
+    signInAgain,
+].map((command) => ({
+    ...command,
+    async run(context, input) {
+        try {
+            return await command.run(context, input);
+        } catch (error) {
+            if (!(error instanceof CommandFailure) || error.fix !== null) throw error;
+            throw new CommandFailure(error.kind, error.message, 'dexto subscriptions list');
+        }
+    },
+}));
