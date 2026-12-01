@@ -772,6 +772,7 @@ describe('sign-in commands', () => {
                 verificationUri: `${APP}/device${HOSTILE}`,
                 verificationUriComplete: null,
                 expiresInSeconds: 600,
+                expiresAt: '2026-11-30T18:10:00.000Z',
                 organization: `Acme${HOSTILE}`,
                 scopes: [`cloud:read${HOSTILE}`],
                 computer: `laptop${HOSTILE}`,
@@ -782,6 +783,7 @@ describe('sign-in commands', () => {
                 verificationUri: `${APP}/device`,
                 verificationUriComplete: `${APP}/device?code=${HOSTILE}`,
                 expiresInSeconds: 600,
+                expiresAt: '2026-11-30T18:10:00.000Z',
                 organization: null,
                 scopes: [],
                 computer: 'laptop',
@@ -793,7 +795,7 @@ describe('sign-in commands', () => {
             expect(shown[1]).toContain(
                 'To sign in, open this link on any device and enter ABCDEvil[2J'
             );
-            expect(shown[1]?.split('\n')).toHaveLength(8);
+            expect(shown[1]?.split('\n')).toHaveLength(9);
         });
 
         it('strips them from describeSignIn', async () => {
@@ -939,6 +941,28 @@ describe('sign-in commands', () => {
                 'Sign-in was declined.'
             );
             expect(notes).toEqual(['No browser here, so sign in with a code on any device.']);
+        });
+
+        it('says what to run when a device code expires, in the plain words agents read', async () => {
+            context = {
+                ...context,
+                dexto: {
+                    ...context.dexto,
+                    signInWithDevice: async () => {
+                        throw new dextoSignIn.SignInEnded(
+                            'expired',
+                            'The sign-in code expired. Run dexto login --device again.'
+                        );
+                    },
+                },
+            };
+            await expect(
+                withSignal(() => login(context, { ...noOptions, device: true }))
+            ).rejects.toMatchObject({
+                kind: 'failed',
+                message: 'The sign-in code expired. Run dexto login --device again.',
+                fix: 'dexto login --device',
+            });
         });
 
         it('says what to run when the browser sign-in was declined', async () => {

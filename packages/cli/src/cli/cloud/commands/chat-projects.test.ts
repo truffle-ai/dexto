@@ -274,6 +274,64 @@ describe('projects over the Dexto MCP', () => {
         });
     });
 
+    it('says the handle a new Project got, which another Project may have pushed to -2', async () => {
+        replies = [{ project: { ...project, handle: 'roadmap-2' } }];
+        const terminal = { ...host, runtime: { ...host.runtime, stdoutIsTerminal: true } };
+        expect(await runCloud(terminal, ['projects', 'create', 'Roadmap', '--yes']), stderr).toBe(
+            0
+        );
+        expect(stdout).toContain(
+            `Created Project Roadmap (${PROJECT_ID}), handle roadmap-2. Change it with dexto projects update ${PROJECT_ID} --handle NEW.`
+        );
+    });
+
+    it('gives a Project a repository Environment only with computers:write and money consent', async () => {
+        expect(
+            await cli('projects', 'update', PROJECT_ID, '--repository', 'acme/web', '--yes')
+        ).toBe(3);
+        expect(await cli('projects', 'create', 'Web', '--repository', 'acme/web', '--yes')).toBe(3);
+        expect(calls).toEqual([]);
+        await signIn(['projects:read', 'projects:write', 'computers:write']);
+        expect(await cli('projects', 'update', PROJECT_ID, '--repository', 'acme/web')).toBe(4);
+        expect(calls).toEqual([]);
+        replies = [{ project }, { project }];
+        expect(
+            await cli('projects', 'update', PROJECT_ID, '--repository', 'acme/web', '--yes'),
+            stderr
+        ).toBe(0);
+        expect(
+            await cli('projects', 'create', 'Web', '--repository', 'acme/web', '--yes'),
+            stderr
+        ).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_project_update',
+                arguments: { project: PROJECT_ID, repository: 'acme/web', confirm: true },
+            },
+            {
+                name: 'dexto_project_create',
+                arguments: { name: 'Web', repository: 'acme/web', confirm: true },
+            },
+        ]);
+    });
+
+    it("sets a Project's handle", async () => {
+        replies = [{ project }];
+        expect(
+            await cli('projects', 'update', PROJECT_ID, '--handle', 'dexto-engineering', '--yes'),
+            stderr
+        ).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_project_update',
+                arguments: {
+                    project: PROJECT_ID,
+                    handle: 'dexto-engineering',
+                },
+            },
+        ]);
+    });
+
     it('deletes only with an explicit choice for its chats', async () => {
         expect(await cli('projects', 'delete', PROJECT_ID, '--yes')).toBe(2);
         expect(await cli('projects', 'delete', PROJECT_ID, '--chats', 'delete')).toBe(4);

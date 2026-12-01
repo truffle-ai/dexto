@@ -25,8 +25,9 @@ npm install -g dexto
 If npm fails with EACCES, don't use sudo; use the [install script](https://www.dexto.ai/docs/cli/#install-script)
 (installs under `~/.dexto`, no admin).
 
-`dexto login --device` prints a link and code on stderr, then waits for approval. Run it so you
-can read its output while it waits, and pass both to the person.
+`dexto login --device` prints a link and code on stderr, with when the code expires, then waits
+for approval. Run it so you can read its output while it waits, and pass the link, code and expiry
+to the person. An expired code fails with `fix: "dexto login --device"`: run it again for a new one.
 Do not approve sign-in on their behalf. Check the first account result:
 
 ```sh
