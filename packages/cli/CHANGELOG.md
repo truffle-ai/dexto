@@ -1,5 +1,26 @@
 # dexto
 
+## 2.12.1
+
+### Patch Changes
+
+- 0e73787: `dexto subscriptions add` ends a finished sign-in with the account it added (`{ "account": ... }` under `--json`, its id and name in plain output), or says the login was already one of your accounts and nothing was added. Only Cloud's refusal to name a Claude account points at `dexto connect claude`; other Claude failures keep their own wording.
+- e3bb41c: `dexto subscriptions add claude` and `sign-in` of a Claude account point a refusal at `dexto connect claude`; only a refused account id or name points at `dexto subscriptions list`, and a declined `remove` suggests nothing. `remove` checks the account exists before asking and names it in the question. A device sign-in code with under a minute left says "less than a minute".
+- Updated dependencies [d086378]
+- Updated dependencies [e3bb41c]
+    - @dexto/core@1.21.5
+    - @dexto/agent-management@1.21.5
+    - @dexto/agent-config@1.21.5
+    - @dexto/analytics@1.21.5
+    - @dexto/client-sdk@1.21.5
+    - @dexto/image-local@1.21.5
+    - @dexto/image-logger-agent@1.21.5
+    - @dexto/storage@1.21.5
+    - @dexto/tui@1.21.5
+    - @dexto/llm@1.21.5
+    - @dexto/cloud-client@1.21.5
+    - @dexto/registry@1.21.5
+
 ## 2.12.0
 
 ### Minor Changes
