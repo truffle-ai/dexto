@@ -63,6 +63,18 @@
         "connections list": ["dexto_connections_list"],
         "connections status": ["dexto_connection_get"],
         "connections disconnect": ["dexto_connection_disconnect"],
+        "subscriptions list": ["dexto_subscriptions_list"],
+        "subscriptions rename": ["dexto_subscription_update"],
+        "subscriptions on": ["dexto_subscription_update"],
+        "subscriptions off": ["dexto_subscription_update"],
+        "subscriptions remove": ["dexto_connection_disconnect"],
+        "subscriptions add": ["dexto_connection_start", "dexto_connection_wait", "dexto_connection_finish"],
+        "subscriptions sign-in": [
+            "dexto_subscriptions_list",
+            "dexto_connection_start",
+            "dexto_connection_wait",
+            "dexto_connection_finish"
+        ],
         "find": ["dexto_search", "dexto_route_get"],
         "docs search": ["dexto_docs_search"],
         "docs read": ["dexto_docs_read"],
@@ -699,16 +711,6 @@
             "tool": "dexto_cloud_environments_update",
             "issue": "DEXTO-3384",
             "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_subscription_update",
-            "issue": "DEXTO-2615",
-            "reason": "Cloud slice lands first; the subscriptions CLI command group follows (slice 1c)."
-        },
-        {
-            "tool": "dexto_subscriptions_list",
-            "issue": "DEXTO-2615",
-            "reason": "Cloud slice lands first; the subscriptions CLI command group follows (slice 1c)."
         },
         {
             "tool": "dexto_app_data_remove",

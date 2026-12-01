@@ -16,6 +16,7 @@ import { networkCommands } from './commands/network.js';
 import { publicArtifactCommands } from './commands/public-artifacts.js';
 import { notificationCommands } from './commands/notifications.js';
 import { connectionCommands } from './commands/connections.js';
+import { subscriptionCommands } from './commands/subscriptions.js';
 import { channelCommands } from './commands/channels.js';
 import { chatCommands } from './commands/chats.js';
 import { importCommands } from './commands/import.js';
@@ -128,6 +129,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         chatShareCommand,
         ...chatProjectCommands,
         ...connectionCommands,
+        ...subscriptionCommands,
     ];
 }
 
