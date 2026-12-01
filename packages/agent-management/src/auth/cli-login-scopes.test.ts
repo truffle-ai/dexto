@@ -4,11 +4,17 @@ import { dextoSignIn } from '../index.js';
 describe('CLI_LOGIN_SCOPES', () => {
     it('is exported from the package root for Cloud to test its sign-in against', () => {
         expect(dextoSignIn.CLI_LOGIN_SCOPES).toEqual([
+            'applications:read',
+            'applications:write',
             'apps:execute',
             'apps:read',
             'apps:write',
             'artifacts:read',
             'artifacts:write',
+            'autobots:read',
+            'autobots:write',
+            'automations:read',
+            'automations:write',
             'chats:sync',
             'cloud:read',
             'cloud:write',
@@ -22,6 +28,7 @@ describe('CLI_LOGIN_SCOPES', () => {
             'drive:write',
             'functions:read',
             'functions:write',
+            'gigs:write',
             'marketplace:read',
             'marketplace:write',
             'messages:read',
@@ -32,6 +39,7 @@ describe('CLI_LOGIN_SCOPES', () => {
             'notifications:write',
             'projects:read',
             'projects:write',
+            'runs:read',
             'sessions:read',
             'sessions:write',
             'sites:read',
