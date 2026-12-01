@@ -1584,24 +1584,11 @@ export class TurnExecutor {
                         estimatedInputTokens,
                         input.contributorContext,
                         toolDefinitions,
-                        modelHistory
+                        modelHistory,
+                        this.modelLimits?.contextWindow ?? Infinity
                     ),
                 this.logger
             );
-
-            if (
-                compactedHistory === null &&
-                this.modelLimits !== undefined &&
-                estimatedInputTokens > this.modelLimits.contextWindow
-            ) {
-                // Sending would only fail with the provider's raw overflow error; stop with a
-                // clear error instead. The history is untouched.
-                throw ContextError.compactionFailed(
-                    this.llmContext.model,
-                    estimatedInputTokens,
-                    this.modelLimits.contextWindow
-                );
-            }
 
             if (compactedHistory) {
                 compacted = true;
@@ -2047,7 +2034,8 @@ export class TurnExecutor {
                 contextInputTokens,
                 contributorContext,
                 request.toolDefinitions,
-                await this.contextManager.loadModelHistory()
+                await this.contextManager.loadModelHistory(),
+                Infinity
             );
         }
     }
@@ -2792,17 +2780,30 @@ export class TurnExecutor {
      * @param contributorContext Context for system prompt contributors (needed for accurate token estimation)
      * @param tools Tool definitions (needed for accurate token estimation)
      * @param modelHistory The model history as just loaded; compaction summarizes this load
+     * @param mustFitTokens The window the next request must fit. When compaction shrinks nothing
+     *   and the input is over it, the turn stops with a clear error and no `context:compacted`
+     *   event (sending would only fail with the provider's raw overflow error). History is untouched.
      * @returns the model history as loaded after compaction, or null if compaction was skipped
      */
     private async compactContext(
         originalTokens: number,
         contributorContext: DynamicContributorContext,
         tools: Record<string, { name?: string; description?: string; parameters?: unknown }>,
-        modelHistory: ModelHistoryLoad
+        modelHistory: ModelHistoryLoad,
+        mustFitTokens: number
     ): Promise<ModelHistoryLoad | null> {
         if (!this.compactionStrategy) {
             return null;
         }
+        const stopIfStillTooLong = () => {
+            if (originalTokens > mustFitTokens) {
+                throw ContextError.compactionFailed(
+                    this.llmContext.model,
+                    originalTokens,
+                    mustFitTokens
+                );
+            }
+        };
 
         this.logger.info(
             `Context overflow detected (${originalTokens} tokens), checking if compression is possible`
@@ -2816,6 +2817,7 @@ export class TurnExecutor {
         // Pre-check if history is long enough for compaction (need at least 4 messages for meaningful summary)
         if (history.length < 4) {
             this.logger.debug('Compaction skipped: history too short to summarize');
+            stopIfStillTooLong();
             return null;
         }
 
@@ -2832,6 +2834,7 @@ export class TurnExecutor {
         });
 
         if (summaryMessages.length === 0) {
+            stopIfStillTooLong();
             // Compaction returned empty - nothing to summarize (e.g., already compacted)
             // Still emit context:compacted to clear the UI's compacting state
             this.logger.debug(

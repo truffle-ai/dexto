@@ -190,7 +190,7 @@ export class ContextError {
             { model, estimatedTokens, contextWindow },
             ['Send your message again to retry', 'Switch to a model with a larger context window'],
             undefined,
-            'retryable'
+            'non_retryable'
         );
     }
 

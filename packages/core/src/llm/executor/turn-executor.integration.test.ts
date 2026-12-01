@@ -6292,30 +6292,64 @@ describe('TurnExecutor Integration Tests', () => {
             expect(compactionStrategy.compact).toHaveBeenCalledTimes(1);
         });
 
-        it('stops with a clear error and keeps the history when compaction fails and the chat is over the model window', async () => {
-            // A switch to a smaller model: the history no longer fits its window and the
-            // summary call fails, so the strategy returns no summary.
-            const compactionStrategy = createTestCompactionStrategy((tokens) => tokens > 5);
-            vi.mocked(compactionStrategy.compact).mockResolvedValue([]);
-            const errorHandler = vi.fn();
-            sessionEventBus.on('llm:error', errorHandler);
-            const smallWindowExecutor = createExecutorWithCompaction(compactionStrategy, 10);
-
-            await seedCompactionEligibleHistory();
-            const historyBefore = await contextManager.getHistory();
-
-            const failure = await smallWindowExecutor.execute({ mcpManager }, true).then(
-                () => undefined,
-                (error: unknown) => error
+        it('stops with a clear error after a switch to a smaller model when the summary fails', async () => {
+            // Real compaction strategy; only the model calls are mocked.
+            const compactionStrategy = new ReactiveOverflowCompactionStrategy({});
+            vi.mocked(generateText).mockRejectedValue(new Error('prompt is too long'));
+            vi.mocked(streamText).mockImplementation(
+                () =>
+                    createMockStream({
+                        text: 'Noted',
+                        finishReason: 'stop',
+                        usage: { inputTokens: 1_500, outputTokens: 1, totalTokens: 1_501 },
+                    }) as unknown as ReturnType<typeof streamText>
             );
+            const padding = ' with plenty of detail'.repeat(40);
+            await contextManager.addUserMessage([
+                { type: 'text', text: `The code word is PELICAN${padding}` },
+            ]);
+            await contextManager.addAssistantMessage(`Noted${padding}`, []);
+            await contextManager.addUserMessage([{ type: 'text', text: `Question 2${padding}` }]);
+            await contextManager.addAssistantMessage(`Answer 2${padding}`, []);
+            await contextManager.addUserMessage([{ type: 'text', text: `Question 3${padding}` }]);
+
+            // The big-window model answers without compacting.
+            const bigWindowResult = await createExecutorWithCompaction(
+                compactionStrategy,
+                1_000_000
+            ).execute({ mcpManager }, true);
+            expect(bigWindowResult.text).toBe('Noted');
+            expect(generateText).not.toHaveBeenCalled();
+            expect(streamText).toHaveBeenCalledTimes(1);
+
+            // Switch to a model whose window the history no longer fits.
+            await contextManager.addUserMessage([{ type: 'text', text: 'What is the code word?' }]);
+            const historyBefore = await contextManager.getHistory();
+            const compactedHandler = vi.fn();
+            const errorHandler = vi.fn();
+            sessionEventBus.on('context:compacted', compactedHandler);
+            sessionEventBus.on('llm:error', errorHandler);
+
+            const failure = await createExecutorWithCompaction(compactionStrategy, 200)
+                .execute({ mcpManager }, true)
+                .then(
+                    () => undefined,
+                    (error: unknown) => error
+                );
 
             expect(failure).toMatchObject({
                 code: 'context_compaction_failed',
-                type: 'third_party',
+                retryDisposition: 'non_retryable',
                 message: expect.not.stringMatching(/context.?length|token/i),
             });
-            expect(streamText).not.toHaveBeenCalled();
-            expect(errorHandler).toHaveBeenCalledWith(expect.objectContaining({ error: failure }));
+            // Whole span, then the first half of the one retry: within the 3-call bound.
+            expect(vi.mocked(generateText).mock.calls.length).toBeLessThanOrEqual(3);
+            expect(generateText).toHaveBeenCalledTimes(2);
+            expect(streamText).toHaveBeenCalledTimes(1);
+            expect(compactedHandler).not.toHaveBeenCalled();
+            expect(errorHandler).toHaveBeenCalledWith(
+                expect.objectContaining({ error: failure, recoverable: false })
+            );
             await expect(contextManager.getHistory()).resolves.toEqual(historyBefore);
         });
 
