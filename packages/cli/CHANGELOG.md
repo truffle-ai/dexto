@@ -1,5 +1,29 @@
 # dexto
 
+## 2.13.0
+
+### Minor Changes
+
+- dfeb7d4: Operators sign in once to the admin MCP with `dexto admin login` (`--credits` adds credit grants) and manage per-person early access with `dexto admin access list|get|grant|revoke` and find people with `dexto admin users find`, each calling one admin MCP tool.
+- dfeb7d4: Add a separately authorized operator CLI for bounded credit grants and grant history.
+
+### Patch Changes
+
+- Updated dependencies [dfeb7d4]
+- Updated dependencies [dfeb7d4]
+    - @dexto/agent-management@1.22.0
+    - @dexto/cloud-client@1.22.0
+    - @dexto/analytics@1.22.0
+    - @dexto/image-local@1.22.0
+    - @dexto/image-logger-agent@1.22.0
+    - @dexto/tui@1.22.0
+    - @dexto/client-sdk@1.22.0
+    - @dexto/core@1.22.0
+    - @dexto/storage@1.22.0
+    - @dexto/llm@1.22.0
+    - @dexto/agent-config@1.22.0
+    - @dexto/registry@1.22.0
+
 ## 2.12.2
 
 ### Patch Changes

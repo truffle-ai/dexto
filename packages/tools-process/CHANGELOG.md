@@ -1,5 +1,12 @@
 # @dexto/tools-process
 
+## 1.22.0
+
+### Patch Changes
+
+- @dexto/core@1.22.0
+- @dexto/agent-config@1.22.0
+
 ## 1.21.6
 
 ### Patch Changes

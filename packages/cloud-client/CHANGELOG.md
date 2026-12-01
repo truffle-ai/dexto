@@ -1,5 +1,11 @@
 # @dexto/cloud-client
 
+## 1.22.0
+
+### Minor Changes
+
+- dfeb7d4: Add a separately authorized operator CLI for bounded credit grants and grant history.
+
 ## 1.21.6
 
 ### Patch Changes
