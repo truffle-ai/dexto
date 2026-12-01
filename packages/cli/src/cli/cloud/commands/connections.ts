@@ -679,6 +679,126 @@ const disconnect: Command = {
         writeResult(context, result, `Disconnected ${name}.`);
     },
 };
+/** A GitHub connector row from dexto_connection_get, with the settings Cloud keeps for it. */
+const GithubConnection = z.object({
+    kind: z.literal('connector'),
+    name: z.string(),
+    id: z.string(),
+    provider: z.literal('github'),
+    status: z.string(),
+    settings: z.object({
+        pushAndOpenPrsAsDexto: z.boolean(),
+        reviewMergedPullRequests: z.boolean(),
+        dispatchableWorkflows: z.array(z.string()),
+    }),
+});
+type GithubSettings = z.output<typeof GithubConnection>['settings'];
+const GITHUB_SETTING_OPTIONS = {
+    'push-and-open-prs-as-dexto': {
+        type: 'string',
+        valueName: 'on|off',
+        description: 'Agents push and open pull requests as the Dexto GitHub App, never as you.',
+    },
+    'review-merged-pull-requests': {
+        type: 'string',
+        valueName: 'on|off',
+        description: 'Review merged pull requests in the repositories you added.',
+    },
+    'dispatchable-workflows': {
+        type: 'string',
+        valueName: 'FILES',
+        description:
+            'Comma-separated workflow files (up to 10) agents may dispatch as Dexto; "" clears the list.',
+    },
+    'dry-run': { type: 'boolean', description: 'Show the call without sending it.' },
+} satisfies NonNullable<Command['options']>;
+
+function settingsText(name: string, settings: GithubSettings): string {
+    const onOff = (value: boolean) => (value ? 'on' : 'off');
+    return [
+        `${name}:`,
+        `  push-and-open-prs-as-dexto: ${onOff(settings.pushAndOpenPrsAsDexto)}`,
+        `  review-merged-pull-requests: ${onOff(settings.reviewMergedPullRequests)}`,
+        `  dispatchable-workflows: ${settings.dispatchableWorkflows.join(',') || '-'}`,
+    ].join('\n');
+}
+
+function onOffOption(input: CommandInput, name: string): boolean | undefined {
+    const value = stringOption(input, name);
+    if (value === undefined) return undefined;
+    if (value === 'on' || value === 'off') return value === 'on';
+    throw new UsageError(`--${name} must be on or off.`);
+}
+
+/** The one setting a `set` names; Cloud changes exactly one per call. */
+function githubSetting(input: CommandInput) {
+    const push = onOffOption(input, 'push-and-open-prs-as-dexto');
+    const review = onOffOption(input, 'review-merged-pull-requests');
+    const workflows = stringOption(input, 'dispatchable-workflows');
+    const settings = [
+        ...(push === undefined ? [] : [{ pushAndOpenPrsAsDexto: push }]),
+        ...(review === undefined ? [] : [{ reviewMergedPullRequests: review }]),
+        ...(workflows === undefined
+            ? []
+            : [
+                  {
+                      dispatchableWorkflows: workflows
+                          .split(',')
+                          .map((each) => each.trim())
+                          .filter((each) => each !== ''),
+                  },
+              ]),
+    ];
+    const [setting] = settings;
+    if (setting === undefined || settings.length > 1)
+        throw new UsageError(
+            'Name exactly one of --push-and-open-prs-as-dexto, --review-merged-pull-requests or --dispatchable-workflows.'
+        );
+    return setting;
+}
+
+const githubSettingsGet: Command = {
+    path: ['connections', 'github-settings', 'get'],
+    arguments: '[name]',
+    summary:
+        'Show your GitHub connection settings (name or id from connections list; default github).',
+    examples: ['dexto connections github-settings get --json'],
+    async run(context, input) {
+        const name = input.positionals[0] ?? 'github';
+        await requireLoginScopes(context, ['connections:read']);
+        const row = GithubConnection.parse(
+            await queryWorkspaceTool(context, 'dexto_connection_get', { name })
+        );
+        writeResult(context, row, settingsText(row.name, row.settings));
+    },
+};
+
+const githubSettingsSet: Command = {
+    path: ['connections', 'github-settings', 'set'],
+    arguments: '[name]',
+    options: GITHUB_SETTING_OPTIONS,
+    summary:
+        'Change one GitHub connection setting: pushing and opening PRs as Dexto, merged-PR reviews, or dispatchable workflows.',
+    examples: [
+        'dexto connections github-settings set --push-and-open-prs-as-dexto on --json',
+        'dexto connections github-settings set --dispatchable-workflows pr-preview.yml,deploy.yml --json',
+        'dexto connections github-settings set "$CONNECTION_ID" --review-merged-pull-requests off --dry-run',
+    ],
+    async run(context, input) {
+        const call = { name: input.positionals[0] ?? 'github', setting: githubSetting(input) };
+        if (flag(input, 'dry-run'))
+            return writeResult(
+                context,
+                { dryRun: true, tool: 'dexto_github_settings_set', arguments: call },
+                `Would change ${call.name}: ${JSON.stringify(call.setting)}.`
+            );
+        await requireLoginScopes(context, ['connections:write']);
+        const row = GithubConnection.parse(
+            await queryWorkspaceTool(context, 'dexto_github_settings_set', call)
+        );
+        writeResult(context, row, settingsText(row.name, row.settings));
+    },
+};
 // Keep the server's refusal text and exit kind, with a safe next command for every refusal.
 export const connectionCommands: readonly Command[] = [
     claude,
@@ -687,6 +807,8 @@ export const connectionCommands: readonly Command[] = [
     list,
     status,
     disconnect,
+    githubSettingsGet,
+    githubSettingsSet,
 ].map((command) => ({
     ...command,
     async run(context, input) {

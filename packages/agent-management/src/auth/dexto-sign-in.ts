@@ -32,6 +32,7 @@ export const CLI_LOGIN_SCOPES = [
     'computers:read',
     'computers:write',
     'connections:read',
+    'connections:write',
     'contacts:read',
     'contacts:write',
     'drive:read',

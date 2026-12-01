@@ -1720,6 +1720,15 @@
     {
       "inputSchema": {
         "properties": {
+          "name": {},
+          "setting": {}
+        }
+      },
+      "name": "dexto_github_settings_set"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "processId": {},
           "sandboxId": {}
         }
