@@ -12,6 +12,7 @@ import { z } from 'zod';
 import type { JSONValue, SharedV2ProviderOptions } from '@ai-sdk/provider';
 import { trace } from '@opentelemetry/api';
 import { ContextManager } from '../../context/manager.js';
+import { ContextError } from '../../context/errors.js';
 import type {
     TextPart,
     ImagePart,
@@ -1587,6 +1588,20 @@ export class TurnExecutor {
                     ),
                 this.logger
             );
+
+            if (
+                compactedHistory === null &&
+                this.modelLimits !== undefined &&
+                estimatedInputTokens > this.modelLimits.contextWindow
+            ) {
+                // Sending would only fail with the provider's raw overflow error; stop with a
+                // clear error instead. The history is untouched.
+                throw ContextError.compactionFailed(
+                    this.llmContext.model,
+                    estimatedInputTokens,
+                    this.modelLimits.contextWindow
+                );
+            }
 
             if (compactedHistory) {
                 compacted = true;

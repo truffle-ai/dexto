@@ -177,6 +177,23 @@ export class ContextError {
         );
     }
 
+    /**
+     * The history is over the model's context window and compaction could not shrink it
+     * (the summary failed). The history is kept, so the person can retry or switch models.
+     */
+    static compactionFailed(model: string, estimatedTokens: number, contextWindow: number) {
+        return new DextoRuntimeError(
+            ContextErrorCode.COMPACTION_FAILED,
+            ErrorScope.CONTEXT,
+            ErrorType.THIRD_PARTY,
+            `This chat is too long for ${model}, and summarizing it to fit failed. Your full conversation is kept.`,
+            { model, estimatedTokens, contextWindow },
+            ['Send your message again to retry', 'Switch to a model with a larger context window'],
+            undefined,
+            'retryable'
+        );
+    }
+
     static compactionProviderAlreadyRegistered(type: string) {
         return new DextoRuntimeError(
             ContextErrorCode.COMPACTION_PROVIDER_ALREADY_REGISTERED,

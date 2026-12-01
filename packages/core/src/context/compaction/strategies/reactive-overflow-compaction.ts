@@ -375,11 +375,49 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
     }
 
     /**
-     * Generate an LLM summary of the messages, or null when the summary call fails.
-     * A failed summary must not compact: a lossy stand-in would drop the chat's context for
-     * every later turn, so the caller keeps the full history instead.
+     * Generate an LLM summary of the messages, or null when it fails.
+     * A failed whole-span summary is retried once in two halves (a smaller model may not fit
+     * the whole span in one call). If that fails too, nothing is compacted: a lossy stand-in
+     * would drop the chat's context for every later turn, so the caller keeps the full history.
      */
     private async generateSummary(
+        messages: readonly InternalMessage[],
+        currentTask: string | null,
+        model: LanguageModel,
+        logger: Logger
+    ): Promise<string | null> {
+        const whole = await this.summarize(messages, currentTask, model, logger);
+        if (whole !== null) {
+            return `[Session Compaction Summary]\n${whole}`;
+        }
+        if (messages.length < 2) {
+            return null;
+        }
+
+        const middle = Math.ceil(messages.length / 2);
+        logger.info(
+            `ReactiveOverflowCompactionStrategy: Retrying the summary in two halves of ${middle} and ${messages.length - middle} messages`
+        );
+        const firstHalf = await this.summarize(
+            messages.slice(0, middle),
+            currentTask,
+            model,
+            logger
+        );
+        if (firstHalf === null) {
+            return null;
+        }
+        const secondHalf = await this.summarize(messages.slice(middle), currentTask, model, logger);
+        if (secondHalf === null) {
+            return null;
+        }
+        return `[Session Compaction Summary]\n${firstHalf}\n\n${secondHalf}`;
+    }
+
+    /**
+     * One summary call: the summary text, or null when the call fails.
+     */
+    private async summarize(
         messages: readonly InternalMessage[],
         currentTask: string | null,
         model: LanguageModel,
@@ -404,7 +442,7 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
                 maxOutputTokens: this.strategyOptions.maxSummaryTokens,
             });
 
-            return `[Session Compaction Summary]\n${result.text}`;
+            return result.text;
         } catch (error) {
             logger.error(
                 `ReactiveOverflowCompactionStrategy: Failed to generate summary - ${error instanceof Error ? error.message : String(error)}`

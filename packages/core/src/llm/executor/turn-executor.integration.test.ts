@@ -5921,7 +5921,10 @@ describe('TurnExecutor Integration Tests', () => {
     });
 
     describe('Context Pruning and Compaction Boundaries', () => {
-        function createExecutorWithCompaction(compactionStrategy: CompactionStrategy) {
+        function createExecutorWithCompaction(
+            compactionStrategy: CompactionStrategy,
+            contextWindow = 100_000
+        ) {
             return new TurnExecutor(
                 createMockModel(),
                 toolManager,
@@ -5934,7 +5937,7 @@ describe('TurnExecutor Integration Tests', () => {
                 logger,
                 steerQueue,
                 followUpQueue,
-                { contextWindow: 100_000 },
+                { contextWindow },
                 undefined,
                 compactionStrategy
             );
@@ -6287,6 +6290,55 @@ describe('TurnExecutor Integration Tests', () => {
 
             expect(events).toEqual(['context:compacting', 'context:compacted', 'streamText']);
             expect(compactionStrategy.compact).toHaveBeenCalledTimes(1);
+        });
+
+        it('stops with a clear error and keeps the history when compaction fails and the chat is over the model window', async () => {
+            // A switch to a smaller model: the history no longer fits its window and the
+            // summary call fails, so the strategy returns no summary.
+            const compactionStrategy = createTestCompactionStrategy((tokens) => tokens > 5);
+            vi.mocked(compactionStrategy.compact).mockResolvedValue([]);
+            const errorHandler = vi.fn();
+            sessionEventBus.on('llm:error', errorHandler);
+            const smallWindowExecutor = createExecutorWithCompaction(compactionStrategy, 10);
+
+            await seedCompactionEligibleHistory();
+            const historyBefore = await contextManager.getHistory();
+
+            const failure = await smallWindowExecutor.execute({ mcpManager }, true).then(
+                () => undefined,
+                (error: unknown) => error
+            );
+
+            expect(failure).toMatchObject({
+                code: 'context_compaction_failed',
+                type: 'third_party',
+                message: expect.not.stringMatching(/context.?length|token/i),
+            });
+            expect(streamText).not.toHaveBeenCalled();
+            expect(errorHandler).toHaveBeenCalledWith(expect.objectContaining({ error: failure }));
+            await expect(contextManager.getHistory()).resolves.toEqual(historyBefore);
+        });
+
+        it('still sends the request when compaction fails but the history fits the model window', async () => {
+            const compactionStrategy = createTestCompactionStrategy((tokens) => tokens > 10);
+            vi.mocked(compactionStrategy.compact).mockResolvedValue([]);
+            vi.mocked(streamText).mockImplementation(() => {
+                return createMockStream({
+                    text: 'Response',
+                    finishReason: 'stop',
+                    usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                }) as unknown as ReturnType<typeof streamText>;
+            });
+
+            await seedCompactionEligibleHistory();
+
+            const result = await createExecutorWithCompaction(compactionStrategy).execute(
+                { mcpManager },
+                true
+            );
+
+            expect(result.text).toBe('Response');
+            expect(streamText).toHaveBeenCalledTimes(1);
         });
 
         it('compacts through the model-history boundary instead of raw history', async () => {

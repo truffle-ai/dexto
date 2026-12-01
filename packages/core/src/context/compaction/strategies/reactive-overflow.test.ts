@@ -483,6 +483,39 @@ describe('ReactiveOverflowCompactionStrategy', () => {
     });
 
     describe('compact() - LLM failure', () => {
+        it('retries a failed summary once in two halves and keeps both halves', async () => {
+            mockGenerateText
+                .mockRejectedValueOnce(new Error('prompt is too long for this model'))
+                .mockResolvedValueOnce({
+                    text: '<session_compaction>first half</session_compaction>',
+                } as Awaited<ReturnType<typeof generateText>>)
+                .mockResolvedValueOnce({
+                    text: '<session_compaction>second half</session_compaction>',
+                } as Awaited<ReturnType<typeof generateText>>);
+
+            const history: InternalMessage[] = [
+                createUserMessage('The code word is PELICAN', 1000),
+                createAssistantMessage('Noted', 1001),
+                createUserMessage('Question 2', 2000),
+                createAssistantMessage('Answer 2', 2001),
+                createUserMessage('Question 3', 3000),
+                createAssistantMessage('Answer 3', 3001),
+            ];
+
+            const result = await strategy.compact(history, createContext());
+
+            expect(mockGenerateText).toHaveBeenCalledTimes(3);
+            expect(mockGenerateText.mock.calls[1]?.[0].prompt).toContain('PELICAN');
+            expect(mockGenerateText.mock.calls[2]?.[0].prompt).not.toContain('PELICAN');
+            expect(result).toHaveLength(1);
+            expect(result[0]?.metadata?.originalMessageCount).toBe(2);
+            const content = result[0]?.content;
+            const text = content?.[0]?.type === 'text' ? content[0].text : '';
+            expect(text).toMatch(/^\[Session Compaction Summary\]/);
+            expect(text).toContain('first half');
+            expect(text).toContain('second half');
+        });
+
         it('does not compact when the summary call fails', async () => {
             mockGenerateText.mockRejectedValue(new Error('Network connection lost'));
 
@@ -497,7 +530,7 @@ describe('ReactiveOverflowCompactionStrategy', () => {
 
             const result = await strategy.compact(history, createContext());
 
-            expect(mockGenerateText).toHaveBeenCalled();
+            expect(mockGenerateText).toHaveBeenCalledTimes(2);
             expect(result).toEqual([]);
         });
 
@@ -518,7 +551,7 @@ describe('ReactiveOverflowCompactionStrategy', () => {
 
             const result = await strategy.compact(history, createContext());
 
-            expect(mockGenerateText).toHaveBeenCalled();
+            expect(mockGenerateText).toHaveBeenCalledTimes(2);
             expect(result).toEqual([]);
         });
     });
