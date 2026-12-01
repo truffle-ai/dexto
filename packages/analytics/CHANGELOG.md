@@ -1,5 +1,12 @@
 # @dexto/analytics
 
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/core@1.21.6
+- @dexto/agent-management@1.21.6
+
 ## 1.21.5
 
 ### Patch Changes

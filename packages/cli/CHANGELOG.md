@@ -1,5 +1,26 @@
 # dexto
 
+## 2.12.2
+
+### Patch Changes
+
+- 550ae43: Add `dexto cloud environments` (`list`, `get`, `create`, `update`, `rebuild`, `builds list`, `builds get`) to manage Environments and their builds from the CLI, ported from the cli-2.0 line (DEXTO-3200). The `/v1` client types now include the Environment routes.
+- 550ae43: Set up a Project without hand-built calls (DEXTO-4503). `dexto cloud environments update "$ENVIRONMENT_ID" --setup-script setup.sh` replaces only an Environment's setup script and keeps the rest of its spec, sending nothing when the script is already saved. `dexto projects instructions set "$PROJECT" --file AGENTS.md` saves a Project's instructions as a new version of the `AGENTS.md` in its Project folder. Environment writes now ask for `cloud:write` before they send anything, and the `/v1` client types are synced with the served OpenAPI document.
+- Updated dependencies [550ae43]
+- Updated dependencies [550ae43]
+    - @dexto/cloud-client@1.21.6
+    - @dexto/core@1.21.6
+    - @dexto/storage@1.21.6
+    - @dexto/llm@1.21.6
+    - @dexto/agent-config@1.21.6
+    - @dexto/client-sdk@1.21.6
+    - @dexto/agent-management@1.21.6
+    - @dexto/analytics@1.21.6
+    - @dexto/registry@1.21.6
+    - @dexto/image-local@1.21.6
+    - @dexto/image-logger-agent@1.21.6
+    - @dexto/tui@1.21.6
+
 ## 2.12.1
 
 ### Patch Changes

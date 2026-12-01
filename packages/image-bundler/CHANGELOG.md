@@ -1,5 +1,12 @@
 # @dexto/image-bundler
 
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/core@1.21.6
+- @dexto/agent-config@1.21.6
+
 ## 1.21.5
 
 ### Patch Changes
