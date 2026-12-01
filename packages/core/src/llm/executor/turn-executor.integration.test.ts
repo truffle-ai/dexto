@@ -29,6 +29,7 @@ import type { LLMContext } from '@dexto/llm';
 import type { ValidatedLLMConfig } from '../schemas.js';
 import type { Logger } from '../../logger/v2/types.js';
 import type { CompactionStrategy } from '../../context/compaction/types.js';
+import { ReactiveOverflowCompactionStrategy } from '../../context/compaction/strategies/reactive-overflow-compaction.js';
 import type { BeforeTurnEndDecision, LLMExecutionControl } from '../services/types.js';
 import type { InternalMessage } from '../../context/types.js';
 import { InMemoryDextoStores, InMemoryToolOutputStore } from '../../storage/stores/in-memory.js';
@@ -3086,12 +3087,20 @@ describe('TurnExecutor Integration Tests', () => {
         it('ends the turn after a successful turn-ending tool call without another model step', async () => {
             toolManager.addTools([replyTool()]);
             vi.mocked(streamText).mockImplementationOnce(() => replyStep('call-reply', 'done'));
+            const getHistory = vi.spyOn(contextManager, 'getHistory');
+            const getToolResultsByCallId = vi.spyOn(conversationStore, 'getToolResultsByCallId');
 
             await contextManager.addUserMessage([{ type: 'text', text: 'Answer me' }]);
             const result = await executorWith().execute({ mcpManager }, true);
 
             expect(result.finishReason).toBe('tool-ended');
             expect(streamText).toHaveBeenCalledTimes(1);
+            // The ending call is checked by its own result, not by reading the whole chat.
+            expect(getToolResultsByCallId).toHaveBeenCalledWith({
+                sessionId,
+                toolCallIds: ['call-reply'],
+            });
+            expect(getHistory).not.toHaveBeenCalled();
             expect(await contextManager.getHistory()).toContainEqual(
                 expect.objectContaining({ role: 'tool', toolCallId: 'call-reply', success: true })
             );
@@ -3184,6 +3193,97 @@ describe('TurnExecutor Integration Tests', () => {
                     metadata: { hostReminder: 'reply' },
                 })
             );
+        });
+
+        it('requires a tool call on every step when the host asks for one', async () => {
+            toolManager.addTools([replyTool()]);
+            vi.mocked(streamText)
+                .mockImplementationOnce(() => replyStep('call-progress', 'working'))
+                .mockImplementationOnce(() => replyStep('call-final', 'done'));
+            const requiresToolCall = vi.fn(async () => true);
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Long task' }]);
+            await executorWith({ requiresToolCall }).execute({ mcpManager }, true);
+
+            expect(streamText).toHaveBeenCalledTimes(2);
+            for (const [options] of vi.mocked(streamText).mock.calls) {
+                expect(options.toolChoice).toBe('required');
+            }
+            expect(requiresToolCall).toHaveBeenCalledTimes(2);
+            expect(requiresToolCall).toHaveBeenCalledWith({ sessionId });
+        });
+
+        it('asks the host before each step, so input steered in after the answer can end in text', async () => {
+            let answered = false;
+            toolManager.addTools([
+                replyTool(
+                    vi.fn().mockImplementationOnce(async () => {
+                        answered = true;
+                        await steerQueue.enqueue({
+                            content: [{ type: 'text', text: 'Subagent finished; nothing new' }],
+                        });
+                        return { status: 'sent' };
+                    })
+                ),
+            ]);
+            vi.mocked(streamText)
+                .mockImplementationOnce(() => replyStep('call-reply', 'done'))
+                .mockImplementationOnce(() => textStep('Nothing to add.'));
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Answer me' }]);
+            const result = await executorWith({
+                requiresToolCall: async () => !answered,
+            }).execute({ mcpManager }, true);
+
+            expect(result.finishReason).toBe('stop');
+            expect(streamText).toHaveBeenCalledTimes(2);
+            expect(vi.mocked(streamText).mock.calls[0]?.[0].toolChoice).toBe('required');
+            expect(vi.mocked(streamText).mock.calls[1]?.[0]).not.toHaveProperty('toolChoice');
+        });
+
+        it('leaves the tool choice to the model by default', async () => {
+            toolManager.addTools([replyTool()]);
+            vi.mocked(streamText).mockImplementationOnce(() => replyStep('call-reply', 'done'));
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Answer me' }]);
+            await executorWith().execute({ mcpManager }, true);
+
+            expect(vi.mocked(streamText).mock.calls[0]?.[0]).not.toHaveProperty('toolChoice');
+        });
+
+        it('does not require a tool call when the step has no tools', async () => {
+            vi.mocked(streamText).mockImplementationOnce(() => textStep('Done.'));
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hi' }]);
+            await executorWith({ requiresToolCall: async () => true }).execute(
+                { mcpManager },
+                true
+            );
+
+            expect(vi.mocked(streamText).mock.calls[0]?.[0]).not.toHaveProperty('toolChoice');
+        });
+
+        it('does not require a tool call from Claude while it thinks', async () => {
+            toolManager.addTools([replyTool()]);
+            vi.mocked(streamText).mockImplementationOnce(() => replyStep('call-reply', 'done'));
+            const executor = new TurnExecutor(
+                createMockModel(),
+                toolManager,
+                contextManager,
+                sessionEventBus,
+                resourceManager,
+                sessionId,
+                { maxSteps: 10, executionControl: { requiresToolCall: async () => true } },
+                { provider: 'anthropic', model: 'claude-sonnet-4-6' },
+                logger,
+                steerQueue,
+                followUpQueue
+            );
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Answer me' }]);
+            await executor.execute({ mcpManager }, true);
+
+            expect(vi.mocked(streamText).mock.calls[0]?.[0]).not.toHaveProperty('toolChoice');
         });
 
         it('ends normally when beforeTurnEnd lets the turn end', async () => {
@@ -6215,6 +6315,76 @@ describe('TurnExecutor Integration Tests', () => {
             expect(rawHistorySpy).not.toHaveBeenCalled();
             expect(modelHistorySpy).toHaveBeenCalled();
             expect(compactionStrategy.compact).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps exactly the turns an overflow re-compaction preserved', async () => {
+            // The real strategy, compacting on every step: the second compaction reads the model
+            // history, which starts at the first summary, so its count can't index the full one.
+            const reactive = new ReactiveOverflowCompactionStrategy({});
+            const compactionStrategy: CompactionStrategy = {
+                name: reactive.name,
+                getSettings: () => reactive.getSettings(),
+                getModelLimits: (contextWindow) => reactive.getModelLimits(contextWindow),
+                shouldCompact: (tokens) => tokens > 10,
+                compact: (history, context) => reactive.compact(history, context),
+            };
+            vi.mocked(generateText).mockResolvedValue({
+                text: '<session_compaction>Overflow summary</session_compaction>',
+            } as Awaited<ReturnType<typeof generateText>>);
+            vi.mocked(streamText).mockImplementation(
+                () =>
+                    createMockStream({
+                        text: 'Response',
+                        finishReason: 'stop',
+                        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                    }) as unknown as ReturnType<typeof streamText>
+            );
+            const compactingExecutor = createExecutorWithCompaction(compactionStrategy);
+            async function addTurns(from: number, to: number) {
+                for (let i = from; i < to; i++) {
+                    await contextManager.addUserMessage([{ type: 'text', text: `Question ${i}` }]);
+                    await contextManager.addAssistantMessage(`Answer ${i}`, []);
+                }
+            }
+            async function modelHistoryTexts() {
+                const { messages } = await contextManager.loadModelHistory();
+                return messages.map((message) =>
+                    message.metadata?.isSummary === true
+                        ? 'summary'
+                        : Array.isArray(message.content)
+                          ? message.content
+                                .map((part) => ('text' in part ? part.text : ''))
+                                .join('')
+                          : String(message.content)
+                );
+            }
+
+            await addTurns(0, 10);
+            await compactingExecutor.execute({ mcpManager }, true);
+            expect(await modelHistoryTexts()).toEqual([
+                'summary',
+                'Question 8',
+                'Answer 8',
+                'Question 9',
+                'Answer 9',
+                'Response',
+            ]);
+
+            await addTurns(10, 20);
+            await compactingExecutor.execute({ mcpManager }, true);
+
+            const history = await contextManager.getHistory();
+            const summaries = history.filter((message) => message.metadata?.isSummary === true);
+            expect(summaries).toHaveLength(2);
+            expect(summaries[1]?.metadata?.isRecompaction).toBe(true);
+            expect(await modelHistoryTexts()).toEqual([
+                'summary',
+                'Question 18',
+                'Answer 18',
+                'Question 19',
+                'Answer 19',
+                'Response',
+            ]);
         });
 
         describe('history reads per step', () => {
