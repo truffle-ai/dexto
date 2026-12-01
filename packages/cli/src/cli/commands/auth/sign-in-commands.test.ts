@@ -340,13 +340,15 @@ describe('sign-in commands', () => {
         it('--scope deploy asks for every permission deploying Sites, Functions and Applications takes', async () => {
             await login(context, { ...noOptions, scopes: ['deploy', 'drive:write'] });
 
-            expect(browserInputs[0]?.extraScopes).toEqual([
-                'sites:write',
-                'functions:write',
-                'cloud:write',
-                'applications:write',
-                'drive:write',
-            ]);
+            expect(browserInputs[0]).toMatchObject({
+                extraScopes: [
+                    'sites:write',
+                    'functions:write',
+                    'cloud:write',
+                    'applications:write',
+                    'drive:write',
+                ],
+            });
         });
 
         it('says which permissions the sign-in was granted', async () => {
@@ -359,7 +361,9 @@ describe('sign-in commands', () => {
             // The fake device sign-in grants cloud:read alone, whatever is requested.
             await login(context, { ...noOptions, device: true, scopes: ['deploy'] });
 
-            expect(deviceInputs[0]?.extraScopes).toContain('applications:write');
+            expect(deviceInputs[0]).toMatchObject({
+                extraScopes: expect.arrayContaining(['applications:write']),
+            });
             expect(notes).toContain('Permissions granted: cloud:read');
         });
 
