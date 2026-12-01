@@ -67,7 +67,7 @@
         "subscriptions rename": ["dexto_subscription_update"],
         "subscriptions on": ["dexto_subscription_update"],
         "subscriptions off": ["dexto_subscription_update"],
-        "subscriptions remove": ["dexto_connection_disconnect"],
+        "subscriptions remove": ["dexto_subscriptions_list", "dexto_connection_disconnect"],
         "subscriptions add": ["dexto_connection_start", "dexto_connection_wait", "dexto_connection_finish"],
         "subscriptions sign-in": [
             "dexto_subscriptions_list",

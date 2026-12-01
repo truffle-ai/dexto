@@ -59,6 +59,7 @@ describe('subscription accounts over the Dexto MCP', () => {
     let calls: { name: string; arguments: unknown }[];
     let replies: unknown[];
     let stdoutIsTerminal: boolean;
+    let prompt: CloudRuntime['prompt'];
     let host: CloudHost;
 
     async function signIn(scopes: string[]) {
@@ -92,6 +93,7 @@ describe('subscription accounts over the Dexto MCP', () => {
         calls = [];
         replies = [];
         stdoutIsTerminal = false;
+        prompt = null;
         await signIn(['models:read', 'models:write']);
         const runtime: CloudRuntime = {
             color: false,
@@ -127,7 +129,9 @@ describe('subscription accounts over the Dexto MCP', () => {
                     result: { content: [], structuredContent: value },
                 });
             },
-            prompt: null,
+            get prompt() {
+                return prompt;
+            },
             readStdin: async () => '',
             runProcess: async () => ({ exitCode: 0, output: '' }),
             signal: new AbortController().signal,
@@ -282,14 +286,24 @@ describe('subscription accounts over the Dexto MCP', () => {
         expect(failure.error.fix).toBe('dexto subscriptions list');
     });
 
-    it('answers an unknown account id as not found', async () => {
+    it('answers an unknown account id as not found, with the list as the next command', async () => {
         replies = [new Refusal('not_found', 'Subscription account not found.')];
         expect(await cli('subscriptions', 'on', 'chatgpt_gone', '--json')).toBe(5);
+        expect(JSON.parse(stderr).error.fix).toBe('dexto subscriptions list');
+    });
+
+    it('suggests no list for a failure that names no account', async () => {
+        replies = [new Refusal('failed', 'Subscription accounts are unavailable.')];
+        expect(await cli('subscriptions', 'list', '--json')).toBe(1);
+        expect(JSON.parse(stderr).error.fix).toBeUndefined();
     });
 
     it('removes an account only with --yes', async () => {
+        replies = [{ accounts: [workPro, teamMax] }];
         expect(await cli('subscriptions', 'remove', 'chatgpt_k3f9q2xa', '--json')).toBe(4);
-        expect(calls).toEqual([]);
+        expect(JSON.parse(stderr).error.message).toContain('Work Pro');
+        expect(calls).toEqual([{ name: 'dexto_subscriptions_list', arguments: {} }]);
+        calls = [];
         replies = [
             { accounts: [workPro, teamMax] },
             {
@@ -307,6 +321,29 @@ describe('subscription accounts over the Dexto MCP', () => {
             { name: 'dexto_connection_disconnect', arguments: { name: 'chatgpt_k3f9q2xa' } },
         ]);
         expect(output()).toMatchObject({ outcome: 'disconnected', name: 'chatgpt_k3f9q2xa' });
+    });
+
+    it('checks the account exists before asking to remove it, and names it', async () => {
+        stdoutIsTerminal = true;
+        const asked: string[] = [];
+        prompt = async (question) => {
+            asked.push(question);
+            return 'n';
+        };
+        replies = [{ accounts: [workPro] }];
+        expect(await cli('subscriptions', 'remove', 'claude_code_gone')).toBe(5);
+        expect(asked).toEqual([]);
+        replies = [{ accounts: [workPro] }];
+        stderr = '';
+        expect(await cli('subscriptions', 'remove', 'chatgpt_k3f9q2xa')).toBe(4);
+        expect(asked).toHaveLength(1);
+        expect(asked[0]).toContain('Work Pro');
+        expect(stderr).toContain('Not done.');
+        expect(stderr).not.toContain('dexto subscriptions list');
+        expect(calls.map((call) => call.name)).toEqual([
+            'dexto_subscriptions_list',
+            'dexto_subscriptions_list',
+        ]);
     });
 
     it('removes only a listed account id, never a product or connector name', async () => {
@@ -332,7 +369,13 @@ describe('subscription accounts over the Dexto MCP', () => {
                 pollAfterSeconds: 1,
                 nextAction: 'dexto_connection_wait',
             },
-            { outcome: 'connected', name: 'Side Pro', nextAction: null },
+            {
+                outcome: 'connected',
+                connectionId: 'connection-1',
+                alreadyConnected: false,
+                name: 'codex',
+                nextAction: null,
+            },
         ];
         expect(
             await cli('subscriptions', 'add', 'chatgpt', '--name', 'Side Pro', '--json'),
@@ -346,7 +389,7 @@ describe('subscription accounts over the Dexto MCP', () => {
             name: 'dexto_connection_wait',
             arguments: { provider: 'codex', attemptId: 'attempt-1' },
         });
-        expect(output()).toMatchObject({ outcome: 'connected', name: 'Side Pro' });
+        expect(output()).toMatchObject({ outcome: 'connected', name: 'codex' });
     });
 
     it('adds a named Claude account and returns the next command for its code', async () => {
@@ -380,6 +423,31 @@ describe('subscription accounts over the Dexto MCP', () => {
             },
         ]);
         expect(output()).toMatchObject({ outcome: 'started', attemptId: 'attempt-2' });
+    });
+
+    it('points a refused named Claude sign-in at dexto connect claude', async () => {
+        replies = [
+            new Refusal(
+                'invalid_arguments',
+                'Naming the account is only supported for Codex sign-in for now.'
+            ),
+        ];
+        expect(
+            await cli('subscriptions', 'add', 'claude', '--name', 'Team Max', '--no-wait', '--json')
+        ).toBe(1);
+        expect(JSON.parse(stderr).error.fix).toBe('dexto connect claude');
+        stderr = '';
+        replies = [
+            { accounts: [workPro, teamMax] },
+            new Refusal(
+                'invalid_arguments',
+                'Naming the account is only supported for Codex sign-in for now.'
+            ),
+        ];
+        expect(
+            await cli('subscriptions', 'sign-in', 'claude_code_q8m2', '--no-wait', '--json')
+        ).toBe(1);
+        expect(JSON.parse(stderr).error.fix).toBe('dexto connect claude');
     });
 
     it('keeps the account when a warming Claude computer says to start again', async () => {

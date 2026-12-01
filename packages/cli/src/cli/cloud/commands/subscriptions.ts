@@ -93,7 +93,10 @@ async function listedAccount(context: CommandContext, sourceId: string): Promise
     return account;
 }
 
-/** One account write: shown with --dry-run, else sent, with the account printed back. */
+/**
+ * One account write: shown with --dry-run, else sent, with the account printed back. Cloud refuses
+ * an unknown id or a taken name, so a refusal points at the list to pick a valid one.
+ */
 async function updateAccount(
     context: CommandContext,
     input: CommandInput,
@@ -107,9 +110,15 @@ async function updateAccount(
             { dryRun: true, tool: 'dexto_subscription_update', arguments: call },
             `Would change ${call.sourceId}.`
         );
-    const result = Updated.parse(
-        await queryWorkspaceTool(context, 'dexto_subscription_update', call)
-    );
+    let result: z.output<typeof Updated>;
+    try {
+        result = Updated.parse(
+            await queryWorkspaceTool(context, 'dexto_subscription_update', call)
+        );
+    } catch (error) {
+        if (!(error instanceof CommandFailure) || error.fix !== null) throw error;
+        throw new CommandFailure(error.kind, error.message, 'dexto subscriptions list');
+    }
     writeResult(context, result, done(result.account));
 }
 
@@ -188,16 +197,16 @@ const remove: Command = {
                 { dryRun: true, tool: 'dexto_connection_disconnect', arguments: call },
                 `Would remove ${call.name}.`
             );
+        // dexto_connection_disconnect also takes `claude`, `codex` and connector names.
+        const account = await listedAccount(context, call.name);
         await requireConsent(
             {
                 invocation: context.invocation,
                 runtime: { prompt: context.output.json ? null : context.runtime.prompt },
             },
             flag(input, 'yes'),
-            `Remove the subscription account ${call.name} and sign it out.`
+            `Remove the subscription account ${account.name} (${account.id}) and sign it out.`
         );
-        // dexto_connection_disconnect also takes `claude`, `codex` and connector names.
-        await listedAccount(context, call.name);
         const result = Disconnected.parse(
             await queryWorkspaceTool(context, 'dexto_connection_disconnect', call)
         );
@@ -214,19 +223,28 @@ const signInOptions = {
 };
 
 /** Claude's sign-in, or Codex's device sign-in for a ChatGPT account, which takes no Claude options. */
-function signIn(
+async function signIn(
     context: CommandContext,
     input: CommandInput,
     product: Account['product'],
     start: SignInStart
 ): Promise<number> {
-    if (product === 'claude') return signInClaude(context, input, start);
+    if (product === 'claude') {
+        try {
+            return await signInClaude(context, input, start);
+        } catch (error) {
+            // Cloud signs in one Claude account per person for now and refuses naming one;
+            // `dexto connect claude` signs that account in.
+            if (!(error instanceof CommandFailure) || error.fix !== null) throw error;
+            throw new CommandFailure(error.kind, error.message, 'dexto connect claude');
+        }
+    }
     const claudeOnly = (['code', 'chat', 'console'] as const).find(
         (name) => input.values[name] !== undefined
     );
     if (claudeOnly !== undefined)
         throw new UsageError(`--${claudeOnly} is only for a Claude account.`);
-    return signInCodex(context, input, start);
+    return await signInCodex(context, input, start);
 }
 
 const add: Command = {
@@ -279,7 +297,6 @@ const signInAgain: Command = {
     },
 };
 
-// A refusal with no next command of its own gets one: list the accounts to pick a valid id or name.
 export const subscriptionCommands: readonly Command[] = [
     list,
     rename,
@@ -288,14 +305,4 @@ export const subscriptionCommands: readonly Command[] = [
     remove,
     add,
     signInAgain,
-].map((command) => ({
-    ...command,
-    async run(context, input) {
-        try {
-            return await command.run(context, input);
-        } catch (error) {
-            if (!(error instanceof CommandFailure) || error.fix !== null) throw error;
-            throw new CommandFailure(error.kind, error.message, 'dexto subscriptions list');
-        }
-    },
-}));
+];

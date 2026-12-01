@@ -172,7 +172,8 @@ export function signInPromptText(prompt: SignInPrompt): string {
 
 /** `10 minutes`, `1 minute`: a code's lifetime, rounded down so it never promises more time. */
 function minutes(seconds: number): string {
-    const count = Math.max(1, Math.floor(seconds / 60));
+    const count = Math.floor(seconds / 60);
+    if (count === 0) return 'less than a minute';
     return `${count} ${count === 1 ? 'minute' : 'minutes'}`;
 }
 
