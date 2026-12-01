@@ -841,6 +841,61 @@
             "tool": "dexto_site_promote",
             "issue": "DEXTO-3485",
             "reason": "The Site get and promote commands follow upstream."
+        },
+        {
+            "tool": "dexto_accounts_status",
+            "issue": "DEXTO-4396",
+            "reason": "A dedicated account status command follows upstream."
+        },
+        {
+            "tool": "dexto_github_settings_set",
+            "issue": "DEXTO-4514",
+            "reason": "The connections github-settings commands follow upstream."
+        },
+        {
+            "tool": "dexto_issue_comment",
+            "issue": "DEXTO-4061",
+            "reason": "The issues commands follow upstream."
+        },
+        {
+            "tool": "dexto_issue_create",
+            "issue": "DEXTO-4061",
+            "reason": "The issues commands follow upstream."
+        },
+        {
+            "tool": "dexto_issue_list",
+            "issue": "DEXTO-4061",
+            "reason": "The issues commands follow upstream."
+        },
+        {
+            "tool": "dexto_issue_projects",
+            "issue": "DEXTO-4061",
+            "reason": "The issues commands follow upstream."
+        },
+        {
+            "tool": "dexto_issue_read",
+            "issue": "DEXTO-4061",
+            "reason": "The issues commands follow upstream."
+        },
+        {
+            "tool": "dexto_project_task_ask",
+            "issue": "DEXTO-4501",
+            "reason": "Cloud slice lands first; `dexto projects tasks ask` follows in truffle-ai/dexto."
+        },
+        {
+            "tool": "dexto_project_task_get",
+            "issue": "DEXTO-4501",
+            "reason": "Cloud slice lands first; `dexto projects tasks get` follows in truffle-ai/dexto."
+        },
+        {
+            "tool": "dexto_project_tasks_list",
+            "issue": "DEXTO-4501",
+            "reason": "Cloud slice lands first; `dexto projects tasks list` follows in truffle-ai/dexto."
+        },
+        {
+            "tool": "dexto_resolve",
+            "issue": "DEXTO-4061",
+            "reason": "The CLI resolve command follows with the issues commands."
         }
     ]
 }
