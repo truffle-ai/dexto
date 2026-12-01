@@ -1,5 +1,24 @@
 # dexto
 
+## 2.14.1
+
+### Patch Changes
+
+- bc4bf99: Add a CLI command to import a selected remote MCP server using OAuth or a saved Vault reference, and allow sign-in to request the import scope.
+- Updated dependencies [bc4bf99]
+    - @dexto/agent-management@1.22.2
+    - @dexto/analytics@1.22.2
+    - @dexto/image-local@1.22.2
+    - @dexto/image-logger-agent@1.22.2
+    - @dexto/tui@1.22.2
+    - @dexto/client-sdk@1.22.2
+    - @dexto/core@1.22.2
+    - @dexto/storage@1.22.2
+    - @dexto/llm@1.22.2
+    - @dexto/agent-config@1.22.2
+    - @dexto/cloud-client@1.22.2
+    - @dexto/registry@1.22.2
+
 ## 2.14.0
 
 ### Minor Changes

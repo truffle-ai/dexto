@@ -1,5 +1,17 @@
 # @dexto/webui
 
+## 1.22.2
+
+### Patch Changes
+
+- @dexto/analytics@1.22.2
+- @dexto/client-sdk@1.22.2
+- @dexto/core@1.22.2
+- @dexto/storage@1.22.2
+- @dexto/llm@1.22.2
+- @dexto/agent-config@1.22.2
+- @dexto/registry@1.22.2
+
 ## 1.22.1
 
 ### Patch Changes
