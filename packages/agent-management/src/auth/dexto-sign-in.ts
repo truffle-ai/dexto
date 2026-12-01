@@ -36,6 +36,7 @@ export const CLI_LOGIN_SCOPES = [
     'contacts:write',
     'drive:read',
     'drive:write',
+    'functions:invoke',
     'functions:read',
     'functions:write',
     'gigs:write',

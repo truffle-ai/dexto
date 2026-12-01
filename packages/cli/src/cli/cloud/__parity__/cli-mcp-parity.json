@@ -138,6 +138,9 @@
         "workspace drive put": ["dexto_upload_prepare", "dexto_drive"],
         "workspace functions credential configure": ["dexto_function_credential_configure"],
         "workspace functions deploy": ["dexto_upload_prepare", "dexto_function_deploy"],
+        "workspace functions get": ["dexto_function_get"],
+        "workspace functions invoke": ["dexto_function_invoke"],
+        "workspace functions list": ["dexto_functions_list"],
         "workspace functions plan": ["dexto_function_plan"],
         "workspace functions promote": ["dexto_function_promote"],
         "workspace functions secret delete": ["dexto_function_secret_delete"],
@@ -751,21 +754,6 @@
             "tool": "dexto_feedback_submit",
             "issue": "DEXTO-3785",
             "reason": "The feedback submit command follows upstream."
-        },
-        {
-            "tool": "dexto_function_get",
-            "issue": "DEXTO-3487",
-            "reason": "The Functions list, get and invoke commands follow upstream."
-        },
-        {
-            "tool": "dexto_function_invoke",
-            "issue": "DEXTO-3487",
-            "reason": "The Functions list, get and invoke commands follow upstream."
-        },
-        {
-            "tool": "dexto_functions_list",
-            "issue": "DEXTO-3487",
-            "reason": "The Functions list, get and invoke commands follow upstream."
         },
         {
             "tool": "dexto_gpu_process_get",
