@@ -191,6 +191,16 @@ export function isJsonObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A text file's whole contents, or stdin for `-`, as they are; a file it can't read is named. */
+export async function readTextFile(context: CommandContext, file: string): Promise<string> {
+    if (file === '-') return await context.runtime.readStdin();
+    try {
+        return await readFile(file, 'utf8');
+    } catch {
+        throw new UsageError(`Can't read ${file}: give a text file's path, or - for stdin.`);
+    }
+}
+
 /** A value the person types, hidden when secret, or piped on stdin. */
 export async function readValue(
     context: Pick<CommandContext, 'runtime'>,
