@@ -216,6 +216,9 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
 
         // Generate LLM summary of old messages with current task context
         const summary = await this.generateSummary(toSummarize, currentTaskMessage, model, logger);
+        if (summary === null) {
+            return [];
+        }
 
         // Create summary message (will be ADDED to history, not replace)
         // originalMessageCount tells filterCompacted() how many messages were summarized
@@ -268,6 +271,9 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
 
         // Generate summary
         const summary = await this.generateSummary(toSummarize, currentTaskMessage, model, logger);
+        if (summary === null) {
+            return [];
+        }
 
         // Create summary message
         // originalMessageCount is an index into this compaction's input: the full history for a
@@ -369,14 +375,16 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
     }
 
     /**
-     * Generate an LLM summary of the messages.
+     * Generate an LLM summary of the messages, or null when the summary call fails.
+     * A failed summary must not compact: a lossy stand-in would drop the chat's context for
+     * every later turn, so the caller keeps the full history instead.
      */
     private async generateSummary(
         messages: readonly InternalMessage[],
         currentTask: string | null,
         model: LanguageModel,
         logger: Logger
-    ): Promise<string> {
+    ): Promise<string | null> {
         const formattedConversation = this.formatMessagesForSummary(messages);
 
         let conversationWithContext = formattedConversation;
@@ -401,7 +409,7 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
             logger.error(
                 `ReactiveOverflowCompactionStrategy: Failed to generate summary - ${error instanceof Error ? error.message : String(error)}`
             );
-            return this.createFallbackSummary(messages, currentTask);
+            return null;
         }
     }
 
@@ -445,66 +453,5 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
                 return `${role}: ${content}`;
             })
             .join('\n\n');
-    }
-
-    /**
-     * Create a fallback summary if LLM call fails.
-     */
-    private createFallbackSummary(
-        messages: readonly InternalMessage[],
-        currentTask: string | null
-    ): string {
-        const userMessages = messages.filter((m) => m.role === 'user');
-        const assistantWithTools = messages.filter(
-            (m): m is InternalMessage & { role: 'assistant'; toolCalls: ToolCall[] } =>
-                isAssistantMessage(m) && !!m.toolCalls && m.toolCalls.length > 0
-        );
-
-        const userTopics = userMessages
-            .slice(-3)
-            .map((m) => {
-                const text =
-                    typeof m.content === 'string'
-                        ? m.content
-                        : Array.isArray(m.content)
-                          ? m.content
-                                .filter(
-                                    (p): p is { type: 'text'; text: string } => p.type === 'text'
-                                )
-                                .map((p) => p.text)
-                                .join(' ')
-                          : '';
-                return text.slice(0, 100);
-            })
-            .join('; ');
-
-        const toolsUsed = [
-            ...new Set(
-                assistantWithTools.flatMap((m) => m.toolCalls.map((tc) => tc.function.name))
-            ),
-        ].join(', ');
-
-        let fallback = `[Session Compaction Summary - Fallback]
-<session_compaction>
-  <conversation_history>
-    User discussed: ${userTopics || 'various topics'}
-    Tools used: ${toolsUsed || 'none'}
-    Messages summarized: ${messages.length}
-  </conversation_history>`;
-
-        if (currentTask) {
-            fallback += `
-  <current_task>
-    ${currentTask.slice(0, 500)}${currentTask.length > 500 ? '...' : ''}
-  </current_task>`;
-        }
-
-        fallback += `
-  <important_context>
-    Note: This is a fallback summary due to LLM error. Context may be incomplete.
-  </important_context>
-</session_compaction>`;
-
-        return fallback;
     }
 }

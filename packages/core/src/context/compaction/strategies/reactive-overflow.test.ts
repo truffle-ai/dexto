@@ -482,13 +482,13 @@ describe('ReactiveOverflowCompactionStrategy', () => {
         });
     });
 
-    describe('compact() - LLM failure fallback', () => {
-        it('should create fallback summary when LLM call fails', async () => {
-            mockGenerateText.mockRejectedValue(new Error('LLM API error'));
+    describe('compact() - LLM failure', () => {
+        it('does not compact when the summary call fails', async () => {
+            mockGenerateText.mockRejectedValue(new Error('Network connection lost'));
 
             const history: InternalMessage[] = [
-                createUserMessage('Question 1', 1000),
-                createAssistantMessage('Answer 1', 1001),
+                createUserMessage('The code word is PELICAN', 1000),
+                createAssistantMessage('Noted', 1001),
                 createUserMessage('Question 2', 2000),
                 createAssistantMessage('Answer 2', 2001),
                 createUserMessage('Question 3', 3000),
@@ -497,40 +497,29 @@ describe('ReactiveOverflowCompactionStrategy', () => {
 
             const result = await strategy.compact(history, createContext());
 
-            expect(result).toHaveLength(1);
-            expect(result[0]?.metadata?.isSummary).toBe(true);
-            const content = result[0]?.content;
-            expect(content).toBeDefined();
-            expect(content![0]).toMatchObject({
-                type: 'text',
-                text: expect.stringContaining('<session_compaction>'),
-            });
-            expect(content![0]).toMatchObject({
-                type: 'text',
-                text: expect.stringContaining('Fallback'),
-            });
+            expect(mockGenerateText).toHaveBeenCalled();
+            expect(result).toEqual([]);
         });
 
-        it('should include current task in fallback summary', async () => {
-            mockGenerateText.mockRejectedValue(new Error('LLM API error'));
+        it('does not re-compact when the summary call fails after an existing summary', async () => {
+            mockGenerateText.mockRejectedValue(new Error('Network connection lost'));
 
             const history: InternalMessage[] = [
-                createUserMessage('Old question', 1000),
-                createAssistantMessage('Old answer', 1001),
-                createUserMessage('Recent question 1', 2000),
-                createAssistantMessage('Recent answer 1', 2001),
-                createUserMessage('My current task is to fix the bug', 3000),
-                createAssistantMessage('Working on it', 3001),
+                createUserMessage('Very old question', 1000),
+                createAssistantMessage('Very old answer', 1001),
+                createSummaryMessage('Previous summary', 2, 1002),
+                createUserMessage('The code word is PELICAN', 2000),
+                createAssistantMessage('Noted', 2001),
+                createUserMessage('Question after summary 2', 2002),
+                createAssistantMessage('Answer after summary 2', 2003),
+                createUserMessage('Question after summary 3', 2004),
+                createAssistantMessage('Answer after summary 3', 2005),
             ];
 
             const result = await strategy.compact(history, createContext());
 
-            expect(result).toHaveLength(1);
-            const content = result[0]!.content;
-            expect(content).not.toBeNull();
-            const firstContent = content![0];
-            const summaryText = firstContent?.type === 'text' ? firstContent.text : '';
-            expect(summaryText).toContain('<current_task>');
+            expect(mockGenerateText).toHaveBeenCalled();
+            expect(result).toEqual([]);
         });
     });
 
