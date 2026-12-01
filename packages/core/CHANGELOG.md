@@ -1,5 +1,11 @@
 # @dexto/core
 
+## 1.22.0
+
+### Patch Changes
+
+- @dexto/llm@1.22.0
+
 ## 1.21.6
 
 ### Patch Changes
