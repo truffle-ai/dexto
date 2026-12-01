@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { CommandFailure } from '../../failure.js';
+import { rerunWith } from '../../interaction.js';
 import {
     argument,
     boundedOption,
@@ -83,6 +84,8 @@ async function callAdminTool(
     if (!response.ok)
         throw new CommandFailure('failed', `The admin MCP answered ${response.status}.`, null);
     const reply = JsonRpcReplySchema.parse(await response.json());
+    // Arguments the tool's schema rejects are the caller's to fix.
+    if (reply.error?.code === -32602) throw new UsageError(reply.error.message);
     if (reply.error !== undefined)
         throw new CommandFailure(
             reply.error.code === -32001 ? 'needs_permission' : 'failed',
@@ -108,6 +111,33 @@ function feature(input: Parameters<Command['run']>[1]): string {
     return value;
 }
 
+/**
+ * The write's idempotency key. A JSON or non-interactive write must name one, as credit grants do, so
+ * an agent's retry reuses it; an interactive write gets a fresh key and the command to retry with it.
+ */
+function writeKey(context: CommandContext, input: Parameters<Command['run']>[1]): string {
+    const requested = stringOption(input, 'idempotency-key');
+    const dryRun = flag(input, 'dry-run');
+    if (
+        !dryRun &&
+        requested === undefined &&
+        (context.output.json ||
+            context.runtime.prompt === null ||
+            context.invocation.includes('--yes'))
+    )
+        throw new UsageError(
+            '--idempotency-key is required for non-interactive or JSON changes. Reuse it to retry safely.'
+        );
+    const key = requested ?? randomUUID();
+    if (key.trim().length === 0 || key.length > 200)
+        throw new UsageError('--idempotency-key must be 1 to 200 characters.');
+    if (!dryRun && requested === undefined)
+        context.output.note(
+            `If the result is unknown, retry safely: ${rerunWith(context, '--idempotency-key', key)}`
+        );
+    return key;
+}
+
 function grantText(grant: z.output<typeof GrantSchema>, done: string): string {
     const until = grant.grant.expiresAt === null ? '' : ` until ${grant.grant.expiresAt}`;
     const state = grant.grant.granted
@@ -129,7 +159,8 @@ const WRITE_OPTIONS = {
     'idempotency-key': {
         type: 'string',
         valueName: 'KEY',
-        description: 'Reuse to retry safely; a matching retry returns the first result.',
+        description:
+            'Required with --json or without a terminal. Reuse it to retry safely: a matching retry changes nothing again.',
     },
     'dry-run': {
         type: 'boolean',
@@ -154,7 +185,7 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
         },
         async run(context, input) {
             const result = z.object({ features: z.array(z.unknown()) }).parse(
-                await callAdminTool(dir, signIn, context, 'admin:access', 'early_access_list', {
+                await callAdminTool(dir, signIn, context, 'admin:analytics', 'early_access_list', {
                     feature: argument(input, 0, 'feature'),
                 })
             );
@@ -170,7 +201,7 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
         jsonOutput: grantJson,
         async run(context, input) {
             const result = GrantSchema.parse(
-                await callAdminTool(dir, signIn, context, 'admin:access', 'early_access_get', {
+                await callAdminTool(dir, signIn, context, 'admin:analytics', 'early_access_get', {
                     feature: feature(input),
                     user: requiredOption(input, 'user'),
                 })
@@ -196,7 +227,7 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
         },
         examples: [
             'dexto admin access grant project_overview_stack --user "$EMAIL" --dry-run --json',
-            'dexto admin access grant macos_soundbar --user "$USER_ID" --expires-at 2027-01-31T00:00:00Z --json',
+            'dexto admin access grant macos_soundbar --user "$USER_ID" --expires-at 2027-01-31T00:00:00Z --idempotency-key "$KEY" --json',
         ],
         jsonOutput: grantJson,
         async run(context, input) {
@@ -205,7 +236,7 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
                     dryRun: flag(input, 'dry-run'),
                     expiresAt: stringOption(input, 'expires-at') ?? null,
                     feature: feature(input),
-                    idempotencyKey: stringOption(input, 'idempotency-key') ?? randomUUID(),
+                    idempotencyKey: writeKey(context, input),
                     replace: flag(input, 'replace'),
                     user: requiredOption(input, 'user'),
                 })
@@ -219,14 +250,16 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
         summary:
             "Remove one person's grant of a per-person early-access feature; never lifts a block.",
         options: WRITE_OPTIONS,
-        examples: ['dexto admin access revoke project_overview_stack --user "$EMAIL" --json'],
+        examples: [
+            'dexto admin access revoke project_overview_stack --user "$EMAIL" --idempotency-key "$KEY" --json',
+        ],
         jsonOutput: grantJson,
         async run(context, input) {
             const result = GrantSchema.parse(
                 await callAdminTool(dir, signIn, context, 'admin:access', 'early_access_revoke', {
                     dryRun: flag(input, 'dry-run'),
                     feature: feature(input),
-                    idempotencyKey: stringOption(input, 'idempotency-key') ?? randomUUID(),
+                    idempotencyKey: writeKey(context, input),
                     user: requiredOption(input, 'user'),
                 })
             );

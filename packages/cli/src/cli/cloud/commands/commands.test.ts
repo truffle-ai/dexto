@@ -252,6 +252,22 @@ describe('cloud secrets, web and data-deletions', () => {
         expect(requests[0]?.headers.get('authorization')).toBe('Bearer operator-access');
         expect(JSON.parse(stdout)).toEqual(granted);
 
+        // A JSON write without a retry key is a usage error, before any call.
+        stderr = '';
+        expect(
+            await runCloud(host, [
+                'admin',
+                'access',
+                'revoke',
+                'project_overview_stack',
+                '--user',
+                'nobody@example.com',
+                '--json',
+            ])
+        ).toBe(2);
+        expect(JSON.parse(stderr).error.message).toContain('--idempotency-key is required');
+        expect(requests).toHaveLength(1);
+
         // A refusal from the tool is a failure carrying its message.
         stderr = '';
         reply = () =>
@@ -271,6 +287,8 @@ describe('cloud secrets, web and data-deletions', () => {
                 'project_overview_stack',
                 '--user',
                 'nobody@example.com',
+                '--idempotency-key',
+                'revoke-1',
                 '--json',
             ])
         ).toBe(1);
@@ -283,10 +301,15 @@ describe('cloud secrets, web and data-deletions', () => {
         ).toBe(2);
         expect(requests).toHaveLength(2);
 
-        // users find needs admin:analytics, which this sign-in lacks: it names the fix, no call.
-        stderr = '';
-        expect(await runCloud(host, ['admin', 'users', 'find', 'test', '--json'])).toBe(3);
-        expect(JSON.parse(stderr).error.fix).toBe('dexto admin login');
+        // Reads need admin:analytics, which this sign-in lacks: each names the fix, no call.
+        for (const read of [
+            ['admin', 'users', 'find', 'test', '--json'],
+            ['admin', 'access', 'list', 'project_overview_stack', '--json'],
+        ]) {
+            stderr = '';
+            expect(await runCloud(host, read)).toBe(3);
+            expect(JSON.parse(stderr).error.fix).toBe('dexto admin login');
+        }
         expect(requests).toHaveLength(2);
 
         await dextoAccounts.writeLogin(path.join(dir, 'operator'), 'default', {
@@ -311,6 +334,16 @@ describe('cloud secrets, web and data-deletions', () => {
         expect(requests[2]?.body).toMatchObject({
             params: { name: 'users_list', arguments: { limit: 5, owners: 'people', q: 'test' } },
         });
+        // Arguments the tool rejects are a usage error, not a failure.
+        stderr = '';
+        reply = () =>
+            Response.json({
+                id: 4,
+                jsonrpc: '2.0',
+                error: { code: -32602, message: 'Invalid arguments for early_access_list.' },
+            });
+        expect(await runCloud(host, ['admin', 'access', 'list', 'unknown', '--json'])).toBe(2);
+        expect(requests[3]?.body).toMatchObject({ params: { name: 'early_access_list' } });
         // Credit commands still need their own consent.
         stderr = '';
         expect(await runCloud(host, ['admin', 'credits', 'list', '--json'])).toBe(3);
