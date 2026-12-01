@@ -411,7 +411,8 @@ describe('signInWithDevice', () => {
             appUrl: APP,
             apiBaseUrl: API,
             organization: null,
-            purpose: 'operator-credits',
+            purpose: 'operator',
+            scopes: ['admin:credits'],
         });
         const start = server.calls.find((call) => call.url.endsWith('/device_authorization'));
         expect(start?.body?.get('resource')).toBe(`${APP}/api/internal/admin/mcp`);

@@ -86,7 +86,7 @@ describe('cloud secrets, web and data-deletions', () => {
     });
 
     it('uses a separate operator login for dry runs, grants, retries and history', async () => {
-        await dextoAccounts.writeLogin(path.join(dir, 'operator-credits'), 'default', {
+        await dextoAccounts.writeLogin(path.join(dir, 'operator'), 'default', {
             kind: 'oauth',
             accessToken: 'operator-access',
             refreshToken: 'operator-refresh',
@@ -186,7 +186,135 @@ describe('cloud secrets, web and data-deletions', () => {
                 { status: 401 }
             );
         expect(await runCloud(host, command)).toBe(3);
+        expect(JSON.parse(stderr).error.fix).toBe('dexto admin login --credits');
+    });
+
+    it('runs early-access and people commands as admin MCP tool calls', async () => {
+        const operator: dextoAccounts.OAuthLogin = {
+            kind: 'oauth',
+            accessToken: 'operator-access',
+            refreshToken: 'operator-refresh',
+            expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+            clientId: 'dexto-cli',
+            appUrl: 'https://app.dexto.ai',
+            apiBaseUrl: 'https://api.dexto.ai',
+            resource: 'https://app.dexto.ai/api/internal/admin/mcp',
+            tokenEndpoint: 'https://app.dexto.ai/api/oauth/token',
+            scopes: ['admin:access'],
+            savedAt: '2026-11-01T00:00:00.000Z',
+            signedInAs: null,
+            cloudProject: null,
+        };
+        await dextoAccounts.writeLogin(path.join(dir, 'operator'), 'default', operator);
+        const granted = {
+            dryRun: true,
+            feature: 'project_overview_stack',
+            grant: { expiresAt: null, granted: false },
+            user: { email: 'test@example.com', id: 'user-1', name: 'Test' },
+        };
+        reply = () =>
+            Response.json({
+                id: 1,
+                jsonrpc: '2.0',
+                result: { content: [], structuredContent: granted },
+            });
+        const grant = [
+            'admin',
+            'access',
+            'grant',
+            'project_overview_stack',
+            '--user',
+            'test@example.com',
+            '--idempotency-key',
+            'grant-1',
+            '--dry-run',
+            '--json',
+        ];
+        expect(await runCloud(host, grant)).toBe(0);
+        expect(requests[0]).toMatchObject({
+            method: 'POST',
+            url: 'https://app.dexto.ai/api/internal/admin/mcp',
+            body: {
+                method: 'tools/call',
+                params: {
+                    name: 'early_access_grant',
+                    arguments: {
+                        dryRun: true,
+                        expiresAt: null,
+                        feature: 'project_overview_stack',
+                        idempotencyKey: 'grant-1',
+                        replace: false,
+                        user: 'test@example.com',
+                    },
+                },
+            },
+        });
+        expect(requests[0]?.headers.get('authorization')).toBe('Bearer operator-access');
+        expect(JSON.parse(stdout)).toEqual(granted);
+
+        // A refusal from the tool is a failure carrying its message.
+        stderr = '';
+        reply = () =>
+            Response.json({
+                id: 2,
+                jsonrpc: '2.0',
+                result: {
+                    content: [{ text: 'No person has that id or email.', type: 'text' }],
+                    isError: true,
+                },
+            });
+        expect(
+            await runCloud(host, [
+                'admin',
+                'access',
+                'revoke',
+                'project_overview_stack',
+                '--user',
+                'nobody@example.com',
+                '--json',
+            ])
+        ).toBe(1);
+        expect(requests[1]?.body).toMatchObject({ params: { name: 'early_access_revoke' } });
+        expect(JSON.parse(stderr).error.message).toBe('No person has that id or email.');
+
+        // A feature Admin grants per organization is refused before any call.
+        expect(
+            await runCloud(host, ['admin', 'access', 'get', 'paid_plans', '--user', 'x', '--json'])
+        ).toBe(2);
+        expect(requests).toHaveLength(2);
+
+        // users find needs admin:analytics, which this sign-in lacks: it names the fix, no call.
+        stderr = '';
+        expect(await runCloud(host, ['admin', 'users', 'find', 'test', '--json'])).toBe(3);
         expect(JSON.parse(stderr).error.fix).toBe('dexto admin login');
+        expect(requests).toHaveLength(2);
+
+        await dextoAccounts.writeLogin(path.join(dir, 'operator'), 'default', {
+            ...operator,
+            scopes: ['admin:access', 'admin:analytics'],
+        });
+        reply = () =>
+            Response.json({
+                id: 3,
+                jsonrpc: '2.0',
+                result: {
+                    content: [],
+                    structuredContent: {
+                        hasMore: false,
+                        users: [{ email: 'test@example.com', id: 'user-1', name: 'Test' }],
+                    },
+                },
+            });
+        expect(
+            await runCloud(host, ['admin', 'users', 'find', 'test', '--limit', '5', '--json'])
+        ).toBe(0);
+        expect(requests[2]?.body).toMatchObject({
+            params: { name: 'users_list', arguments: { limit: 5, owners: 'people', q: 'test' } },
+        });
+        // Credit commands still need their own consent.
+        stderr = '';
+        expect(await runCloud(host, ['admin', 'credits', 'list', '--json'])).toBe(3);
+        expect(JSON.parse(stderr).error.fix).toBe('dexto admin login --credits');
     });
 
     it('signs in for operator credits without replacing the workspace profile', async () => {
@@ -210,7 +338,7 @@ describe('cloud secrets, web and data-deletions', () => {
             ...workspace,
             accessToken: 'operator-access',
             resource: 'https://app.dexto.ai/api/internal/admin/mcp',
-            scopes: ['admin:credits'],
+            scopes: ['admin:access', 'admin:analytics', 'admin:credits'],
         };
         const signInWithDevice = vi.fn(async () => operator);
         const auth: SignInContext = {
@@ -243,16 +371,19 @@ describe('cloud secrets, web and data-deletions', () => {
             dexto: { ...auth.dexto, signInWithBrowser },
         });
         host = { ...host, commands: cloudCommands(dir, signIn), signIn };
-        expect(await runCloud(host, ['admin', 'login', '--json'])).toBe(0);
+        expect(await runCloud(host, ['admin', 'login', '--credits', '--json'])).toBe(0);
         expect(signInWithBrowser).not.toHaveBeenCalled();
         expect(signInWithDevice).toHaveBeenCalledWith(
-            expect.objectContaining({ purpose: 'operator-credits' })
+            expect.objectContaining({
+                purpose: 'operator',
+                scopes: ['admin:access', 'admin:analytics', 'admin:credits'],
+            })
         );
         expect(await dextoAccounts.readLogin(dir, 'default')).toEqual(workspace);
-        expect(
-            await dextoAccounts.readLogin(path.join(dir, 'operator-credits'), 'default')
-        ).toEqual(operator);
-        await dextoAccounts.writeLogin(path.join(dir, 'operator-credits'), 'default', {
+        expect(await dextoAccounts.readLogin(path.join(dir, 'operator'), 'default')).toEqual(
+            operator
+        );
+        await dextoAccounts.writeLogin(path.join(dir, 'operator'), 'default', {
             ...operator,
             expiresAt: '2000-01-01T00:00:00.000Z',
         });
@@ -268,7 +399,7 @@ describe('cloud secrets, web and data-deletions', () => {
         host = { ...host, commands: cloudCommands(dir, expiredSignIn), signIn: expiredSignIn };
         stderr = '';
         expect(await runCloud(host, ['admin', 'credits', 'list', '--json'])).toBe(3);
-        expect(JSON.parse(stderr).error.fix).toBe('dexto admin login');
+        expect(JSON.parse(stderr).error.fix).toBe('dexto admin login --credits');
         const transientSignIn = async () => ({
             ...auth,
             dexto: {
@@ -284,9 +415,7 @@ describe('cloud secrets, web and data-deletions', () => {
         expect(JSON.parse(stderr).error.fix).toBeUndefined();
         host = { ...host, commands: cloudCommands(dir, signIn), signIn };
         expect(await runCloud(host, ['admin', 'logout', '--json'])).toBe(0);
-        expect(
-            await dextoAccounts.readLogin(path.join(dir, 'operator-credits'), 'default')
-        ).toBeNull();
+        expect(await dextoAccounts.readLogin(path.join(dir, 'operator'), 'default')).toBeNull();
         expect(await dextoAccounts.readLogin(dir, 'default')).toEqual(workspace);
     });
 

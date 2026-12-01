@@ -1,4 +1,4 @@
-// Operator credits have a separate OAuth grant, stored away from ordinary workspace profiles.
+// Operators sign in separately to the admin MCP, stored away from ordinary workspace profiles.
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { dextoAccounts } from '@dexto/agent-management';
@@ -19,26 +19,37 @@ import {
 import { signInIo, type SignInFor } from './account.js';
 
 const PROFILE = 'default';
-const operatorDir = (dir: string) => path.join(dir, 'operator-credits');
+const operatorDir = (dir: string) => path.join(dir, 'operator');
+/** What `dexto admin login` asks for; `--credits` adds `admin:credits`, which has its own consent. */
+const OPERATOR_SCOPES = ['admin:access', 'admin:analytics'] as const;
+type OperatorScope = (typeof OPERATOR_SCOPES)[number] | 'admin:credits';
+const loginFix = (scope: OperatorScope) =>
+    scope === 'admin:credits' ? 'dexto admin login --credits' : 'dexto admin login';
 const operatorResource = (appUrl: string) =>
     `${appUrl.replace(/\/+$/u, '')}/api/internal/admin/mcp`;
 
 function refuseOverrides(context: CommandContext): void {
     if (context.overrides.apiKey !== null)
         throw new UsageError(
-            'Operator credits require an OAuth sign-in; --api-key cannot be used.'
+            'Operator commands require an OAuth sign-in; --api-key cannot be used.'
         );
     if (context.overrides.profile !== null)
-        throw new UsageError('Operator credits use their own sign-in; omit --profile.');
+        throw new UsageError('Operator commands use their own sign-in; omit --profile.');
 }
 
 function throwOperatorFailure(error: unknown): never {
     if (error instanceof CloudApiError && error.status === 401)
-        throw new CommandFailure('needs_sign_in', error.message, 'dexto admin login');
+        throw new CommandFailure('needs_sign_in', error.message, loginFix('admin:credits'));
     throw error;
 }
 
-async function operatorClient(dir: string, signIn: SignInFor, context: CommandContext) {
+/** The operator's admin MCP sign-in, refreshed, holding `scope`; fails with how to sign in. */
+export async function operatorCredential(
+    dir: string,
+    signIn: SignInFor,
+    context: CommandContext,
+    scope: OperatorScope
+): Promise<{ readonly login: dextoAccounts.OAuthLogin; readonly token: string }> {
     refuseOverrides(context);
     const credential = await dextoAccounts.resolveCredential({
         dir: operatorDir(dir),
@@ -53,7 +64,7 @@ async function operatorClient(dir: string, signIn: SignInFor, context: CommandCo
                     throw new CommandFailure(
                         'needs_sign_in',
                         'Operator sign-in expired.',
-                        'dexto admin login'
+                        loginFix(scope)
                     );
                 throw error;
             }
@@ -63,12 +74,12 @@ async function operatorClient(dir: string, signIn: SignInFor, context: CommandCo
         credential === null ||
         credential.kind !== 'oauth' ||
         credential.login.resource !== operatorResource(credential.login.appUrl) ||
-        !credential.login.scopes.includes('admin:credits')
+        !credential.login.scopes.includes(scope)
     )
         throw new CommandFailure(
             'needs_sign_in',
-            'Operator credit sign-in required.',
-            'dexto admin login'
+            `Operator sign-in with ${scope} required.`,
+            loginFix(scope)
         );
     if (
         context.overrides.apiBaseUrl !== null &&
@@ -76,6 +87,11 @@ async function operatorClient(dir: string, signIn: SignInFor, context: CommandCo
             credential.login.apiBaseUrl.replace(/\/+$/u, '')
     )
         throw new UsageError('Sign in again to change the operator API origin.');
+    return { login: credential.login, token: credential.token };
+}
+
+async function operatorClient(dir: string, signIn: SignInFor, context: CommandContext) {
+    const credential = await operatorCredential(dir, signIn, context, 'admin:credits');
     return createCloudClient({
         apiBaseUrl: credential.login.apiBaseUrl,
         cloudProject: null,
@@ -87,30 +103,42 @@ async function operatorClient(dir: string, signIn: SignInFor, context: CommandCo
 export function adminCreditCommands(dir: string, signIn: SignInFor): readonly Command[] {
     const login: Command = {
         path: ['admin', 'login'],
-        summary: 'Sign in separately as an operator for credit grants, by device code.',
-        examples: ['dexto admin login', 'dexto admin login --json'],
+        summary: 'Sign in separately as an operator to the admin MCP, by device code.',
+        options: {
+            credits: {
+                type: 'boolean',
+                description: 'Also ask for credit grants (admin:credits), confirmed in a browser.',
+            },
+        },
+        examples: ['dexto admin login --json', 'dexto admin login --credits'],
         jsonOutput: {
             description: 'The operator account that signed in.',
             schema: z.toJSONSchema(
                 z.object({
                     signed_in: z.literal(true),
+                    scopes: z.array(z.string()),
                     account: z
                         .object({ id: z.string(), email: z.string(), name: z.string() })
                         .nullable(),
                 })
             ),
         },
-        async run(context) {
+        async run(context, input) {
             refuseOverrides(context);
+            const scopes: OperatorScope[] = [
+                ...OPERATOR_SCOPES,
+                ...(flag(input, 'credits') ? (['admin:credits'] as const) : []),
+            ];
             const auth = await signIn(signInIo(context));
             const request = {
                 appUrl: auth.appUrl,
                 apiBaseUrl: context.overrides.apiBaseUrl ?? auth.apiBaseUrl,
                 organization: null,
-                purpose: 'operator-credits' as const,
+                purpose: 'operator' as const,
+                scopes,
             };
-            // Dexto grants credit access only by device code: a browser sign-in has no code to
-            // match, so anything on this machine could start one as the CLI.
+            // Device code only: Dexto grants credit access no other way, since a browser sign-in
+            // has no code to match and anything on this machine could start one as the CLI.
             let saved: dextoAccounts.OAuthLogin;
             try {
                 saved = await auth.dexto.signInWithDevice(request);
@@ -121,23 +149,27 @@ export function adminCreditCommands(dir: string, signIn: SignInFor): readonly Co
             auth.screen.settle(true);
             if (
                 saved.resource !== operatorResource(auth.appUrl) ||
-                !saved.scopes.includes('admin:credits')
+                scopes.some((scope) => !saved.scopes.includes(scope))
             )
                 throw new CommandFailure(
                     'needs_permission',
-                    'The sign-in did not grant operator credit access.',
-                    'dexto admin login'
+                    `The sign-in did not grant ${scopes.join(' ')}.`,
+                    rerunWith(context)
                 );
             await dextoAccounts.writeLogin(operatorDir(dir), PROFILE, saved);
             context.output.result(
-                { signed_in: true, account: saved.signedInAs?.account ?? null },
-                'Signed in for operator credits. End this separate sign-in with dexto admin logout.'
+                {
+                    signed_in: true,
+                    scopes: saved.scopes,
+                    account: saved.signedInAs?.account ?? null,
+                },
+                'Signed in as an operator. End this separate sign-in with dexto admin logout.'
             );
         },
     };
     const logout: Command = {
         path: ['admin', 'logout'],
-        summary: 'End the separate operator credit sign-in.',
+        summary: 'End the separate operator sign-in.',
         examples: ['dexto admin logout --json'],
         jsonOutput: {
             description: 'Whether the local sign-in was removed and ended on the server.',

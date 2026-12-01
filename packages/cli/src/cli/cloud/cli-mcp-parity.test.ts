@@ -107,6 +107,8 @@ describe('CLI and MCP capability parity', () => {
         const inventoried = [
             ...Object.keys(inventory.commands),
             ...Object.keys(inventory.actionCommands),
+            // Admin MCP tools, not the Dexto MCP catalog: Cloud checks them against the admin MCP.
+            ...Object.keys(inventory.adminCommands),
             ...inventory.localOnly
                 .filter((entry) => entry.registry === 'cloud')
                 .map((entry) => entry.command),

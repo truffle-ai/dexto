@@ -226,7 +226,11 @@ interface SignInTarget {
 
 export type SignInInput = SignInTarget &
     (
-        | { readonly purpose: 'operator-credits' }
+        | {
+              readonly purpose: 'operator';
+              /** Admin MCP scopes, such as `admin:access`; asked for exactly, by device code. */
+              readonly scopes: readonly string[];
+          }
         | {
               readonly purpose?: 'workspace';
               /** Additional permissions beyond reading, Project changes and starting chats. */
@@ -283,17 +287,17 @@ interface Discovered {
 async function readMetadata(
     runtime: OAuthServerRuntime,
     appUrl: string,
-    purpose?: 'operator-credits' | 'workspace'
+    purpose?: 'operator' | 'workspace'
 ) {
     const resource = ProtectedResourceSchema.parse(
         await getJson(
             runtime,
-            purpose === 'operator-credits'
+            purpose === 'operator'
                 ? `${appUrl}/.well-known/oauth-protected-resource/api/internal/admin/mcp`
                 : `${appUrl}/.well-known/oauth-protected-resource/mcp`
         )
     );
-    if (purpose === 'operator-credits' && resource.resource !== `${appUrl}/api/internal/admin/mcp`)
+    if (purpose === 'operator' && resource.resource !== `${appUrl}/api/internal/admin/mcp`)
         throw new Error('The operator authorization resource did not match this Dexto app.');
     const issuer = (resource.authorization_servers[0] ?? appUrl).replace(/\/+$/u, '');
     const server = AuthorizationServerSchema.parse(
@@ -308,8 +312,8 @@ async function discover(runtime: SignInRuntime, input: SignInInput): Promise<Dis
     const { resource, server } = await readMetadata(runtime, appUrl, input.purpose);
     const reading = resource.scopes_supported.filter((scope) => scope.endsWith(':read'));
     const scopes =
-        input.purpose === 'operator-credits'
-            ? ['admin:credits']
+        input.purpose === 'operator'
+            ? [...input.scopes]
             : [...new Set([...reading, ...BASE_TASK_SCOPES, ...input.extraScopes])];
     await input.beforeAuthorize?.(scopes);
     return { appUrl, resource: resource.resource, scopes, server };

@@ -106,7 +106,7 @@ describe('sign-in commands', () => {
             dexto: {
                 signInWithBrowser: async (input) => {
                     browserInputs.push(input);
-                    if (input.purpose === 'operator-credits')
+                    if (input.purpose === 'operator')
                         throw new Error('Expected workspace sign-in.');
                     return signedIn(organization, {
                         scopes: ['cloud:read', ...input.extraScopes],
