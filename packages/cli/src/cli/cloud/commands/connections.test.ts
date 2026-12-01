@@ -203,6 +203,24 @@ describe('subscription connections over MCP', () => {
             });
         };
 
+        it('refuses a connection that is not GitHub with a stable error', async () => {
+            replies = [
+                {
+                    kind: 'connector',
+                    name: 'linear',
+                    id: 'conn-2',
+                    provider: 'linear',
+                    status: 'connected',
+                    nextAction: null,
+                },
+            ];
+            expect(
+                await runCloud(host, ['connections', 'github-settings', 'get', 'linear', '--json'])
+            ).not.toBe(0);
+            expect(stdout + stderr).toContain('linear is not a GitHub connection.');
+            expect(stdout + stderr).toContain('not_found');
+        });
+
         it('shows the settings of the default GitHub connection', async () => {
             replies = [github()];
             expect(await runCloud(host, ['connections', 'github-settings', 'get', '--json'])).toBe(

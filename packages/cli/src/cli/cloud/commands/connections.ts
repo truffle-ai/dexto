@@ -766,9 +766,16 @@ const githubSettingsGet: Command = {
     async run(context, input) {
         const name = input.positionals[0] ?? 'github';
         await requireLoginScopes(context, ['connections:read']);
-        const row = GithubConnection.parse(
-            await queryWorkspaceTool(context, 'dexto_connection_get', { name })
-        );
+        const reply = await queryWorkspaceTool(context, 'dexto_connection_get', { name });
+        // Cloud returns any owned connection by name; only a GitHub connector has these settings.
+        const found = ConnectionRow.parse(reply);
+        if (found.kind !== 'connector' || found.provider !== 'github')
+            throw new CommandFailure(
+                'not_found',
+                `${name} is not a GitHub connection.`,
+                'dexto connections list'
+            );
+        const row = GithubConnection.parse(reply);
         writeResult(context, row, settingsText(row.name, row.settings));
     },
 };
