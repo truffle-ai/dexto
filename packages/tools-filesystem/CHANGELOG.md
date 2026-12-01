@@ -1,5 +1,44 @@
 # @dexto/tools-filesystem
 
+## 1.21.4
+
+### Patch Changes
+
+- @dexto/core@1.21.4
+- @dexto/agent-config@1.21.4
+
+## 1.21.3
+
+### Patch Changes
+
+- @dexto/core@1.21.3
+- @dexto/agent-config@1.21.3
+
+## 1.21.2
+
+### Patch Changes
+
+- Updated dependencies [3b32b70]
+    - @dexto/core@1.21.2
+    - @dexto/agent-config@1.21.2
+
+## 1.21.1
+
+### Patch Changes
+
+- Updated dependencies [9c42c9c]
+    - @dexto/core@1.21.1
+    - @dexto/agent-config@1.21.1
+
+## 1.21.0
+
+### Patch Changes
+
+- Updated dependencies [92d3f66]
+- Updated dependencies [e9283f4]
+    - @dexto/core@1.21.0
+    - @dexto/agent-config@1.21.0
+
 ## 1.20.0
 
 ### Patch Changes

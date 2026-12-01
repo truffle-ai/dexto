@@ -16,6 +16,7 @@ import { networkCommands } from './commands/network.js';
 import { publicArtifactCommands } from './commands/public-artifacts.js';
 import { notificationCommands } from './commands/notifications.js';
 import { connectionCommands } from './commands/connections.js';
+import { subscriptionCommands } from './commands/subscriptions.js';
 import { channelCommands } from './commands/channels.js';
 import { chatCommands } from './commands/chats.js';
 import { importCommands } from './commands/import.js';
@@ -32,6 +33,7 @@ import { deployCommands } from './commands/deploys.js';
 import { docsCommands } from './commands/docs.js';
 import { driveCommands } from './commands/drive.js';
 import { findCommands } from './commands/find.js';
+import { gigPublishCommands } from './commands/gig-publish.js';
 import { loopCommands } from './commands/loops.js';
 import { profileCommands } from './commands/profile.js';
 import { publishCommands } from './commands/publish.js';
@@ -47,6 +49,7 @@ import { secretCommands } from './commands/secrets.js';
 import { siteRecordCommands } from './commands/site-records.js';
 import { webCommands } from './commands/web.js';
 import { workspaceCommands } from './commands/workspace.js';
+import { managedFunctionCommands } from './commands/managed-function-writes.js';
 import { resolveConnection } from './connection.js';
 import { isHeld } from './held-commands.js';
 import type { CloudHost, Group } from './run.js';
@@ -97,6 +100,8 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...dataDeletionCommands,
         ...apiCommands,
         ...workspaceCommands,
+        ...managedFunctionCommands,
+        ...gigPublishCommands,
         ...computerKeyCommands,
         ...shareCommands,
         ...driveCommands,
@@ -126,6 +131,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         chatShareCommand,
         ...chatProjectCommands,
         ...connectionCommands,
+        ...subscriptionCommands,
     ];
 }
 

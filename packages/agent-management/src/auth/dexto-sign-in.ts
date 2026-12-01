@@ -16,6 +16,7 @@ export const DEXTO_CLI_CLIENT_ID = 'dexto-cli';
  */
 export const CLI_LOGIN_SCOPES = [
     'applications:read',
+    'applications:write',
     'apps:execute',
     'apps:read',
     'apps:write',
@@ -37,6 +38,7 @@ export const CLI_LOGIN_SCOPES = [
     'drive:write',
     'functions:read',
     'functions:write',
+    'gigs:write',
     'marketplace:read',
     'marketplace:write',
     'messages:read',
@@ -101,6 +103,8 @@ export type SignInPrompt =
           /** The link with the code already in it, when the server gives one. */
           readonly verificationUriComplete: string | null;
           readonly expiresInSeconds: number;
+          /** When the code stops working (ISO), for whoever relays the link to the person. */
+          readonly expiresAt: string;
           /** The organization the request names (id, slug or name); null lets the page choose. */
           readonly organization: string | null;
           /** Every permission the request asks for. */
@@ -160,9 +164,17 @@ export function signInPromptText(prompt: SignInPrompt): string {
         prompt.verificationUriComplete === null
             ? `To sign in, open this link on any device and enter ${prompt.userCode}:\n${prompt.verificationUri}`
             : `To sign in, open this link on any device and check it shows ${prompt.userCode}:\n${prompt.verificationUriComplete}`,
+        `The code expires in ${minutes(prompt.expiresInSeconds)}, at ${prompt.expiresAt}.`,
         signInRequestText(devicePromptRows(prompt)),
         'Only approve this if you just started this sign-in.',
     ].join('\n');
+}
+
+/** `10 minutes`, `1 minute`: a code's lifetime, rounded down so it never promises more time. */
+function minutes(seconds: number): string {
+    const count = Math.floor(seconds / 60);
+    if (count === 0) return 'less than a minute';
+    return `${count} ${count === 1 ? 'minute' : 'minutes'}`;
 }
 
 /** A device prompt's rows: the account is learned on approval, and the page lists the scopes. */
@@ -380,6 +392,7 @@ export async function signInWithDevice(
         verificationUri: device.verification_uri,
         verificationUriComplete: device.verification_uri_complete ?? null,
         expiresInSeconds: device.expires_in,
+        expiresAt: expiresAt(device.expires_in),
         organization: input.organization,
         scopes,
         computer: hostname(),

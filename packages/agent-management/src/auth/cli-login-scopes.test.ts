@@ -5,6 +5,7 @@ describe('CLI_LOGIN_SCOPES', () => {
     it('is exported from the package root for Cloud to test its sign-in against', () => {
         expect(dextoSignIn.CLI_LOGIN_SCOPES).toEqual([
             'applications:read',
+            'applications:write',
             'apps:execute',
             'apps:read',
             'apps:write',
@@ -26,6 +27,7 @@ describe('CLI_LOGIN_SCOPES', () => {
             'drive:write',
             'functions:read',
             'functions:write',
+            'gigs:write',
             'marketplace:read',
             'marketplace:write',
             'messages:read',

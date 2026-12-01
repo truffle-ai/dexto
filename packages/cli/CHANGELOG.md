@@ -1,5 +1,150 @@
 # dexto
 
+## 2.12.0
+
+### Minor Changes
+
+- dc545c0: `dexto autobots` follows Dexto's AutoBots app: `list` and `get` show the AutoBots you hired, `hire` hires one from a template (`publisher/slug`), and `chat` messages one at its address. `status`, `save`, `publish` and `input` are removed with the tools they called; every command has help examples.
+- 9c46e0f: `dexto projects update` takes `--repository` (start the Project's new chats from that GitHub repository's Environment) and `--handle`; `dexto projects create` takes `--repository` and says the handle the Project got. A repository is a billed call: it needs `computers:write` and `--yes`. `dexto login --device` now says when its code expires, and an expired code fails with `dexto login --device` as its fix in plain and JSON output too.
+- 466f383: `dexto subscriptions` manages your Claude and ChatGPT subscription accounts, several of each: `list` shows each account's id, name, badge, on or off, status, plan and the share of its Session and Weekly limits left; `rename`, `on` and `off` change one (`--dry-run` shows the call); `remove` signs one out and removes it (`--yes`); `add chatgpt|claude --name` adds a named account through the product's own sign-in, and `sign-in` signs an existing account in again. Every command takes `--json` and never prompts without a terminal.
+
+### Patch Changes
+
+- Updated dependencies [9c46e0f]
+    - @dexto/agent-management@1.21.4
+    - @dexto/analytics@1.21.4
+    - @dexto/image-local@1.21.4
+    - @dexto/image-logger-agent@1.21.4
+    - @dexto/tui@1.21.4
+    - @dexto/client-sdk@1.21.4
+    - @dexto/core@1.21.4
+    - @dexto/storage@1.21.4
+    - @dexto/llm@1.21.4
+    - @dexto/agent-config@1.21.4
+    - @dexto/cloud-client@1.21.4
+    - @dexto/registry@1.21.4
+
+## 2.11.0
+
+### Minor Changes
+
+- 758fc8d: Add workspace sharing commands to grant and revoke organization and person access.
+
+## 2.10.0
+
+### Minor Changes
+
+- 30dcdf5: Add `dexto workspace gigs publish` to publish a Dexto Gig as yourself, with its title, description, timeline, tags, optional budget and optional contract; it asks first, takes `--yes`, `--dry-run` and `--json`, and needs `gigs:write`.
+
+### Patch Changes
+
+- Updated dependencies [30dcdf5]
+    - @dexto/agent-management@1.21.3
+    - @dexto/analytics@1.21.3
+    - @dexto/image-local@1.21.3
+    - @dexto/image-logger-agent@1.21.3
+    - @dexto/tui@1.21.3
+    - @dexto/client-sdk@1.21.3
+    - @dexto/core@1.21.3
+    - @dexto/storage@1.21.3
+    - @dexto/llm@1.21.3
+    - @dexto/agent-config@1.21.3
+    - @dexto/cloud-client@1.21.3
+    - @dexto/registry@1.21.3
+
+## 2.9.1
+
+### Patch Changes
+
+- Updated dependencies [3b32b70]
+    - @dexto/core@1.21.2
+    - @dexto/agent-config@1.21.2
+    - @dexto/agent-management@1.21.2
+    - @dexto/analytics@1.21.2
+    - @dexto/client-sdk@1.21.2
+    - @dexto/image-local@1.21.2
+    - @dexto/image-logger-agent@1.21.2
+    - @dexto/storage@1.21.2
+    - @dexto/tui@1.21.2
+    - @dexto/llm@1.21.2
+    - @dexto/cloud-client@1.21.2
+    - @dexto/registry@1.21.2
+
+## 2.9.0
+
+### Minor Changes
+
+- 2fc2cbe: Add Project archive and restore commands and an archived Project list filter.
+
+## 2.8.1
+
+### Patch Changes
+
+- cd803bd: Accept Dexto catalog model IDs and use Dexto credentials for a fresh default `dexto run`.
+
+## 2.8.0
+
+### Minor Changes
+
+- fa0ab39: Add workspace Function commands to deploy a package, plan placement, promote a deployment, configure credentials and delete secrets.
+
+## 2.7.3
+
+### Patch Changes
+
+- 5ef34d6: Add `dexto chat continue`: continue an inactive cloud chat with its context and artifacts, optionally on another model, with an idempotency key that makes a retry safe.
+
+## 2.7.2
+
+### Patch Changes
+
+- Updated dependencies [9c42c9c]
+    - @dexto/core@1.21.1
+    - @dexto/agent-config@1.21.1
+    - @dexto/agent-management@1.21.1
+    - @dexto/analytics@1.21.1
+    - @dexto/client-sdk@1.21.1
+    - @dexto/image-local@1.21.1
+    - @dexto/image-logger-agent@1.21.1
+    - @dexto/storage@1.21.1
+    - @dexto/tui@1.21.1
+    - @dexto/llm@1.21.1
+    - @dexto/cloud-client@1.21.1
+    - @dexto/registry@1.21.1
+
+## 2.7.1
+
+### Patch Changes
+
+- 4f3db24: `dexto applications`: a refusal because the organization doesn't have Applications yet (they are in early access) now fails as `not_available` instead of `needs_permission`, still exit 3, since no sign-in or permission lifts it. Any 403 `feature_flag_denied` from Dexto's API is reported the same way. Ids are checked before anything is sent: a malformed `<application_id>`, `<deployment_id>`, `<release_id>`, `--*-id`, `--project` or `--confirm-application-id` fails with `invalid_input` naming the UUID it expects, and deploy's `<connection_id>` says it is `app-<application id>` (and, for a bare id, which value to pass) instead of printing the server's schema. Like the server, it takes the `app-` prefix in any case. `applications create --project` now sends the project: the global option used to swallow it before the command read it. `--dry-run` now says that Dexto checked nothing and adds `checkedByDexto: false` to its JSON. A write prints `To retry: --<kind>-id <id>` only after a failure a retry can get past, such as a lost response, not after a refusal; the new id itself is still printed before the call.
+
+## 2.7.0
+
+### Minor Changes
+
+- e729ddd: Add `dexto applications create`, `deploy`, `rollback`, `release delete`, `suspend`, `resume`, `retire`, `purge` and `install` to manage a Dockerfile Application from the CLI. Each one asks first (or takes `--yes`), offers `--dry-run`, and needs the new `applications:write` sign-in scope; `purge` also takes `--confirm-application-id`.
+
+### Patch Changes
+
+- c6d90c3: `dexto login --scope deploy` asks for every permission deploying Sites, Functions and Applications takes, and a sign-in now prints the permissions it was granted. A plain `dexto login` still asks for no deploy permission.
+- 7735cb3: `dexto login` now says `Permissions granted: none` when the server grants no permission, instead of printing the label with nothing after it.
+- 5f773dc: Record a reason for every passthrough-only MCP tool in the CLI-to-MCP parity file, move tools that should get a CLI command to the pending list with their issue, and fail the parity test when an entry has no reason or issue.
+- Updated dependencies [e729ddd]
+- Updated dependencies [92d3f66]
+- Updated dependencies [e9283f4]
+    - @dexto/agent-management@1.21.0
+    - @dexto/core@1.21.0
+    - @dexto/analytics@1.21.0
+    - @dexto/image-local@1.21.0
+    - @dexto/image-logger-agent@1.21.0
+    - @dexto/tui@1.21.0
+    - @dexto/agent-config@1.21.0
+    - @dexto/client-sdk@1.21.0
+    - @dexto/storage@1.21.0
+    - @dexto/llm@1.21.0
+    - @dexto/cloud-client@1.21.0
+    - @dexto/registry@1.21.0
+
 ## 2.6.0
 
 ### Minor Changes
