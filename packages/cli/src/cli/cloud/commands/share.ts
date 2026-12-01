@@ -44,7 +44,7 @@ const targetOptions = {
 
 const writeOptions = {
     ...targetOptions,
-    'dry-run': { description: 'Show the call without making it.', type: 'boolean' },
+    ...DRY_RUN_OPTION,
     ...YES_OPTION,
 } as const satisfies Record<string, OptionSpec>;
 
@@ -72,13 +72,7 @@ async function shareCall(
     call: ShareCall,
     description: string
 ) {
-    if (flag(input, 'dry-run')) {
-        context.output.result(
-            { dryRun: true, tool: 'dexto_share', arguments: call },
-            `Would call dexto_share with ${JSON.stringify(call)}.`
-        );
-        return;
-    }
+    if (flag(input, 'dry-run')) return showDryRun(context, 'dexto_share', call);
     await requireConsent(
         context,
         flag(input, 'yes'),
