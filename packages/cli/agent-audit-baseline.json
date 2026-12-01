@@ -966,6 +966,20 @@
     "examples": false
   },
   {
+    "command": "connections github-settings get",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "connections github-settings set",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "connections list",
     "json": true,
     "dryRun": false,
