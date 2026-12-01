@@ -1,5 +1,15 @@
 # @dexto/agent-management
 
+## 1.21.4
+
+### Patch Changes
+
+- 9c46e0f: `dexto projects update` takes `--repository` (start the Project's new chats from that GitHub repository's Environment) and `--handle`; `dexto projects create` takes `--repository` and says the handle the Project got. A repository is a billed call: it needs `computers:write` and `--yes`. `dexto login --device` now says when its code expires, and an expired code fails with `dexto login --device` as its fix in plain and JSON output too.
+    - @dexto/core@1.21.4
+    - @dexto/llm@1.21.4
+    - @dexto/agent-config@1.21.4
+    - @dexto/tools-builtins@1.21.4
+
 ## 1.21.3
 
 ### Patch Changes

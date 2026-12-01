@@ -1,5 +1,29 @@
 # dexto
 
+## 2.12.0
+
+### Minor Changes
+
+- dc545c0: `dexto autobots` follows Dexto's AutoBots app: `list` and `get` show the AutoBots you hired, `hire` hires one from a template (`publisher/slug`), and `chat` messages one at its address. `status`, `save`, `publish` and `input` are removed with the tools they called; every command has help examples.
+- 9c46e0f: `dexto projects update` takes `--repository` (start the Project's new chats from that GitHub repository's Environment) and `--handle`; `dexto projects create` takes `--repository` and says the handle the Project got. A repository is a billed call: it needs `computers:write` and `--yes`. `dexto login --device` now says when its code expires, and an expired code fails with `dexto login --device` as its fix in plain and JSON output too.
+- 466f383: `dexto subscriptions` manages your Claude and ChatGPT subscription accounts, several of each: `list` shows each account's id, name, badge, on or off, status, plan and the share of its Session and Weekly limits left; `rename`, `on` and `off` change one (`--dry-run` shows the call); `remove` signs one out and removes it (`--yes`); `add chatgpt|claude --name` adds a named account through the product's own sign-in, and `sign-in` signs an existing account in again. Every command takes `--json` and never prompts without a terminal.
+
+### Patch Changes
+
+- Updated dependencies [9c46e0f]
+    - @dexto/agent-management@1.21.4
+    - @dexto/analytics@1.21.4
+    - @dexto/image-local@1.21.4
+    - @dexto/image-logger-agent@1.21.4
+    - @dexto/tui@1.21.4
+    - @dexto/client-sdk@1.21.4
+    - @dexto/core@1.21.4
+    - @dexto/storage@1.21.4
+    - @dexto/llm@1.21.4
+    - @dexto/agent-config@1.21.4
+    - @dexto/cloud-client@1.21.4
+    - @dexto/registry@1.21.4
+
 ## 2.11.0
 
 ### Minor Changes
