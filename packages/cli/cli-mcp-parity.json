@@ -252,7 +252,9 @@
             "actions": ["unshare_organization"]
         },
         "workspace share unshare-person": { "tool": "dexto_share", "actions": ["unshare_person"] },
-        "workspace gigs publish": { "tool": "dexto_gigs_posting", "actions": ["publish_gig"] }
+        "workspace gigs publish": { "tool": "dexto_gigs_posting", "actions": ["publish_gig"] },
+        "workspace share public": { "tool": "dexto_share", "actions": ["public"] },
+        "workspace share unshare-public": { "tool": "dexto_share", "actions": ["unshare_public"] }
     },
     "localOnly": [
         {
@@ -612,7 +614,7 @@
         },
         {
             "tool": "dexto_share",
-            "reason": "The organization and person actions have commands; public link actions and all their supported target kinds still need named coverage."
+            "reason": "The organization, person and public link actions have commands, but the public link commands take Drive files only; public links for the other supported kinds still need named coverage."
         }
     ],
     "pendingCli": [

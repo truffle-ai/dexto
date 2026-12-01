@@ -117,7 +117,7 @@ describe('CLI and MCP capability parity', () => {
         expect(new Set(inventoried).size).toBe(inventoried.length);
         expect(
             inventoried.sort(),
-            'add the verb to commands/localOnly/exceptions in cli-mcp-parity.json and vendor it to dexto-cloudflare'
+            'add the verb to commands/actionCommands/localOnly/exceptions in cli-mcp-parity.json and vendor it to dexto-cloudflare'
         ).toEqual(registered.sort());
     });
 
