@@ -2091,6 +2091,39 @@
     {
       "inputSchema": {
         "properties": {
+          "context": {},
+          "group": {},
+          "options": {},
+          "project": {},
+          "question": {},
+          "recommendedOption": {},
+          "requestId": {},
+          "section": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_task_ask"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_task_get"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {}
+        }
+      },
+      "name": "dexto_project_tasks_list"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "color": {},
           "coordinatorDailyChatCap": {},
           "coordinatorStartPolicy": {},

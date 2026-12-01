@@ -1,0 +1,254 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { dextoAccounts } from '@dexto/agent-management';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resolveConnection } from '../connection.js';
+import { cloudCommands, CLOUD_GROUPS } from '../host.js';
+import { runCloud, type CloudHost } from '../run.js';
+import type { CloudRuntime } from '../runtime.js';
+
+const MCP = 'https://app.dexto.ai/mcp';
+const PROJECT_ID = '3f0c9a52-1b7e-4c1a-9d55-0a4f7e2b8c11';
+/** A reply the stubbed MCP sends as a JSON-RPC error instead of a result. */
+class RpcError {
+    constructor(readonly error: { code: number; message: string; data?: unknown }) {}
+}
+
+const unusedSignIn = async (): Promise<never> => {
+    throw new Error('No sign-ins in tests');
+};
+
+describe('projects tasks over the Dexto MCP', () => {
+    let dir: string;
+    let stdout: string;
+    let stderr: string;
+    let calls: { name: string; arguments: unknown }[];
+    let replies: unknown[];
+    let host: CloudHost;
+
+    async function signIn(scopes: string[]) {
+        await dextoAccounts.writeLogin(dir, 'default', {
+            kind: 'oauth',
+            accessToken: 'access-1',
+            refreshToken: 'refresh-1',
+            expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+            clientId: 'dexto-cli',
+            appUrl: 'https://app.dexto.ai',
+            apiBaseUrl: 'https://api.dexto.ai',
+            resource: MCP,
+            tokenEndpoint: 'https://app.dexto.ai/api/oauth/token',
+            scopes,
+            savedAt: '2026-11-01T00:00:00.000Z',
+            signedInAs: null,
+            cloudProject: null,
+        });
+    }
+
+    async function cli(...args: string[]): Promise<number> {
+        return await runCloud(host, [...args, '--json']);
+    }
+
+    const output = () => JSON.parse(stdout);
+
+    beforeEach(async () => {
+        dir = path.join(await mkdtemp(path.join(os.tmpdir(), 'dexto-project-tasks-')), 'accounts');
+        stdout = '';
+        stderr = '';
+        calls = [];
+        replies = [];
+        await signIn(['projects:read', 'projects:write', 'automations:write', 'sessions:write']);
+        const runtime: CloudRuntime = {
+            color: false,
+            environment: {},
+            homeDirectory: os.tmpdir(),
+            fetch: async (input, init) => {
+                const request = new globalThis.Request(input, init);
+                if (request.url !== MCP)
+                    return Response.json({ resource: MCP, dexto_app_scopes: {} });
+                const message = await request.json();
+                calls.push(message.params);
+                const value = replies.shift();
+                if (value === undefined) throw new Error('Unexpected MCP call');
+                if (value instanceof RpcError)
+                    return Response.json({ jsonrpc: '2.0', id: message.id, error: value.error });
+                return Response.json({
+                    jsonrpc: '2.0',
+                    id: message.id,
+                    result: { content: [], structuredContent: value },
+                });
+            },
+            prompt: null,
+            readStdin: async () => '',
+            runProcess: async () => ({ exitCode: 0, output: '' }),
+            signal: new AbortController().signal,
+            sleep: async () => undefined,
+            stdoutIsTerminal: false,
+            writeBytes: async () => undefined,
+            writeError: (text) => {
+                stderr += text;
+            },
+            writeOutput: (text) => {
+                stdout += text;
+            },
+        };
+        host = {
+            commands: cloudCommands(dir, unusedSignIn),
+            signIn: unusedSignIn,
+            groups: CLOUD_GROUPS,
+            runtime,
+            resolveConnection: (overrides) =>
+                resolveConnection({
+                    dir,
+                    environment: runtime.environment,
+                    overrides,
+                    refresh: async (login: dextoAccounts.OAuthLogin) => login,
+                }),
+            signInForScopes: async () => false,
+        };
+    });
+
+    afterEach(async () => {
+        await rm(path.dirname(dir), { recursive: true, force: true });
+    });
+
+    const TASK_ID = '7b1e2d40-5c3a-4f8e-9a61-2d0c4b7e9f35';
+    const task = {
+        id: TASK_ID,
+        identifier: 'TASK-7',
+        title: 'Ship the bridge',
+        stage: 'working',
+        openAsk: null,
+    };
+    const filedAsk = {
+        id: 'ask-1',
+        taskId: TASK_ID,
+        question: 'Merge now?',
+        options: ['Merge now', 'Wait'],
+        recommendedOption: 'Merge now',
+        group: 'blocks_merge',
+        context: null,
+        section: null,
+        createdAt: '2026-12-01T08:00:00.000Z',
+    };
+    const openAsk = {
+        id: 'ask-1',
+        question: 'Merge now?',
+        options: ['Merge now', 'Wait'],
+        state: 'open',
+        answer: null,
+    };
+
+    it("lists a Project's tasks", async () => {
+        replies = [{ tasks: [task], untrustedContent: true }];
+        expect(await cli('projects', 'tasks', 'list', PROJECT_ID), stderr).toBe(0);
+        expect(calls).toEqual([
+            { name: 'dexto_project_tasks_list', arguments: { project: PROJECT_ID } },
+        ]);
+        expect(output()).toEqual({ data: [task] });
+    });
+
+    it('shows a task with its answered ask', async () => {
+        const answered = {
+            ...openAsk,
+            state: 'answered',
+            answer: { kind: 'option', option: 'Wait', answeredAt: '2026-12-01T08:00:00.000Z' },
+        };
+        replies = [{ task, description: '', entries: [], verifications: [], asks: [answered] }];
+        expect(await cli('projects', 'tasks', 'get', PROJECT_ID, TASK_ID), stderr).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_project_task_get',
+                arguments: { project: PROJECT_ID, task: TASK_ID },
+            },
+        ]);
+        expect(output().asks).toEqual([answered]);
+    });
+
+    it('checks the task id and the read permission before calling the server', async () => {
+        expect(await cli('projects', 'tasks', 'get', PROJECT_ID, 'TASK-7')).toBe(2);
+        expect(stderr).toContain('projects tasks list');
+        await signIn(['sessions:read']);
+        expect(await cli('projects', 'tasks', 'list', PROJECT_ID)).toBe(3);
+        expect(stderr).toContain('--scope projects:read');
+        expect(calls).toEqual([]);
+    });
+
+    it('files an ask with its request id, and returns that id to retry with', async () => {
+        replies = [{ ask: filedAsk }];
+        expect(
+            await cli(
+                'projects',
+                'tasks',
+                'ask',
+                PROJECT_ID,
+                TASK_ID,
+                '--question',
+                'Merge now?',
+                '--option',
+                'Merge now',
+                '--option',
+                'Wait',
+                '--recommended',
+                'Merge now',
+                '--group',
+                'blocks_merge',
+                '--request-id',
+                'req-1'
+            ),
+            stderr
+        ).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_project_task_ask',
+                arguments: {
+                    project: PROJECT_ID,
+                    task: TASK_ID,
+                    question: 'Merge now?',
+                    options: ['Merge now', 'Wait'],
+                    group: 'blocks_merge',
+                    recommendedOption: 'Merge now',
+                    requestId: 'req-1',
+                },
+            },
+        ]);
+        expect(output()).toEqual({ ask: filedAsk, requestId: 'req-1' });
+    });
+
+    it('makes a request id when none is given and previews with --dry-run', async () => {
+        expect(
+            await cli(
+                'projects',
+                'tasks',
+                'ask',
+                PROJECT_ID,
+                TASK_ID,
+                '--question',
+                'Merge now?',
+                '--option',
+                'Merge now',
+                '--option',
+                'Wait',
+                '--dry-run'
+            ),
+            stderr
+        ).toBe(0);
+        expect(calls).toEqual([]);
+        const preview = output();
+        expect(preview.tool).toBe('dexto_project_task_ask');
+        expect(preview.arguments.group).toBe('decision');
+        expect(preview.arguments.requestId).toMatch(/^[0-9a-f-]{36}$/u);
+    });
+
+    it('refuses a bad ask before calling the server', async () => {
+        const base = ['projects', 'tasks', 'ask', PROJECT_ID, TASK_ID, '--question', 'Q?'];
+        expect(await cli(...base, '--option', 'Only')).toBe(2);
+        expect(await cli(...base, '--option', 'A', '--option', 'B', '--recommended', 'C')).toBe(2);
+        expect(await cli(...base, '--option', 'A', '--option', 'B', '--group', 'urgent')).toBe(2);
+        expect(await cli('projects', 'tasks', 'ask', PROJECT_ID, TASK_ID, '--option', 'A')).toBe(2);
+        await signIn(['projects:read']);
+        expect(await cli(...base, '--option', 'A', '--option', 'B')).toBe(3);
+        expect(stderr).toContain('projects:write');
+        expect(calls).toEqual([]);
+    });
+});
