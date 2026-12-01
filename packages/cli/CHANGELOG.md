@@ -1,5 +1,47 @@
 # dexto
 
+## 2.12.2
+
+### Patch Changes
+
+- 550ae43: Add `dexto cloud environments` (`list`, `get`, `create`, `update`, `rebuild`, `builds list`, `builds get`) to manage Environments and their builds from the CLI, ported from the cli-2.0 line (DEXTO-3200). The `/v1` client types now include the Environment routes.
+- 550ae43: Set up a Project without hand-built calls (DEXTO-4503). `dexto cloud environments update "$ENVIRONMENT_ID" --setup-script setup.sh` replaces only an Environment's setup script and keeps the rest of its spec, sending nothing when the script is already saved. `dexto projects instructions set "$PROJECT" --file AGENTS.md` saves a Project's instructions as a new version of the `AGENTS.md` in its Project folder. Environment writes now ask for `cloud:write` before they send anything, and the `/v1` client types are synced with the served OpenAPI document.
+- Updated dependencies [550ae43]
+- Updated dependencies [550ae43]
+    - @dexto/cloud-client@1.21.6
+    - @dexto/core@1.21.6
+    - @dexto/storage@1.21.6
+    - @dexto/llm@1.21.6
+    - @dexto/agent-config@1.21.6
+    - @dexto/client-sdk@1.21.6
+    - @dexto/agent-management@1.21.6
+    - @dexto/analytics@1.21.6
+    - @dexto/registry@1.21.6
+    - @dexto/image-local@1.21.6
+    - @dexto/image-logger-agent@1.21.6
+    - @dexto/tui@1.21.6
+
+## 2.12.1
+
+### Patch Changes
+
+- 0e73787: `dexto subscriptions add` ends a finished sign-in with the account it added (`{ "account": ... }` under `--json`, its id and name in plain output), or says the login was already one of your accounts and nothing was added. Only Cloud's refusal to name a Claude account points at `dexto connect claude`; other Claude failures keep their own wording.
+- e3bb41c: `dexto subscriptions add claude` and `sign-in` of a Claude account point a refusal at `dexto connect claude`; only a refused account id or name points at `dexto subscriptions list`, and a declined `remove` suggests nothing. `remove` checks the account exists before asking and names it in the question. A device sign-in code with under a minute left says "less than a minute".
+- Updated dependencies [d086378]
+- Updated dependencies [e3bb41c]
+    - @dexto/core@1.21.5
+    - @dexto/agent-management@1.21.5
+    - @dexto/agent-config@1.21.5
+    - @dexto/analytics@1.21.5
+    - @dexto/client-sdk@1.21.5
+    - @dexto/image-local@1.21.5
+    - @dexto/image-logger-agent@1.21.5
+    - @dexto/storage@1.21.5
+    - @dexto/tui@1.21.5
+    - @dexto/llm@1.21.5
+    - @dexto/cloud-client@1.21.5
+    - @dexto/registry@1.21.5
+
 ## 2.12.0
 
 ### Minor Changes

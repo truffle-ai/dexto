@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { dextoAccounts } from '@dexto/agent-management';
@@ -525,5 +526,182 @@ describe('projects over the Dexto MCP', () => {
         expect(await cli('projects', 'install-recipe', PROJECT_ID, 'nope', '--yes')).toBe(2);
         expect(stderr + stdout).toContain('Unknown Project Loop recipe.');
         expect(calls).toHaveLength(1);
+    });
+
+    describe('projects instructions set', () => {
+        const FOLDER_ID = '9b1d2c3e-4f50-4a6b-8c7d-0e1f2a3b4c5d';
+        const TEXT = '# Dexto engineering\n\nRun the checks before a PR.\n';
+        const SHA = createHash('sha256').update(TEXT).digest('hex');
+        const agentsFile = (overrides: Record<string, unknown> = {}) => ({
+            id: 'a1a1a1a1-0000-4000-8000-000000000001',
+            kind: 'file',
+            name: 'AGENTS.md',
+            parentId: FOLDER_ID,
+            revision: 3,
+            sha256: 'f'.repeat(64),
+            size: 10,
+            trashedAt: null,
+            createdAt: '2026-11-01T00:00:00.000Z',
+            ...overrides,
+        });
+        const projectRead = { project, files: { folderId: FOLDER_ID } };
+        let file: string;
+
+        beforeEach(async () => {
+            await signIn(['projects:read', 'drive:read', 'drive:write']);
+            file = path.join(path.dirname(dir), 'AGENTS.md');
+            await writeFile(file, TEXT);
+        });
+
+        it("replaces the Project folder's AGENTS.md as a new version", async () => {
+            const newer = agentsFile({
+                id: 'a1a1a1a1-0000-4000-8000-000000000002',
+                createdAt: '2026-11-05T00:00:00.000Z',
+            });
+            replies = [
+                projectRead,
+                {
+                    items: [agentsFile({ name: 'notes.md' }), newer, agentsFile()],
+                    nextOffset: null,
+                },
+                { item: agentsFile({ revision: 4, sha256: SHA }) },
+            ];
+            expect(
+                await cli('projects', 'instructions', 'set', PROJECT_ID, '--file', file, '--yes'),
+                stderr
+            ).toBe(0);
+            expect(calls.map((call) => call.name)).toEqual([
+                'dexto_project_get',
+                'dexto_drive',
+                'dexto_drive',
+            ]);
+            expect(calls[0]?.arguments).toEqual({ project: PROJECT_ID });
+            expect(calls[1]?.arguments).toEqual({ action: 'list', parentId: FOLDER_ID, offset: 0 });
+            // The oldest AGENTS.md is the one Projects read, so that one gets the new version.
+            expect(calls[2]?.arguments).toEqual({
+                action: 'write',
+                requestId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
+                name: 'AGENTS.md',
+                parentId: FOLDER_ID,
+                targetId: agentsFile().id,
+                expectedRevision: 3,
+                mimeType: 'text/markdown',
+                text: TEXT,
+            });
+            expect(output()).toMatchObject({
+                status: 'updated',
+                project: { id: PROJECT_ID, name: 'Roadmap' },
+                file: { id: agentsFile().id, revision: 4 },
+            });
+        });
+
+        it('creates AGENTS.md when the Project folder has none, reading stdin for -', async () => {
+            host = { ...host, runtime: { ...host.runtime, readStdin: async () => TEXT } };
+            replies = [
+                projectRead,
+                {
+                    items: [agentsFile({ trashedAt: '2026-11-02T00:00:00.000Z' })],
+                    nextOffset: null,
+                },
+                { item: agentsFile({ revision: 1 }) },
+            ];
+            expect(
+                await cli('projects', 'instructions', 'set', PROJECT_ID, '--file', '-', '--yes'),
+                stderr
+            ).toBe(0);
+            expect(calls[2]?.arguments).toMatchObject({
+                action: 'write',
+                name: 'AGENTS.md',
+                parentId: FOLDER_ID,
+                text: TEXT,
+            });
+            expect(calls[2]?.arguments).not.toHaveProperty('targetId');
+            expect(output()).toMatchObject({ status: 'created' });
+        });
+
+        it('writes nothing when AGENTS.md already holds that text', async () => {
+            replies = [projectRead, { items: [agentsFile({ sha256: SHA })], nextOffset: null }];
+            expect(
+                await cli('projects', 'instructions', 'set', PROJECT_ID, '--file', file, '--yes'),
+                stderr
+            ).toBe(0);
+            expect(calls).toHaveLength(2);
+            expect(output()).toMatchObject({ status: 'unchanged', file: { id: agentsFile().id } });
+        });
+
+        it('shows the write on a dry run without making it', async () => {
+            replies = [projectRead, { items: [agentsFile()], nextOffset: null }];
+            expect(
+                await cli(
+                    'projects',
+                    'instructions',
+                    'set',
+                    PROJECT_ID,
+                    '--file',
+                    file,
+                    '--dry-run'
+                ),
+                stderr
+            ).toBe(0);
+            expect(calls).toHaveLength(2);
+            expect(output()).toMatchObject({
+                dryRun: true,
+                tool: 'dexto_drive',
+                arguments: { action: 'write', targetId: agentsFile().id, expectedRevision: 3 },
+            });
+        });
+
+        it('pages through a large Project folder', async () => {
+            replies = [
+                projectRead,
+                { items: [], nextOffset: 200 },
+                { items: [agentsFile({ sha256: SHA })], nextOffset: null },
+            ];
+            expect(
+                await cli('projects', 'instructions', 'set', PROJECT_ID, '--file', file, '--yes'),
+                stderr
+            ).toBe(0);
+            expect(calls[2]?.arguments).toEqual({
+                action: 'list',
+                parentId: FOLDER_ID,
+                offset: 200,
+            });
+            expect(output()).toMatchObject({ status: 'unchanged' });
+        });
+
+        it("says why when the Project's folder is unavailable", async () => {
+            replies = [
+                {
+                    project,
+                    files: { folderId: null, unavailable: 'The Project folder is in the trash.' },
+                },
+            ];
+            expect(
+                await cli('projects', 'instructions', 'set', PROJECT_ID, '--file', file, '--yes')
+            ).not.toBe(0);
+            expect(stderr).toContain('The Project folder is in the trash.');
+            expect(calls).toHaveLength(1);
+        });
+
+        it('refuses an empty file and a missing --file before calling Dexto', async () => {
+            await writeFile(file, '  \n');
+            expect(
+                await cli('projects', 'instructions', 'set', PROJECT_ID, '--file', file, '--yes')
+            ).toBe(2);
+            expect(stderr).toContain('empty');
+            stderr = '';
+            expect(await cli('projects', 'instructions', 'set', PROJECT_ID, '--yes')).toBe(2);
+            expect(stderr).toContain('--file');
+            expect(calls).toEqual([]);
+        });
+
+        it('asks for the Drive permission it lacks before calling Dexto', async () => {
+            await signIn(['projects:read']);
+            expect(
+                await cli('projects', 'instructions', 'set', PROJECT_ID, '--file', file, '--yes')
+            ).not.toBe(0);
+            expect(stderr).toContain('drive:write');
+            expect(calls).toEqual([]);
+        });
     });
 });

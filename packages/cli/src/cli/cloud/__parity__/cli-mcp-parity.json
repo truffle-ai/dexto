@@ -212,6 +212,13 @@
         "cloud functions list": ["dexto_cloud_functions_list"],
         "cloud data-deletions list": ["dexto_cloud_data_deletions_list"],
         "cloud data-deletions get": ["dexto_cloud_data_deletions_get"],
+        "cloud environments list": ["dexto_cloud_environments_list"],
+        "cloud environments get": ["dexto_cloud_environments_get"],
+        "cloud environments create": ["dexto_cloud_environments_create"],
+        "cloud environments update": ["dexto_cloud_environments_update"],
+        "cloud environments rebuild": ["dexto_cloud_environments_rebuild"],
+        "cloud environments builds list": ["dexto_cloud_environments_builds_list"],
+        "cloud environments builds get": ["dexto_cloud_environments_builds_get"],
         "cloud sandboxes list": ["dexto_cloud_sandboxes_list"],
         "cloud sandboxes get": ["dexto_cloud_sandboxes_get"],
         "cloud sandboxes ls": ["dexto_cloud_sandboxes_ls"],
@@ -230,7 +237,8 @@
         "projects start": ["dexto_project_chat_start"],
         "projects run": ["dexto_chat_send"],
         "projects recipes": ["dexto_automation_recipes_list"],
-        "projects install-recipe": ["dexto_automation_recipe_install"]
+        "projects install-recipe": ["dexto_automation_recipe_install"],
+        "projects instructions set": ["dexto_project_get", "dexto_drive"]
     },
     "actionCommands": {
         "workspace share organization": { "tool": "dexto_share", "actions": ["organization"] },
@@ -708,41 +716,6 @@
             "tool": "dexto_cloud_site_files_list",
             "issue": "DEXTO-3216",
             "reason": "The Sites pull command follows upstream."
-        },
-        {
-            "tool": "dexto_cloud_environments_builds_get",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_builds_list",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_create",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_get",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_list",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_rebuild",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_update",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
         },
         {
             "tool": "dexto_app_data_remove",
