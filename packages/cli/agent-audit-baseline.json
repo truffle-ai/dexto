@@ -669,7 +669,7 @@
     "json": true,
     "dryRun": true,
     "nonInteractiveFlag": false,
-    "examples": false
+    "examples": true
   },
   {
     "command": "cloud fetch",
@@ -1216,6 +1216,13 @@
     "dryRun": false,
     "nonInteractiveFlag": true,
     "examples": false
+  },
+  {
+    "command": "projects instructions set",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
   },
   {
     "command": "projects list",

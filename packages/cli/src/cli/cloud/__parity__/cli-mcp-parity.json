@@ -230,7 +230,8 @@
         "projects start": ["dexto_project_chat_start"],
         "projects run": ["dexto_chat_send"],
         "projects recipes": ["dexto_automation_recipes_list"],
-        "projects install-recipe": ["dexto_automation_recipe_install"]
+        "projects install-recipe": ["dexto_automation_recipe_install"],
+        "projects instructions set": ["dexto_project_get", "dexto_drive"]
     },
     "actionCommands": {
         "workspace share organization": { "tool": "dexto_share", "actions": ["organization"] },
@@ -688,41 +689,6 @@
             "tool": "dexto_cloud_site_files_list",
             "issue": "DEXTO-3216",
             "reason": "The Sites pull command follows upstream."
-        },
-        {
-            "tool": "dexto_cloud_environments_builds_get",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_builds_list",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_create",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_get",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_list",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_rebuild",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_update",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
         },
         {
             "tool": "dexto_app_data_remove",

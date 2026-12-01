@@ -6,6 +6,7 @@ import {
     flag,
     isJsonObject,
     readJsonBody,
+    readTextFile,
     signInCommand,
     stringOption,
     UsageError,
@@ -14,6 +15,7 @@ import {
     type CommandInput,
 } from '../command.js';
 import type { Column } from '../output.js';
+import { requireLoginScopes } from './deploys.js';
 
 type Create = paths['/v1/environments']['post']['requestBody']['content']['application/json'];
 type Environment = V1Response<'/v1/environments', 'get'>['data'][number];
@@ -52,11 +54,12 @@ const options = {
 async function person(context: CommandContext) {
     const connection = await context.connection();
     if (connection.kind !== 'oauth') {
-        const fix = {
-            environment: 'Unset DEXTO_API_KEY, which takes precedence over a saved sign-in',
-            flag: 'Drop --api-key',
-            login: 'This profile is signed in with a key',
-        }[connection.source];
+        const fix =
+            connection.source === 'flag'
+                ? 'Drop --api-key'
+                : connection.source === 'environment'
+                  ? 'Unset DEXTO_API_KEY'
+                  : 'This profile is signed in with a key';
         throw new CommandFailure(
             'needs_sign_in',
             `Environments need a person's sign-in, not an API key. ${fix}; sign in as yourself.`,
@@ -64,6 +67,12 @@ async function person(context: CommandContext) {
         );
     }
     return context.client();
+}
+/** A person's client that may change Environments: their sign-in holds cloud:write. */
+async function writer(context: CommandContext) {
+    const client = await person(context);
+    await requireLoginScopes(context, ['cloud:write']);
+    return client;
 }
 function label(build: Build | null): string {
     return build === null ? 'none' : `#${build.number} ${build.status}`;
@@ -125,7 +134,7 @@ const create: Command = {
         const v = visibility(input);
         const body = { name, spec: value, ...(v === undefined ? {} : { visibility: v }) };
         if (flag(input, 'dry-run')) return dryRun(context, 'POST', '/v1/environments', body);
-        const row = await unwrap(await (await person(context)).POST('/v1/environments', { body }));
+        const row = await unwrap(await (await writer(context)).POST('/v1/environments', { body }));
         context.output.result(
             row,
             `Created Environment ${row.id} (${row.name}); build ${label(row.latest_build)}.`
@@ -135,21 +144,68 @@ const create: Command = {
 const update: Command = {
     path: ['cloud', 'environments', 'update'],
     arguments: '<environment_id>',
-    options: { ...options, name: { type: 'string', description: 'Rename it.' } },
-    summary: 'Change an Environment.',
+    options: {
+        ...options,
+        name: { type: 'string', description: 'Rename it.' },
+        'setup-script': {
+            type: 'string',
+            valueName: 'PATH',
+            description:
+                "Replace only the setup script with this file's text, or - for stdin; the rest of the spec stays. A changed script queues a build.",
+        },
+    },
+    summary: 'Change an Environment: its name, visibility, whole spec, or only its setup script.',
+    examples: [
+        'dexto cloud environments update "$ENVIRONMENT_ID" --setup-script setup.sh --json',
+        'dexto cloud environments update "$ENVIRONMENT_ID" --file spec.json --dry-run --json',
+    ],
     async run(context, input) {
         const environment_id = argument(input, 0, 'environment_id');
         const name = stringOption(input, 'name');
-        const value = await spec(context, input);
+        const scriptPath = stringOption(input, 'setup-script');
+        if (
+            scriptPath !== undefined &&
+            (stringOption(input, 'data') !== undefined || stringOption(input, 'file') !== undefined)
+        )
+            throw new UsageError(
+                'Pass --setup-script, or a whole spec with --data or --file, not both.'
+            );
+        const script =
+            scriptPath === undefined ? undefined : await readTextFile(context, scriptPath);
+        const given = await spec(context, input);
         const v = visibility(input);
-        if (name === undefined && value === null && v === undefined)
-            throw new UsageError('Pass --name, --visibility, or a spec with --data or --file.');
+        if (name === undefined && given === null && v === undefined && script === undefined)
+            throw new UsageError(
+                'Pass --name, --visibility, --setup-script, or a spec with --data or --file.'
+            );
+        const dry = flag(input, 'dry-run');
+        const target = { params: { path: { environment_id } } };
+        const client =
+            script === undefined && dry ? null : await (dry ? person(context) : writer(context));
+        let value = given;
+        if (script !== undefined && client !== null) {
+            // The API replaces the whole spec, so the script goes into the spec saved now.
+            const current = await unwrap(
+                await client.GET('/v1/environments/{environment_id}', target)
+            );
+            if (current.spec.setup_script === script && name === undefined && v === undefined) {
+                context.output.result(
+                    { ...current, unchanged: true },
+                    `Environment ${current.id} already has that setup script; nothing changed.`
+                );
+                return;
+            }
+            value =
+                current.spec.setup_script === script
+                    ? null
+                    : { ...current.spec, setup_script: script };
+        }
         const body = {
             ...(name === undefined ? {} : { name }),
             ...(value === null ? {} : { spec: value }),
             ...(v === undefined ? {} : { visibility: v }),
         };
-        if (flag(input, 'dry-run'))
+        if (dry || client === null)
             return dryRun(
                 context,
                 'PATCH',
@@ -157,12 +213,7 @@ const update: Command = {
                 body
             );
         const row = await unwrap(
-            await (
-                await person(context)
-            ).PATCH('/v1/environments/{environment_id}', {
-                params: { path: { environment_id } },
-                body,
-            })
+            await client.PATCH('/v1/environments/{environment_id}', { ...target, body })
         );
         context.output.result(row, `Updated Environment ${row.id}.`);
     },
@@ -183,7 +234,7 @@ const rebuild: Command = {
             );
         const row = await unwrap(
             await (
-                await person(context)
+                await writer(context)
             ).POST('/v1/environments/{environment_id}/rebuild', {
                 params: { path: { environment_id } },
             })

@@ -25,6 +25,7 @@ import { chatOutputsCommand } from './commands/chat-outputs.js';
 import { chatReadCommands } from './commands/chat-read.js';
 import { chatShareCommand } from './commands/chat-share.js';
 import { chatProjectCommands } from './commands/chat-projects.js';
+import { projectInstructionCommands } from './commands/project-instructions.js';
 import { computerKeyCommands } from './commands/computer-keys.js';
 import { automationCommands } from './commands/automations.js';
 import { dataDeletionCommands } from './commands/data-deletions.js';
@@ -131,6 +132,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         chatOutputsCommand,
         chatShareCommand,
         ...chatProjectCommands,
+        ...projectInstructionCommands,
         ...connectionCommands,
         ...subscriptionCommands,
     ];
