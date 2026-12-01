@@ -221,6 +221,11 @@
         "projects install-recipe": ["dexto_automation_recipe_install"]
     },
     "actionCommands": {
+        "workspace share approve-request": {
+            "tool": "dexto_share",
+            "actions": ["approve_request"]
+        },
+        "workspace share deny-request": { "tool": "dexto_share", "actions": ["deny_request"] },
         "workspace share organization": { "tool": "dexto_share", "actions": ["organization"] },
         "workspace share people": { "tool": "dexto_share", "actions": ["people"] },
         "workspace share unshare-organization": {

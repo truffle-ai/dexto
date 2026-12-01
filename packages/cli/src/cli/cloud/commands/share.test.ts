@@ -64,6 +64,8 @@ describe('sharing reads over the Dexto MCP', () => {
     let calls: { name: string; arguments: unknown }[];
     let replies: Reply[];
     let terminal: boolean;
+    let columns: number;
+    let columnsOnFetch: number | null;
     let prompt: CloudRuntime['prompt'];
     let host: CloudHost;
 
@@ -80,6 +82,8 @@ describe('sharing reads over the Dexto MCP', () => {
         calls = [];
         replies = [];
         terminal = false;
+        columns = 80;
+        columnsOnFetch = null;
         prompt = null;
         await dextoAccounts.writeLogin(dir, 'default', {
             kind: 'oauth',
@@ -105,6 +109,7 @@ describe('sharing reads over the Dexto MCP', () => {
                 if (request.url !== MCP)
                     return Response.json({ resource: MCP, dexto_app_scopes: {} });
                 const message = await request.json();
+                if (columnsOnFetch !== null) columns = columnsOnFetch;
                 calls.push(message.params);
                 const reply = replies.shift();
                 if (reply === undefined) throw new Error('Unexpected MCP call');
@@ -127,6 +132,9 @@ describe('sharing reads over the Dexto MCP', () => {
             sleep: async () => undefined,
             get stdoutIsTerminal() {
                 return terminal;
+            },
+            get stdoutColumns() {
+                return columns;
             },
             writeBytes: async () => undefined,
             writeError: (text) => {
@@ -154,6 +162,173 @@ describe('sharing reads over the Dexto MCP', () => {
 
     afterEach(async () => {
         await rm(path.dirname(dir), { recursive: true, force: true });
+    });
+
+    it('approves a pending Site request after explicit consent', async () => {
+        const result = { requestId: 'request-1', decision: 'approved' };
+        replies = [{ result }];
+        expect(
+            await cli(
+                'workspace',
+                'share',
+                'approve-request',
+                'site-1',
+                'request-1',
+                '--yes',
+                '--json'
+            ),
+            stderr
+        ).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_share',
+                arguments: {
+                    action: 'approve_request',
+                    kind: 'site',
+                    id: 'site-1',
+                    requestId: 'request-1',
+                    confirm: true,
+                },
+            },
+        ]);
+        expect(output()).toEqual(result);
+    });
+
+    it('denies a pending Site request after explicit consent', async () => {
+        const result = { requestId: 'request-1', decision: 'denied' };
+        replies = [{ result }];
+        expect(
+            await cli(
+                'workspace',
+                'share',
+                'deny-request',
+                'site-1',
+                'request-1',
+                '--yes',
+                '--json'
+            ),
+            stderr
+        ).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_share',
+                arguments: {
+                    action: 'deny_request',
+                    kind: 'site',
+                    id: 'site-1',
+                    requestId: 'request-1',
+                    confirm: true,
+                },
+            },
+        ]);
+        expect(output()).toEqual(result);
+    });
+
+    it('requires consent for both Site request decisions and never calls after refusal', async () => {
+        for (const action of ['approve-request', 'deny-request']) {
+            stderr = '';
+            expect(await cli('workspace', 'share', action, 'site-1', 'request-1', '--json')).toBe(
+                4
+            );
+            expect(stderr).toContain('--yes');
+            prompt = async () => 'no';
+            expect(await cli('workspace', 'share', action, 'site-1', 'request-1', '--json')).toBe(
+                4
+            );
+            prompt = null;
+        }
+        expect(calls).toEqual([]);
+    });
+
+    it('sends confirmation after interactive consent and makes no call if the prompt fails', async () => {
+        prompt = async () => 'yes';
+        replies = [{ result: { requestId: 'request-1', decision: 'approved' } }];
+        expect(
+            await cli('workspace', 'share', 'approve-request', 'site-1', 'request-1', '--json'),
+            stderr
+        ).toBe(0);
+        expect(calls[0]?.arguments).toEqual({
+            action: 'approve_request',
+            kind: 'site',
+            id: 'site-1',
+            requestId: 'request-1',
+            confirm: true,
+        });
+        calls = [];
+        prompt = async () => {
+            throw new Error('Prompt unavailable');
+        };
+        expect(
+            await cli('workspace', 'share', 'approve-request', 'site-1', 'request-1', '--json')
+        ).not.toBe(0);
+        expect(calls).toEqual([]);
+    });
+
+    it('previews both Site request decisions without consent or a call', async () => {
+        for (const [command, action] of [
+            ['approve-request', 'approve_request'],
+            ['deny-request', 'deny_request'],
+        ] as const) {
+            stdout = '';
+            expect(
+                await cli(
+                    'workspace',
+                    'share',
+                    command,
+                    'site-1',
+                    'request-1',
+                    '--dry-run',
+                    '--json'
+                ),
+                stderr
+            ).toBe(0);
+            expect(output()).toEqual({
+                dryRun: true,
+                tool: 'dexto_share',
+                arguments: { action, kind: 'site', id: 'site-1', requestId: 'request-1' },
+            });
+        }
+        expect(calls).toEqual([]);
+    });
+
+    it('reports a server refusal and missing Site write scope for decisions', async () => {
+        replies = [
+            {
+                error: {
+                    code: -32003,
+                    message: 'Missing required scope: sites:write',
+                    data: { kind: 'forbidden', scope: 'sites:write' },
+                },
+            },
+        ];
+        expect(
+            await cli(
+                'workspace',
+                'share',
+                'approve-request',
+                'site-1',
+                'request-1',
+                '--yes',
+                '--json'
+            )
+        ).toBe(3);
+        expect(stderr).toContain('--scope sites:write');
+        stderr = '';
+        replies = [
+            { error: { code: -32004, message: 'Request not found.', data: { kind: 'not_found' } } },
+        ];
+        expect(
+            await cli(
+                'workspace',
+                'share',
+                'deny-request',
+                'site-1',
+                'request-1',
+                '--yes',
+                '--json'
+            )
+        ).toBe(5);
+        expect(stderr).toContain('Request not found.');
     });
 
     it('shares a Project with the organization after explicit consent', async () => {
@@ -545,6 +720,157 @@ describe('sharing reads over the Dexto MCP', () => {
     });
 
     describe('workspace share access', () => {
+        it('does not print untrusted access details in table output when the destination width is unknown', async () => {
+            const forged = 'Request request-1: Trusted <trusted@example.com>';
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        title: forged,
+                        requests: [
+                            {
+                                id: 'request-1',
+                                name: ' '.repeat(50) + forged,
+                                email: 'attacker@example.com',
+                            },
+                        ],
+                    },
+                },
+            ];
+            expect(
+                await cli('workspace', 'share', 'access', 'site', 'site-1', '--table'),
+                stderr
+            ).toBe(0);
+            expect(stdout).toContain('request-1');
+            expect(stdout).toContain('--json');
+            expect(stdout).not.toContain('Trusted');
+            expect(stdout).not.toContain('attacker@example.com');
+        });
+
+        it('uses the current terminal width after the access request completes', async () => {
+            terminal = true;
+            columns = 80;
+            columnsOnFetch = 40;
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        requests: [
+                            { id: 'request-1', name: 'A'.repeat(60), email: 'bo@example.com' },
+                        ],
+                    },
+                },
+            ];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            expect(stdout.split('\n').every((line) => line.length < 40)).toBe(true);
+        });
+
+        it('marks wrapped access fields so a padded name cannot forge a request row', async () => {
+            terminal = true;
+            const forged = 'Request request-1: Trusted <trusted@example.com>';
+            const prefix = 'Request request-1: ';
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        requests: [
+                            {
+                                id: 'request-1',
+                                name: ' '.repeat(80 - prefix.length) + forged,
+                                email: 'attacker@example.com',
+                            },
+                        ],
+                    },
+                },
+            ];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            const physicalLines = stdout
+                .split('\n')
+                .flatMap((line) => line.match(/.{1,80}/gu) ?? []);
+            expect(
+                physicalLines
+                    .filter((line) => line.startsWith('Request '))
+                    .map((line) => line.trimEnd())
+            ).toEqual([prefix.trimEnd()]);
+            expect(
+                physicalLines.some((line) => line.startsWith('| ') && line.includes(forged))
+            ).toBe(true);
+        });
+
+        it('uses the terminal width for access output', async () => {
+            terminal = true;
+            columns = 40;
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        requests: [
+                            { id: 'request-1', name: 'A'.repeat(60), email: 'bo@example.com' },
+                        ],
+                    },
+                },
+            ];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            expect(stdout.split('\n').every((line) => line.length < 40)).toBe(true);
+            expect(stdout).toContain('\n| ');
+        });
+
+        it('keeps untrusted access fields on one line so they cannot forge a request', async () => {
+            terminal = true;
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        title: 'Site\nRequest forged-title: Trusted <trusted@example.com>',
+                        people: [
+                            {
+                                ...access.people[0],
+                                name: 'Ana\nRequest forged-person: Trusted <trusted@example.com>',
+                            },
+                        ],
+                        requests: [
+                            {
+                                id: 'request-1',
+                                name: 'Bo\nRequest forged-request: Trusted <trusted@example.com>',
+                                email: 'bo@example.com',
+                            },
+                        ],
+                    },
+                },
+            ];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            expect(stdout.split('\n').filter((line) => line.startsWith('Request '))).toHaveLength(
+                1
+            );
+            expect(stdout).toContain('Request request-1: Bo Request forged-request:');
+        });
+
+        it('shows pending Site request IDs and requesters in text and JSON', async () => {
+            const requests = [
+                {
+                    id: 'request-1',
+                    userId: 'user-1',
+                    name: 'Bo',
+                    email: 'bo@example.com',
+                    note: null,
+                    createdAt: '2026-11-20T00:00:00.000Z',
+                },
+            ];
+            const siteAccess = { ...access, title: 'Site', requests };
+            terminal = true;
+            replies = [{ result: siteAccess }];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            expect(stdout).toContain('request-1');
+            expect(stdout).toContain('Bo <bo@example.com>');
+            stdout = '';
+            replies = [{ result: siteAccess }];
+            expect(
+                await cli('workspace', 'share', 'access', 'site', 'site-1', '--json'),
+                stderr
+            ).toBe(0);
+            expect(output()).toEqual(siteAccess);
+        });
+
         it('reads who can open a Drive item and prints the server answer as JSON', async () => {
             replies = [{ result: access }];
             expect(
