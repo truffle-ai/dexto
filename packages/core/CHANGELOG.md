@@ -1,5 +1,109 @@
 # @dexto/core
 
+## 1.22.0
+
+### Patch Changes
+
+- @dexto/llm@1.22.0
+
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/llm@1.21.6
+
+## 1.21.5
+
+### Patch Changes
+
+- d086378: On the Dexto gateway (`dexto-nova`), a step's `reasoning_details` (OpenAI's encrypted reasoning, Claude's signed thinking) are stored and sent once per assistant message, not once per tool call. OpenRouter's client gives each parallel tool call the step's whole `reasoning_details` and joins the parts' copies into the next request, so a step with N tool calls stored and resent its reasoning N times. History already stored that way is sent with each item once.
+    - @dexto/llm@1.21.5
+
+## 1.21.4
+
+### Patch Changes
+
+- @dexto/llm@1.21.4
+
+## 1.21.3
+
+### Patch Changes
+
+- @dexto/llm@1.21.3
+
+## 1.21.2
+
+### Patch Changes
+
+- 3b32b70: Prevent `toJSON` methods from bypassing redaction, preserve nested error details, and bound deeply nested safe serialization.
+    - @dexto/llm@1.21.2
+
+## 1.21.1
+
+### Patch Changes
+
+- 9c42c9c: A compaction summary now records `firstPreservedMessageId`, the id of the first message it keeps, and `filterCompacted()` cuts the history at that message, dropping any earlier summary in between. A summary's `originalMessageCount` indexes its compaction's input, which is the full history for a manual compaction (`DextoAgent.compactContext`) and the model history, starting at the previous summary, for an overflow one. So an overflow re-compaction used to keep messages it had already summarized. If that message is no longer in the history, `filterCompacted()` keeps every remaining message before the summary rather than guessing with the count. Summaries without the id, including every summary written before this release, keep the count reading. `originalMessageCount` is still written for readers that haven't upgraded.
+    - @dexto/llm@1.21.1
+
+## 1.21.0
+
+### Patch Changes
+
+- 92d3f66: A tool call replayed onto an execution record that already failed now says why it failed, using the error stored on the record, instead of only `Tool execution already failed: <id>`. A host that fails a row an interrupted try left running (its effects unknown) can tell the model that.
+- e9283f4: Telemetry spans no longer turn whole objects into text. A traced method's result or argument that is a class instance (a session, a service, a client) is recorded as `[ClassName]` without being read; a `Date` is recorded as its time and an `Error` as its name and message, and a value that cannot be read (a revoked Proxy) as `[Unserializable value]` without failing the call. With a `maxLen`, `safeStringify` now stops reading a value once it has about that length: it reads each array item, Map entry and object key only while that budget is left (enumerating a plain object's keys still takes time proportional to how many it has), reads a string only up to the budget plus 1,024 characters, and writes an object it reaches again as `[Shared]`. A string is never cut inside a run of token characters, so a JWT or key that runs across the cut is redacted whole (a run over 64 KB is left out from its start). Without a `maxLen`, the output is unchanged. Before, `createSession` and `getSession` encoded the whole `ChatSession` graph (often tens of MB) on every call, only to keep its first 8,192 characters.
+
+    A replayed tool call whose execution record failed with an empty error now says `Tool execution already failed: <id>`, without a trailing colon.
+    - @dexto/llm@1.21.0
+
+## 1.20.0
+
+### Patch Changes
+
+- @dexto/llm@1.20.0
+
+## 1.19.10
+
+### Patch Changes
+
+- db49ce8: Emit a cancelled run completion when turn driver setup is aborted before the turn starts.
+    - @dexto/llm@1.19.10
+
+## 1.19.9
+
+### Patch Changes
+
+- d688240: Context stats, the turn-ending tool check, compaction marks and streaming into a reply the manager did not start no longer load the whole chat. `getContextStats` takes `hasSummary` from the model history load its estimate already does. The other paths read only the messages they need through two new optional `ConversationStore` methods, `getMessagesById` and `getToolResultsByCallId`; a store without them falls back to `listMessages` as before.
+    - @dexto/llm@1.19.9
+
+## 1.19.8
+
+### Patch Changes
+
+- 98eb8fb: `LLMExecutionControl.requiresToolCall` replaces `toolChoice: 'required'` (added in 1.19.7). Core asks the host before each model step that has tools whether that step must call one. A host can then stop forcing once the turn is answered, for example when input steered in after a turn-ending tool continues the turn and needs no answer.
+    - @dexto/llm@1.19.8
+
+## 1.19.7
+
+### Patch Changes
+
+- ee6dfd5: `LLMExecutionControl.toolChoice: 'required'` makes every model step that has tools call one, for hosts where plain text is never shown and a tool ends the turn. Claude steps that think leave the choice to the model, since Anthropic rejects a forced tool choice with thinking on; hosts keep `beforeTurnEnd` as the fallback.
+    - @dexto/llm@1.19.7
+
+## 1.19.6
+
+### Patch Changes
+
+- 234787b: `dexto acp` offers the Dexto account's models and reasoning effort, explains a model that needs a key or sign-in, and starts on the saved model even with `--agent`. A saved model on another provider no longer keeps the agent's endpoint or key. Installed agents that still enable `invoke_skill` load with `skill_load`. A model switch to another provider no longer keeps the previous provider's `baseURL`.
+- 197b5f5: A run aborted before its turn starts (for example in a `beforeLLMRequest` hook) now ends with `run:complete` (`finishReason: 'cancelled'`) and frees the session, and the `DextoAgent.stream` iterator always ends once the run settles.
+    - @dexto/llm@1.19.6
+
+## 1.19.5
+
+### Patch Changes
+
+- eec24ce: Feature only Dexto models the gateway serves: the curated `dexto-nova` list named retired models such as `qwen/qwen3-coder:free` and `google/gemini-3-flash-preview`, which the gateway rejects with "Request validation failed".
+    - @dexto/llm@1.19.5
+
 ## 1.19.4
 
 ### Patch Changes
