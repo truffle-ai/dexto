@@ -1,5 +1,21 @@
 # @dexto/image-local
 
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/core@1.21.6
+- @dexto/storage@1.21.6
+- @dexto/agent-config@1.21.6
+- @dexto/agent-management@1.21.6
+- @dexto/tools-filesystem@1.21.6
+- @dexto/tools-builtins@1.21.6
+- @dexto/tools-process@1.21.6
+- @dexto/tools-todo@1.21.6
+- @dexto/tools-plan@1.21.6
+- @dexto/tools-scheduler@1.21.6
+- @dexto/tools-lifecycle@1.21.6
+
 ## 1.21.5
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @dexto/server
 
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/core@1.21.6
+- @dexto/storage@1.21.6
+- @dexto/llm@1.21.6
+- @dexto/agent-config@1.21.6
+- @dexto/agent-management@1.21.6
+- @dexto/image-local@1.21.6
+- @dexto/tools-scheduler@1.21.6
+
 ## 1.21.5
 
 ### Patch Changes
