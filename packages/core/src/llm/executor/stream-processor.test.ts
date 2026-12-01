@@ -824,9 +824,9 @@ describe('StreamProcessor', () => {
 
             await processor.process(() => createMockStream(events) as never);
 
-            const stored = mocks.contextManager.addToolCall.mock.calls.map(
-                ([, call]) => call.providerOptions
-            );
+            const stored = vi
+                .mocked(mocks.contextManager.addToolCall)
+                .mock.calls.map(([, call]) => call.providerOptions);
             // The client joins the parts' copies into the next request, so each item goes once.
             expect(stored).toEqual([
                 { openrouter: { reasoning_details: [first] } },
