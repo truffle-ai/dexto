@@ -106,6 +106,8 @@ describe('sign-in commands', () => {
             dexto: {
                 signInWithBrowser: async (input) => {
                     browserInputs.push(input);
+                    if (input.purpose === 'operator')
+                        throw new Error('Expected workspace sign-in.');
                     return signedIn(organization, {
                         scopes: ['cloud:read', ...input.extraScopes],
                     });
@@ -338,13 +340,15 @@ describe('sign-in commands', () => {
         it('--scope deploy asks for every permission deploying Sites, Functions and Applications takes', async () => {
             await login(context, { ...noOptions, scopes: ['deploy', 'drive:write'] });
 
-            expect(browserInputs[0]?.extraScopes).toEqual([
-                'sites:write',
-                'functions:write',
-                'cloud:write',
-                'applications:write',
-                'drive:write',
-            ]);
+            expect(browserInputs[0]).toMatchObject({
+                extraScopes: [
+                    'sites:write',
+                    'functions:write',
+                    'cloud:write',
+                    'applications:write',
+                    'drive:write',
+                ],
+            });
         });
 
         it('says which permissions the sign-in was granted', async () => {
@@ -357,7 +361,9 @@ describe('sign-in commands', () => {
             // The fake device sign-in grants cloud:read alone, whatever is requested.
             await login(context, { ...noOptions, device: true, scopes: ['deploy'] });
 
-            expect(deviceInputs[0]?.extraScopes).toContain('applications:write');
+            expect(deviceInputs[0]).toMatchObject({
+                extraScopes: expect.arrayContaining(['applications:write']),
+            });
             expect(notes).toContain('Permissions granted: cloud:read');
         });
 
@@ -378,11 +384,11 @@ describe('sign-in commands', () => {
         it('asks for chats:sync only while chat sync is on', async () => {
             chatSyncOn = true;
             await login(context, noOptions);
-            expect(browserInputs[0]?.extraScopes).toEqual(['chats:sync']);
+            expect(browserInputs[0]).toMatchObject({ extraScopes: ['chats:sync'] });
 
             chatSyncOn = false;
             await login(context, noOptions);
-            expect(browserInputs[1]?.extraScopes).toEqual(['cloud:read']);
+            expect(browserInputs[1]).toMatchObject({ extraScopes: ['cloud:read'] });
         });
 
         it("won't save another organization over a profile --org named", async () => {

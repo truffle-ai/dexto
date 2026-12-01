@@ -166,7 +166,7 @@ export function signInPromptText(prompt: SignInPrompt): string {
             : `To sign in, open this link on any device and check it shows ${prompt.userCode}:\n${prompt.verificationUriComplete}`,
         `The code expires in ${minutes(prompt.expiresInSeconds)}, at ${prompt.expiresAt}.`,
         signInRequestText(devicePromptRows(prompt)),
-        'Only approve this if you just ran dexto login.',
+        'Only approve this if you just started this sign-in.',
     ].join('\n');
 }
 
@@ -213,23 +213,35 @@ export interface SignInRuntime extends OAuthServerRuntime {
     readonly sleep: (ms: number) => Promise<void>;
 }
 
-export interface SignInInput {
+interface SignInTarget {
     /** The Dexto app origin, home of its authorization server and MCP. */
     readonly appUrl: string;
     /** The public API the login is saved for. */
     readonly apiBaseUrl: string;
     /** The organization to sign in for (id, slug or name), where the approval page starts. */
     readonly organization: string | null;
-    /** Additional permissions beyond reading, Project changes and starting chats. */
-    readonly extraScopes: readonly string[];
     /** Inspect the exact request before any authorization starts; throwing cancels sign-in. */
     readonly beforeAuthorize?: (scopes: readonly string[]) => Promise<void>;
 }
 
-export interface BrowserSignInInput extends SignInInput {
+export type SignInInput = SignInTarget &
+    (
+        | {
+              readonly purpose: 'operator';
+              /** Admin MCP scopes, such as `admin:access`; asked for exactly, by device code. */
+              readonly scopes: readonly string[];
+          }
+        | {
+              readonly purpose?: 'workspace';
+              /** Additional permissions beyond reading, Project changes and starting chats. */
+              readonly extraScopes: readonly string[];
+          }
+    );
+
+export type BrowserSignInInput = SignInInput & {
     /** Open the browser; when false the URL is only printed. */
     readonly openBrowser: boolean;
-}
+};
 
 const ProtectedResourceSchema = z.object({
     authorization_servers: z.array(z.string().url()).min(1),
@@ -272,10 +284,21 @@ interface Discovered {
     readonly server: z.output<typeof AuthorizationServerSchema>;
 }
 
-async function readMetadata(runtime: OAuthServerRuntime, appUrl: string) {
+async function readMetadata(
+    runtime: OAuthServerRuntime,
+    appUrl: string,
+    purpose?: 'operator' | 'workspace'
+) {
     const resource = ProtectedResourceSchema.parse(
-        await getJson(runtime, `${appUrl}/.well-known/oauth-protected-resource/mcp`)
+        await getJson(
+            runtime,
+            purpose === 'operator'
+                ? `${appUrl}/.well-known/oauth-protected-resource/api/internal/admin/mcp`
+                : `${appUrl}/.well-known/oauth-protected-resource/mcp`
+        )
     );
+    if (purpose === 'operator' && resource.resource !== `${appUrl}/api/internal/admin/mcp`)
+        throw new Error('The operator authorization resource did not match this Dexto app.');
     const issuer = (resource.authorization_servers[0] ?? appUrl).replace(/\/+$/u, '');
     const server = AuthorizationServerSchema.parse(
         await getJson(runtime, `${issuer}/.well-known/oauth-authorization-server`)
@@ -286,9 +309,12 @@ async function readMetadata(runtime: OAuthServerRuntime, appUrl: string) {
 /** Finds the MCP's authorization server and the scopes to ask for. */
 async function discover(runtime: SignInRuntime, input: SignInInput): Promise<Discovered> {
     const appUrl = input.appUrl.replace(/\/+$/u, '');
-    const { resource, server } = await readMetadata(runtime, appUrl);
+    const { resource, server } = await readMetadata(runtime, appUrl, input.purpose);
     const reading = resource.scopes_supported.filter((scope) => scope.endsWith(':read'));
-    const scopes = [...new Set([...reading, ...BASE_TASK_SCOPES, ...input.extraScopes])];
+    const scopes =
+        input.purpose === 'operator'
+            ? [...input.scopes]
+            : [...new Set([...reading, ...BASE_TASK_SCOPES, ...input.extraScopes])];
     await input.beforeAuthorize?.(scopes);
     return { appUrl, resource: resource.resource, scopes, server };
 }

@@ -2,7 +2,14 @@
     "version": 1,
     "catalogSource": "dexto-cloudflare:apps/cloud/src/mcp/__parity__/mcp-tools.txt",
     "cliCatalog": "packages/cli/src/cli/cloud/__parity__/mcp-tools.txt",
-    "maintenance": "Regenerate the MCP catalog on the check host with UPDATE_CLI_MCP_PARITY=1 and src/mcp/cli-mcp-parity.test.ts. Vendor both files into paired PRs. workspace call is passthrough, not coverage. actionCommands cover some actions of a passthroughOnly tool; the tool leaves passthroughOnly only once its other actions have commands too. Remove closed exceptions/passthroughOnly entries and their pinned approvals together; never extend those ceilings. Each passthroughOnly entry says why it has no command; a tool waiting for one goes in pendingCli with its issue.",
+    "maintenance": "Regenerate the MCP catalog on the check host with UPDATE_CLI_MCP_PARITY=1 and src/mcp/cli-mcp-parity.test.ts. Vendor both files into paired PRs. workspace call is passthrough, not coverage. adminCommands map `dexto admin` commands to the operator-only admin MCP tools they call; Cloud checks each tool exists. actionCommands cover some actions of a passthroughOnly tool; the tool leaves passthroughOnly only once its other actions have commands too. Remove closed exceptions/passthroughOnly entries and their pinned approvals together; never extend those ceilings. Each passthroughOnly entry says why it has no command; a tool waiting for one goes in pendingCli with its issue.",
+    "adminCommands": {
+        "admin access list": ["early_access_list"],
+        "admin access get": ["early_access_get"],
+        "admin access grant": ["early_access_grant"],
+        "admin access revoke": ["early_access_revoke"],
+        "admin users find": ["users_list"]
+    },
     "commands": {
         "apps list": ["dexto_apps_list"],
         "apps get": ["dexto_app_get"],
@@ -297,6 +304,26 @@
         {
             "command": "whoami",
             "reason": "Local sign-in, account selection, or local chat discovery; no hosted operation.",
+            "registry": "cloud"
+        },
+        {
+            "command": "admin login",
+            "reason": "Operator-only, staff operator API; workspace MCP must never grant credits (DEXTO-3888).",
+            "registry": "cloud"
+        },
+        {
+            "command": "admin logout",
+            "reason": "Operator-only, staff operator API; workspace MCP must never grant credits (DEXTO-3888).",
+            "registry": "cloud"
+        },
+        {
+            "command": "admin credits grant",
+            "reason": "Operator-only, staff operator API; workspace MCP must never grant credits (DEXTO-3888).",
+            "registry": "cloud"
+        },
+        {
+            "command": "admin credits list",
+            "reason": "Operator-only, staff operator API; workspace MCP must never grant credits (DEXTO-3888).",
             "registry": "cloud"
         }
     ],
