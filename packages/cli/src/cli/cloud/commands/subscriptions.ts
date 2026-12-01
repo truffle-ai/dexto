@@ -288,7 +288,17 @@ const add: Command = {
         const account = AccountList.parse(
             await queryWorkspaceTool(context, 'dexto_subscriptions_list', {})
         ).accounts.find((each) => each.product === product && each.name === name);
-        if (account === undefined) throw new Error(`Dexto does not list the new account ${name}.`);
+        // A login that is already one of the person's accounts signs that account in again
+        // under its own name, and nothing is added.
+        if (account === undefined) {
+            const message = `That ${product} login is already one of your accounts: it is signed in again under its own name, and no account was added.`;
+            writeResult(
+                context,
+                { outcome: 'existing_account', message, nextCommand: 'dexto subscriptions list' },
+                `${message} Next: dexto subscriptions list`
+            );
+            return 0;
+        }
         writeResult(context, { account }, `Added ${account.name} (${account.id}).`);
         return 0;
     },

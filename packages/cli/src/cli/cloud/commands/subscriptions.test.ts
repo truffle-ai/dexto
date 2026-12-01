@@ -402,6 +402,39 @@ describe('subscription accounts over the Dexto MCP', () => {
         expect(output()).toEqual({ account: sidePro });
     });
 
+    it('says so when the ChatGPT login is already one of the accounts', async () => {
+        replies = [
+            {
+                outcome: 'started',
+                provider: 'codex',
+                attemptId: 'attempt-1',
+                url: 'https://auth.openai.com/codex/device',
+                code: 'ABCD-1234',
+                expiresAt: new Date(Date.now() + 600_000).toISOString(),
+                pollAfterSeconds: 1,
+                nextAction: 'dexto_connection_wait',
+            },
+            {
+                outcome: 'connected',
+                connectionId: 'connection-1',
+                alreadyConnected: true,
+                name: 'codex',
+                nextAction: null,
+            },
+            { accounts: [workPro] },
+        ];
+        expect(
+            await cli('subscriptions', 'add', 'chatgpt', '--name', 'Side Pro', '--json'),
+            stderr
+        ).toBe(0);
+        expect(output()).toEqual({
+            outcome: 'existing_account',
+            message:
+                'That chatgpt login is already one of your accounts: it is signed in again under its own name, and no account was added.',
+            nextCommand: 'dexto subscriptions list',
+        });
+    });
+
     it('adds a named Claude account and returns the next command for its code', async () => {
         replies = [
             {
