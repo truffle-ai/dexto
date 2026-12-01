@@ -790,6 +790,51 @@ describe('StreamProcessor', () => {
             );
         });
 
+        test("stores a step's gateway reasoning items once, not on every parallel tool call", async () => {
+            const mocks = createMocks();
+            const config: StreamProcessorConfig = { ...mocks.config, provider: 'dexto-nova' };
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                config,
+                mocks.logger,
+                true
+            );
+            const first = { type: 'reasoning.encrypted', id: 'rs_1', data: 'enc-1' };
+            const second = { type: 'reasoning.encrypted', id: 'rs_2', data: 'enc-2' };
+            // The OpenRouter client gives each tool call every reasoning item of the step so far.
+            const toolCall = (id: string, details: unknown[]) => ({
+                type: 'tool-call',
+                toolCallId: id,
+                toolName: 'test_tool',
+                input: { id },
+                providerMetadata: { openrouter: { reasoning_details: details } },
+            });
+            const events = [
+                toolCall('call-1', [first]),
+                toolCall('call-2', [first]),
+                toolCall('call-3', [first, second]),
+                {
+                    type: 'finish',
+                    finishReason: 'tool-calls',
+                    totalUsage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+                },
+            ];
+
+            await processor.process(() => createMockStream(events) as never);
+
+            const stored = mocks.contextManager.addToolCall.mock.calls.map(
+                ([, call]) => call.providerOptions
+            );
+            // The client joins the parts' copies into the next request, so each item goes once.
+            expect(stored).toEqual([
+                { openrouter: { reasoning_details: [first] } },
+                undefined,
+                { openrouter: { reasoning_details: [second] } },
+            ]);
+        });
+
         test('keeps no tool call metadata for OpenAI, whose Responses item ids break follow-ups', async () => {
             const mocks = createMocks();
             const config: StreamProcessorConfig = { ...mocks.config, provider: 'openai' };

@@ -768,6 +768,48 @@ describe('VercelMessageFormatter', () => {
             expect(toolCallPart!.providerOptions).toEqual(toolProviderOptions);
         });
 
+        test("sends a stored step's gateway reasoning items once, not once per tool call", () => {
+            const formatter = new VercelMessageFormatter(mockLogger);
+            const first = { type: 'reasoning.encrypted', id: 'rs_1', data: 'enc-1' };
+            const second = { type: 'reasoning.encrypted', id: 'rs_2', data: 'enc-2' };
+            // History written before the stream processor stored each item once.
+            const toolCall = (id: string, details: unknown[]) => ({
+                id,
+                type: 'function' as const,
+                function: { name: 'search', arguments: '{}' },
+                providerOptions: { openrouter: { reasoning_details: details } },
+            });
+            const messages: InternalMessage[] = [
+                {
+                    role: 'assistant',
+                    assistantOutput: { status: 'complete' },
+                    content: [],
+                    toolCalls: [
+                        toolCall('call-1', [first]),
+                        toolCall('call-2', [first]),
+                        toolCall('call-3', [first, second]),
+                    ],
+                },
+            ];
+
+            const result = formatter.format(
+                messages,
+                { provider: 'dexto-nova', model: 'openai/gpt-6-sol' },
+                null
+            );
+
+            const content = result.find((m) => m.role === 'assistant')!.content as Array<{
+                type: string;
+                providerOptions?: Record<string, unknown>;
+            }>;
+            // OpenRouter's client joins the parts' copies into the message's reasoning_details.
+            expect(content.map((part) => part.providerOptions)).toEqual([
+                { openrouter: { reasoning_details: [first] } },
+                undefined,
+                { openrouter: { reasoning_details: [second] } },
+            ]);
+        });
+
         test('should preserve mixed text and media tool results as content parts', () => {
             const formatter = new VercelMessageFormatter(mockLogger);
             const messages: InternalMessage[] = [
