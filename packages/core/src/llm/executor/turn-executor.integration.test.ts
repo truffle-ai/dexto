@@ -29,6 +29,7 @@ import type { LLMContext } from '@dexto/llm';
 import type { ValidatedLLMConfig } from '../schemas.js';
 import type { Logger } from '../../logger/v2/types.js';
 import type { CompactionStrategy } from '../../context/compaction/types.js';
+import { ReactiveOverflowCompactionStrategy } from '../../context/compaction/strategies/reactive-overflow-compaction.js';
 import type { BeforeTurnEndDecision, LLMExecutionControl } from '../services/types.js';
 import type { InternalMessage } from '../../context/types.js';
 import { InMemoryDextoStores, InMemoryToolOutputStore } from '../../storage/stores/in-memory.js';
@@ -3086,12 +3087,20 @@ describe('TurnExecutor Integration Tests', () => {
         it('ends the turn after a successful turn-ending tool call without another model step', async () => {
             toolManager.addTools([replyTool()]);
             vi.mocked(streamText).mockImplementationOnce(() => replyStep('call-reply', 'done'));
+            const getHistory = vi.spyOn(contextManager, 'getHistory');
+            const getToolResultsByCallId = vi.spyOn(conversationStore, 'getToolResultsByCallId');
 
             await contextManager.addUserMessage([{ type: 'text', text: 'Answer me' }]);
             const result = await executorWith().execute({ mcpManager }, true);
 
             expect(result.finishReason).toBe('tool-ended');
             expect(streamText).toHaveBeenCalledTimes(1);
+            // The ending call is checked by its own result, not by reading the whole chat.
+            expect(getToolResultsByCallId).toHaveBeenCalledWith({
+                sessionId,
+                toolCallIds: ['call-reply'],
+            });
+            expect(getHistory).not.toHaveBeenCalled();
             expect(await contextManager.getHistory()).toContainEqual(
                 expect.objectContaining({ role: 'tool', toolCallId: 'call-reply', success: true })
             );
@@ -5912,7 +5921,10 @@ describe('TurnExecutor Integration Tests', () => {
     });
 
     describe('Context Pruning and Compaction Boundaries', () => {
-        function createExecutorWithCompaction(compactionStrategy: CompactionStrategy) {
+        function createExecutorWithCompaction(
+            compactionStrategy: CompactionStrategy,
+            contextWindow = 100_000
+        ) {
             return new TurnExecutor(
                 createMockModel(),
                 toolManager,
@@ -5925,7 +5937,7 @@ describe('TurnExecutor Integration Tests', () => {
                 logger,
                 steerQueue,
                 followUpQueue,
-                { contextWindow: 100_000 },
+                { contextWindow },
                 undefined,
                 compactionStrategy
             );
@@ -6280,6 +6292,89 @@ describe('TurnExecutor Integration Tests', () => {
             expect(compactionStrategy.compact).toHaveBeenCalledTimes(1);
         });
 
+        it('stops with a clear error after a switch to a smaller model when the summary fails', async () => {
+            // Real compaction strategy; only the model calls are mocked.
+            const compactionStrategy = new ReactiveOverflowCompactionStrategy({});
+            vi.mocked(generateText).mockRejectedValue(new Error('prompt is too long'));
+            vi.mocked(streamText).mockImplementation(
+                () =>
+                    createMockStream({
+                        text: 'Noted',
+                        finishReason: 'stop',
+                        usage: { inputTokens: 1_500, outputTokens: 1, totalTokens: 1_501 },
+                    }) as unknown as ReturnType<typeof streamText>
+            );
+            const padding = ' with plenty of detail'.repeat(40);
+            await contextManager.addUserMessage([
+                { type: 'text', text: `The code word is PELICAN${padding}` },
+            ]);
+            await contextManager.addAssistantMessage(`Noted${padding}`, []);
+            await contextManager.addUserMessage([{ type: 'text', text: `Question 2${padding}` }]);
+            await contextManager.addAssistantMessage(`Answer 2${padding}`, []);
+            await contextManager.addUserMessage([{ type: 'text', text: `Question 3${padding}` }]);
+
+            // The big-window model answers without compacting.
+            const bigWindowResult = await createExecutorWithCompaction(
+                compactionStrategy,
+                1_000_000
+            ).execute({ mcpManager }, true);
+            expect(bigWindowResult.text).toBe('Noted');
+            expect(generateText).not.toHaveBeenCalled();
+            expect(streamText).toHaveBeenCalledTimes(1);
+
+            // Switch to a model whose window the history no longer fits.
+            await contextManager.addUserMessage([{ type: 'text', text: 'What is the code word?' }]);
+            const historyBefore = await contextManager.getHistory();
+            const compactedHandler = vi.fn();
+            const errorHandler = vi.fn();
+            sessionEventBus.on('context:compacted', compactedHandler);
+            sessionEventBus.on('llm:error', errorHandler);
+
+            const failure = await createExecutorWithCompaction(compactionStrategy, 200)
+                .execute({ mcpManager }, true)
+                .then(
+                    () => undefined,
+                    (error: unknown) => error
+                );
+
+            expect(failure).toMatchObject({
+                code: 'context_compaction_failed',
+                retryDisposition: 'non_retryable',
+                message: expect.not.stringMatching(/context.?length|token/i),
+            });
+            // Whole span, then the first half of the one retry: within the 3-call bound.
+            expect(vi.mocked(generateText).mock.calls.length).toBeLessThanOrEqual(3);
+            expect(generateText).toHaveBeenCalledTimes(2);
+            expect(streamText).toHaveBeenCalledTimes(1);
+            expect(compactedHandler).not.toHaveBeenCalled();
+            expect(errorHandler).toHaveBeenCalledWith(
+                expect.objectContaining({ error: failure, recoverable: false })
+            );
+            await expect(contextManager.getHistory()).resolves.toEqual(historyBefore);
+        });
+
+        it('still sends the request when compaction fails but the history fits the model window', async () => {
+            const compactionStrategy = createTestCompactionStrategy((tokens) => tokens > 10);
+            vi.mocked(compactionStrategy.compact).mockResolvedValue([]);
+            vi.mocked(streamText).mockImplementation(() => {
+                return createMockStream({
+                    text: 'Response',
+                    finishReason: 'stop',
+                    usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                }) as unknown as ReturnType<typeof streamText>;
+            });
+
+            await seedCompactionEligibleHistory();
+
+            const result = await createExecutorWithCompaction(compactionStrategy).execute(
+                { mcpManager },
+                true
+            );
+
+            expect(result.text).toBe('Response');
+            expect(streamText).toHaveBeenCalledTimes(1);
+        });
+
         it('compacts through the model-history boundary instead of raw history', async () => {
             const compactionStrategy = createTestCompactionStrategy((tokens) => tokens > 10);
             vi.mocked(streamText).mockImplementation((options) => {
@@ -6306,6 +6401,76 @@ describe('TurnExecutor Integration Tests', () => {
             expect(rawHistorySpy).not.toHaveBeenCalled();
             expect(modelHistorySpy).toHaveBeenCalled();
             expect(compactionStrategy.compact).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps exactly the turns an overflow re-compaction preserved', async () => {
+            // The real strategy, compacting on every step: the second compaction reads the model
+            // history, which starts at the first summary, so its count can't index the full one.
+            const reactive = new ReactiveOverflowCompactionStrategy({});
+            const compactionStrategy: CompactionStrategy = {
+                name: reactive.name,
+                getSettings: () => reactive.getSettings(),
+                getModelLimits: (contextWindow) => reactive.getModelLimits(contextWindow),
+                shouldCompact: (tokens) => tokens > 10,
+                compact: (history, context) => reactive.compact(history, context),
+            };
+            vi.mocked(generateText).mockResolvedValue({
+                text: '<session_compaction>Overflow summary</session_compaction>',
+            } as Awaited<ReturnType<typeof generateText>>);
+            vi.mocked(streamText).mockImplementation(
+                () =>
+                    createMockStream({
+                        text: 'Response',
+                        finishReason: 'stop',
+                        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                    }) as unknown as ReturnType<typeof streamText>
+            );
+            const compactingExecutor = createExecutorWithCompaction(compactionStrategy);
+            async function addTurns(from: number, to: number) {
+                for (let i = from; i < to; i++) {
+                    await contextManager.addUserMessage([{ type: 'text', text: `Question ${i}` }]);
+                    await contextManager.addAssistantMessage(`Answer ${i}`, []);
+                }
+            }
+            async function modelHistoryTexts() {
+                const { messages } = await contextManager.loadModelHistory();
+                return messages.map((message) =>
+                    message.metadata?.isSummary === true
+                        ? 'summary'
+                        : Array.isArray(message.content)
+                          ? message.content
+                                .map((part) => ('text' in part ? part.text : ''))
+                                .join('')
+                          : String(message.content)
+                );
+            }
+
+            await addTurns(0, 10);
+            await compactingExecutor.execute({ mcpManager }, true);
+            expect(await modelHistoryTexts()).toEqual([
+                'summary',
+                'Question 8',
+                'Answer 8',
+                'Question 9',
+                'Answer 9',
+                'Response',
+            ]);
+
+            await addTurns(10, 20);
+            await compactingExecutor.execute({ mcpManager }, true);
+
+            const history = await contextManager.getHistory();
+            const summaries = history.filter((message) => message.metadata?.isSummary === true);
+            expect(summaries).toHaveLength(2);
+            expect(summaries[1]?.metadata?.isRecompaction).toBe(true);
+            expect(await modelHistoryTexts()).toEqual([
+                'summary',
+                'Question 18',
+                'Answer 18',
+                'Question 19',
+                'Answer 19',
+                'Response',
+            ]);
         });
 
         describe('history reads per step', () => {
