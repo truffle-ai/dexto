@@ -325,6 +325,26 @@ describe('signInPromptText', () => {
     });
 });
 
+it('says less than a minute for a code that expires within one, never more time than it has', () => {
+    const text = (expiresInSeconds: number) =>
+        signInPromptText({
+            kind: 'device',
+            userCode: 'ABCD-EFGH',
+            verificationUri: `${APP}/auth/device`,
+            verificationUriComplete: null,
+            expiresInSeconds,
+            expiresAt: '2026-11-30T18:00:45.000Z',
+            organization: null,
+            scopes: [],
+            computer: 'sams-laptop',
+        });
+    expect(text(45)).toContain(
+        'The code expires in less than a minute, at 2026-11-30T18:00:45.000Z.'
+    );
+    expect(text(60)).toContain('The code expires in 1 minute,');
+    expect(text(119)).toContain('The code expires in 1 minute,');
+});
+
 describe('signInRequestRows', () => {
     it('names the account, lets the page choose the organization and lists every scope when asked', () => {
         expect(

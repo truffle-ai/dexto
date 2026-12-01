@@ -855,7 +855,7 @@ describe('sign-in commands', () => {
     });
 
     describe('on Signal', () => {
-        const withSignal = <T>(run: () => Promise<T>) => onTerminal('no-color', run);
+        const onNoColorTerminal = <T>(run: () => Promise<T>) => onTerminal('no-color', run);
 
         it('shows whoami as one labelled row each, and keeps the JSON as it was', async () => {
             await writeLogin(
@@ -866,7 +866,7 @@ describe('sign-in commands', () => {
             await writeCurrentProfile(dir, 'work');
 
             const lines: string[] = [];
-            await withSignal(async () => {
+            await onNoColorTerminal(async () => {
                 await whoami(context, { profile: null, apiKey: null });
                 lines.push(...printed);
             });
@@ -889,7 +889,7 @@ describe('sign-in commands', () => {
         it("says Signed in, with the org unknown, when the sign-in didn't say who", async () => {
             await writeLogin(dir, 'default', signedIn(ACME, { signedInAs: null }));
 
-            await withSignal(() => whoami(context, { profile: null, apiKey: null }));
+            await onNoColorTerminal(() => whoami(context, { profile: null, apiKey: null }));
 
             const lines = printed.join('\n').split('\n');
             expect(lines[0]).toBe('◆ Signed in');
@@ -907,9 +907,9 @@ describe('sign-in commands', () => {
                 savedAt: '2026-10-31T00:00:00.000Z',
             });
 
-            await withSignal(() => whoami(context, { profile: null, apiKey: null }));
+            await onNoColorTerminal(() => whoami(context, { profile: null, apiKey: null }));
             context = { ...context, environment: { DEXTO_API_KEY: 'dxt_abcdefgh123456' } };
-            await withSignal(() => whoami(context, { profile: null, apiKey: null }));
+            await onNoColorTerminal(() => whoami(context, { profile: null, apiKey: null }));
 
             expect(printed).toEqual([
                 'api key       dxt_123…abcd (saved key, profile default)',
@@ -937,7 +937,7 @@ describe('sign-in commands', () => {
                     },
                 },
             };
-            await expect(withSignal(() => login(context, noOptions))).rejects.toThrow(
+            await expect(onNoColorTerminal(() => login(context, noOptions))).rejects.toThrow(
                 'Sign-in was declined.'
             );
             expect(notes).toEqual(['No browser here, so sign in with a code on any device.']);
@@ -957,7 +957,7 @@ describe('sign-in commands', () => {
                 },
             };
             await expect(
-                withSignal(() => login(context, { ...noOptions, device: true }))
+                onNoColorTerminal(() => login(context, { ...noOptions, device: true }))
             ).rejects.toMatchObject({
                 kind: 'failed',
                 message: 'The sign-in code expired. Run dexto login --device again.',
@@ -976,10 +976,32 @@ describe('sign-in commands', () => {
                     },
                 },
             };
-            await expect(withSignal(() => login(context, noOptions))).rejects.toMatchObject({
+            await expect(onNoColorTerminal(() => login(context, noOptions))).rejects.toMatchObject({
                 kind: 'failed',
                 message: 'Sign-in cancelled in the browser',
                 fix: 'dexto login',
+            });
+        });
+
+        it("says the sign-in didn't finish when its device code expired", async () => {
+            context = {
+                ...context,
+                screen: signalScreen(),
+                dexto: {
+                    ...context.dexto,
+                    signInWithDevice: async () => {
+                        throw new dextoSignIn.SignInEnded(
+                            'expired',
+                            'The sign-in code expired. Run dexto login --device again.'
+                        );
+                    },
+                },
+            };
+            await expect(
+                onNoColorTerminal(() => login(context, { ...noOptions, device: true }))
+            ).rejects.toMatchObject({
+                message: "Sign-in didn't finish",
+                fix: 'dexto login --device',
             });
         });
 
@@ -995,7 +1017,7 @@ describe('sign-in commands', () => {
                 },
             };
             await expect(
-                withSignal(() => login(context, { ...noOptions, device: true }))
+                onNoColorTerminal(() => login(context, { ...noOptions, device: true }))
             ).rejects.toMatchObject({
                 message: "Sign-in didn't finish",
                 fix: 'dexto login --device',
