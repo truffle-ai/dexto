@@ -144,6 +144,7 @@
         "workspace functions plan": ["dexto_function_plan"],
         "workspace functions promote": ["dexto_function_promote"],
         "workspace functions secret delete": ["dexto_function_secret_delete"],
+        "workspace mcp-servers import": ["dexto_mcp_server_import"],
         "workspace network list": ["dexto_network_threads_list"],
         "workspace network mark-read": ["dexto_network_thread_mark_read"],
         "workspace network read": ["dexto_network_thread_get"],
@@ -809,11 +810,6 @@
             "tool": "dexto_gpu_sandboxes_list",
             "issue": "DEXTO-3940",
             "reason": "The managed GPU read commands follow upstream."
-        },
-        {
-            "tool": "dexto_mcp_server_import",
-            "issue": "DEXTO-3488",
-            "reason": "The MCP server import command follows upstream."
         },
         {
             "tool": "dexto_site_collections_list",
