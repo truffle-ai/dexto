@@ -193,8 +193,8 @@ export class StreamProcessor {
     private finishReason: LLMFinishReason = 'unknown';
     private reasoningText: string = '';
     private reasoningMetadata: Record<string, unknown> | undefined;
-    /** The step's gateway reasoning items already stored on one of its tool calls. */
-    private storedReasoningDetails = 0;
+    /** The step's gateway reasoning items already stored on one of its tool calls, as JSON. */
+    private readonly storedReasoningDetails = new Set<string>();
     private accumulatedText: string = '';
     /** The stream block the last text or reasoning came from; a new id starts a new paragraph. */
     private lastTextBlockId: string | undefined;
@@ -470,11 +470,10 @@ export class StreamProcessor {
                                 arguments: JSON.stringify(event.input),
                             },
                         };
-                        const { providerOptions, sent } = withoutSentReasoningDetails(
+                        const providerOptions = withoutSentReasoningDetails(
                             toolCallProviderOptions(this.config.provider, event.providerMetadata),
                             this.storedReasoningDetails
                         );
-                        this.storedReasoningDetails = sent;
                         if (providerOptions) toolCall.providerOptions = providerOptions;
 
                         await this.contextManager.addToolCall(this.assistantMessageId!, toolCall);

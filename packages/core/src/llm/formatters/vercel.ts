@@ -490,7 +490,7 @@ export class VercelMessageFormatter {
         // Add tool calls if present
         if (msg.toolCalls && msg.toolCalls.length > 0) {
             // Older stored history has its step's reasoning items on every tool call.
-            let sentReasoningDetails = 0;
+            const sentReasoningDetails = new Set<string>();
             for (const toolCall of msg.toolCalls) {
                 const rawArgs = toolCall.function.arguments;
                 let parsed: unknown = {};
@@ -515,11 +515,10 @@ export class VercelMessageFormatter {
                     input: parsed,
                 };
                 // Pass through providerOptions for round-tripping (thought signatures, etc.)
-                const { providerOptions, sent } = withoutSentReasoningDetails(
+                const providerOptions = withoutSentReasoningDetails(
                     toolCall.providerOptions,
                     sentReasoningDetails
                 );
-                sentReasoningDetails = sent;
                 if (providerOptions) {
                     (toolCallPart as { providerOptions?: unknown }).providerOptions =
                         providerOptions;

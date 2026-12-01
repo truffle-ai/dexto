@@ -810,6 +810,54 @@ describe('VercelMessageFormatter', () => {
             ]);
         });
 
+        test('sends every gateway reasoning item of history stored with each item once', () => {
+            const formatter = new VercelMessageFormatter(mockLogger);
+            const first = { type: 'reasoning.encrypted', id: 'rs_1', data: 'enc-1' };
+            const second = { type: 'reasoning.encrypted', id: 'rs_2', data: 'enc-2' };
+            const messages: InternalMessage[] = [
+                {
+                    role: 'assistant',
+                    assistantOutput: { status: 'complete' },
+                    content: [],
+                    toolCalls: [
+                        {
+                            id: 'call-1',
+                            type: 'function',
+                            function: { name: 'search', arguments: '{}' },
+                            providerOptions: { openrouter: { reasoning_details: [first] } },
+                        },
+                        {
+                            id: 'call-2',
+                            type: 'function',
+                            function: { name: 'search', arguments: '{}' },
+                        },
+                        {
+                            id: 'call-3',
+                            type: 'function',
+                            function: { name: 'search', arguments: '{}' },
+                            providerOptions: { openrouter: { reasoning_details: [second] } },
+                        },
+                    ],
+                },
+            ];
+
+            const result = formatter.format(
+                messages,
+                { provider: 'dexto-nova', model: 'openai/gpt-6-sol' },
+                null
+            );
+
+            const content = result.find((m) => m.role === 'assistant')!.content as Array<{
+                type: string;
+                providerOptions?: Record<string, unknown>;
+            }>;
+            expect(content.map((part) => part.providerOptions)).toEqual([
+                { openrouter: { reasoning_details: [first] } },
+                undefined,
+                { openrouter: { reasoning_details: [second] } },
+            ]);
+        });
+
         test('should preserve mixed text and media tool results as content parts', () => {
             const formatter = new VercelMessageFormatter(mockLogger);
             const messages: InternalMessage[] = [
