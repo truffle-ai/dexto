@@ -1,5 +1,13 @@
 # @dexto/tools-filesystem
 
+## 1.22.1
+
+### Patch Changes
+
+- Updated dependencies [e7383ce]
+    - @dexto/core@1.22.1
+    - @dexto/agent-config@1.22.1
+
 ## 1.22.0
 
 ### Patch Changes

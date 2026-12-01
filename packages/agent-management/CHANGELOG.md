@@ -1,5 +1,16 @@
 # @dexto/agent-management
 
+## 1.22.1
+
+### Patch Changes
+
+- d12c5fd: Add `dexto workspace functions list`, `get` and `invoke` to list the managed Functions you can reach, read one you own, and invoke one through Dexto's proxy (DEXTO-3487). `functions:invoke` joins `CLI_LOGIN_SCOPES`.
+- Updated dependencies [e7383ce]
+    - @dexto/core@1.22.1
+    - @dexto/agent-config@1.22.1
+    - @dexto/tools-builtins@1.22.1
+    - @dexto/llm@1.22.1
+
 ## 1.22.0
 
 ### Minor Changes
