@@ -52,6 +52,8 @@ const teamMax = {
     usage: null,
 };
 
+const sidePro = { ...workPro, id: 'chatgpt_p2x7', name: 'Side Pro', badge: 'SP' };
+
 describe('subscription accounts over the Dexto MCP', () => {
     let dir: string;
     let stdout: string;
@@ -107,6 +109,12 @@ describe('subscription accounts over the Dexto MCP', () => {
                 calls.push(message.params);
                 const value = replies.shift();
                 if (value === undefined) throw new Error('Unexpected MCP call');
+                if (value instanceof OperationRefusal)
+                    return Response.json({
+                        jsonrpc: '2.0',
+                        id: message.id,
+                        error: { code: -32602, message: value.message, data: { kind: value.kind } },
+                    });
                 if (value instanceof Refusal)
                     return Response.json({
                         jsonrpc: '2.0',
@@ -376,6 +384,7 @@ describe('subscription accounts over the Dexto MCP', () => {
                 name: 'codex',
                 nextAction: null,
             },
+            { accounts: [workPro, sidePro] },
         ];
         expect(
             await cli('subscriptions', 'add', 'chatgpt', '--name', 'Side Pro', '--json'),
@@ -389,7 +398,8 @@ describe('subscription accounts over the Dexto MCP', () => {
             name: 'dexto_connection_wait',
             arguments: { provider: 'codex', attemptId: 'attempt-1' },
         });
-        expect(output()).toMatchObject({ outcome: 'connected', name: 'codex' });
+        expect(calls[2]).toEqual({ name: 'dexto_subscriptions_list', arguments: {} });
+        expect(output()).toEqual({ account: sidePro });
     });
 
     it('adds a named Claude account and returns the next command for its code', async () => {
@@ -427,27 +437,35 @@ describe('subscription accounts over the Dexto MCP', () => {
 
     it('points a refused named Claude sign-in at dexto connect claude', async () => {
         replies = [
-            new Refusal(
+            new OperationRefusal(
                 'invalid_arguments',
                 'Naming the account is only supported for Codex sign-in for now.'
             ),
         ];
         expect(
             await cli('subscriptions', 'add', 'claude', '--name', 'Team Max', '--no-wait', '--json')
-        ).toBe(1);
+        ).toBe(2);
         expect(JSON.parse(stderr).error.fix).toBe('dexto connect claude');
         stderr = '';
         replies = [
             { accounts: [workPro, teamMax] },
-            new Refusal(
+            new OperationRefusal(
                 'invalid_arguments',
                 'Naming the account is only supported for Codex sign-in for now.'
             ),
         ];
         expect(
             await cli('subscriptions', 'sign-in', 'claude_code_q8m2', '--no-wait', '--json')
-        ).toBe(1);
+        ).toBe(2);
         expect(JSON.parse(stderr).error.fix).toBe('dexto connect claude');
+    });
+
+    it('suggests no Claude sign-in for a Claude failure that is not about the account', async () => {
+        replies = [new Refusal('failed', 'Claude sign-in is unavailable right now.')];
+        expect(
+            await cli('subscriptions', 'add', 'claude', '--name', 'Team Max', '--no-wait', '--json')
+        ).toBe(1);
+        expect(JSON.parse(stderr).error.fix).toBeUndefined();
     });
 
     it('keeps the account when a warming Claude computer says to start again', async () => {
@@ -506,5 +524,13 @@ class Refusal {
         readonly status: string,
         readonly message: string,
         readonly requiredScopes?: readonly string[]
+    ) {}
+}
+
+/** A refusal as the Dexto MCP sends it: a JSON-RPC error whose data names its kind. */
+class OperationRefusal {
+    constructor(
+        readonly kind: string,
+        readonly message: string
     ) {}
 }

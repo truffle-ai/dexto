@@ -233,9 +233,14 @@ async function signIn(
         try {
             return await signInClaude(context, input, start);
         } catch (error) {
-            // Cloud signs in one Claude account per person for now and refuses naming one;
-            // `dexto connect claude` signs that account in.
-            if (!(error instanceof CommandFailure) || error.fix !== null) throw error;
+            // Cloud signs in one Claude account per person for now and refuses naming one as
+            // invalid arguments; `dexto connect claude` signs that account in.
+            if (
+                !(error instanceof CommandFailure) ||
+                error.fix !== null ||
+                error.kind !== 'invalid_input'
+            )
+                throw error;
             throw new CommandFailure(error.kind, error.message, 'dexto connect claude');
         }
     }
@@ -274,10 +279,18 @@ const add: Command = {
                 `Name the account with --name, for example: dexto subscriptions add ${product} --name "Work"`
             );
         const name = accountName(given);
-        return await signIn(context, input, product, {
+        const exitCode = await signIn(context, input, product, {
             account: { name },
             command: `dexto subscriptions add ${product} --name ${shellWord(name)}`,
         });
+        // Only a finished sign-in exits 0 without --no-wait; it reports the product, not the account.
+        if (exitCode !== 0 || flag(input, 'no-wait')) return exitCode;
+        const account = AccountList.parse(
+            await queryWorkspaceTool(context, 'dexto_subscriptions_list', {})
+        ).accounts.find((each) => each.product === product && each.name === name);
+        if (account === undefined) throw new Error(`Dexto does not list the new account ${name}.`);
+        writeResult(context, { account }, `Added ${account.name} (${account.id}).`);
+        return 0;
     },
 };
 
