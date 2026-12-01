@@ -1,5 +1,15 @@
 # @dexto/agent-management
 
+## 1.22.2
+
+### Patch Changes
+
+- bc4bf99: Add a CLI command to import a selected remote MCP server using OAuth or a saved Vault reference, and allow sign-in to request the import scope.
+    - @dexto/core@1.22.2
+    - @dexto/llm@1.22.2
+    - @dexto/agent-config@1.22.2
+    - @dexto/tools-builtins@1.22.2
+
 ## 1.22.1
 
 ### Patch Changes
