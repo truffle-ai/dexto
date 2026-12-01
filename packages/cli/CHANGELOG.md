@@ -1,5 +1,28 @@
 # dexto
 
+## 2.14.0
+
+### Minor Changes
+
+- d12c5fd: Add `dexto workspace functions list`, `get` and `invoke` to list the managed Functions you can reach, read one you own, and invoke one through Dexto's proxy (DEXTO-3487). `functions:invoke` joins `CLI_LOGIN_SCOPES`.
+
+### Patch Changes
+
+- Updated dependencies [e7383ce]
+- Updated dependencies [d12c5fd]
+    - @dexto/core@1.22.1
+    - @dexto/tui@1.22.1
+    - @dexto/agent-management@1.22.1
+    - @dexto/agent-config@1.22.1
+    - @dexto/analytics@1.22.1
+    - @dexto/client-sdk@1.22.1
+    - @dexto/image-local@1.22.1
+    - @dexto/image-logger-agent@1.22.1
+    - @dexto/storage@1.22.1
+    - @dexto/llm@1.22.1
+    - @dexto/cloud-client@1.22.1
+    - @dexto/registry@1.22.1
+
 ## 2.13.0
 
 ### Minor Changes
