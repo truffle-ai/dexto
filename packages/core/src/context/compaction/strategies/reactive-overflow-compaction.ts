@@ -73,6 +73,16 @@ Conversation to summarize:
 };
 
 /**
+ * Records the first message a summary preserves, so filterCompacted() cuts at that message. The
+ * compaction input is the full history (manual) or the model history (overflow), so the summary's
+ * `originalMessageCount` alone can't place the cut. Messages without an id keep the count.
+ */
+function firstPreservedMetadata(toKeep: readonly InternalMessage[]) {
+    const id = toKeep[0]?.id;
+    return id === undefined ? {} : { firstPreservedMessageId: id };
+}
+
+/**
  * ReactiveOverflowCompactionStrategy implements reactive compaction.
  *
  * Key behaviors:
@@ -206,6 +216,9 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
 
         // Generate LLM summary of old messages with current task context
         const summary = await this.generateSummary(toSummarize, currentTaskMessage, model, logger);
+        if (summary === null) {
+            return [];
+        }
 
         // Create summary message (will be ADDED to history, not replace)
         // originalMessageCount tells filterCompacted() how many messages were summarized
@@ -218,6 +231,7 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
                 isSummary: true,
                 summarizedAt: Date.now(),
                 originalMessageCount: toSummarize.length,
+                ...firstPreservedMetadata(toKeep),
                 originalFirstTimestamp: toSummarize[0]?.timestamp,
                 originalLastTimestamp: toSummarize[toSummarize.length - 1]?.timestamp,
             },
@@ -257,9 +271,14 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
 
         // Generate summary
         const summary = await this.generateSummary(toSummarize, currentTaskMessage, model, logger);
+        if (summary === null) {
+            return [];
+        }
 
         // Create summary message
-        // originalMessageCount must be an ABSOLUTE index for filterCompacted() to work correctly.
+        // originalMessageCount is an index into this compaction's input: the full history for a
+        // manual compaction, the model history for an overflow one. Readers that haven't upgraded
+        // still use it; filterCompacted() cuts at firstPreservedMessageId instead.
         const absoluteOriginalMessageCount = existingSummaryIndex + 1 + toSummarize.length;
 
         const summaryMessage: InternalMessage = {
@@ -272,6 +291,7 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
                 summarizedAt: Date.now(),
                 originalMessageCount: absoluteOriginalMessageCount,
                 isRecompaction: true,
+                ...firstPreservedMetadata(toKeep),
                 originalFirstTimestamp: toSummarize[0]?.timestamp,
                 originalLastTimestamp: toSummarize[toSummarize.length - 1]?.timestamp,
             },
@@ -355,14 +375,54 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
     }
 
     /**
-     * Generate an LLM summary of the messages.
+     * Generate an LLM summary of the messages, or null when it fails.
+     * A failed whole-span summary is retried once in two halves (a smaller model may not fit
+     * the whole span in one call). If that fails too, nothing is compacted: a lossy stand-in
+     * would drop the chat's context for every later turn, so the caller keeps the full history.
      */
     private async generateSummary(
         messages: readonly InternalMessage[],
         currentTask: string | null,
         model: LanguageModel,
         logger: Logger
-    ): Promise<string> {
+    ): Promise<string | null> {
+        const whole = await this.summarize(messages, currentTask, model, logger);
+        if (whole !== null) {
+            return `[Session Compaction Summary]\n${whole}`;
+        }
+        if (messages.length < 2) {
+            return null;
+        }
+
+        const middle = Math.ceil(messages.length / 2);
+        logger.info(
+            `ReactiveOverflowCompactionStrategy: Retrying the summary in two halves of ${middle} and ${messages.length - middle} messages`
+        );
+        const firstHalf = await this.summarize(
+            messages.slice(0, middle),
+            currentTask,
+            model,
+            logger
+        );
+        if (firstHalf === null) {
+            return null;
+        }
+        const secondHalf = await this.summarize(messages.slice(middle), currentTask, model, logger);
+        if (secondHalf === null) {
+            return null;
+        }
+        return `[Session Compaction Summary]\n${firstHalf}\n\n${secondHalf}`;
+    }
+
+    /**
+     * One summary call: the summary text, or null when the call fails.
+     */
+    private async summarize(
+        messages: readonly InternalMessage[],
+        currentTask: string | null,
+        model: LanguageModel,
+        logger: Logger
+    ): Promise<string | null> {
         const formattedConversation = this.formatMessagesForSummary(messages);
 
         let conversationWithContext = formattedConversation;
@@ -382,12 +442,12 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
                 maxOutputTokens: this.strategyOptions.maxSummaryTokens,
             });
 
-            return `[Session Compaction Summary]\n${result.text}`;
+            return result.text;
         } catch (error) {
             logger.error(
                 `ReactiveOverflowCompactionStrategy: Failed to generate summary - ${error instanceof Error ? error.message : String(error)}`
             );
-            return this.createFallbackSummary(messages, currentTask);
+            return null;
         }
     }
 
@@ -431,66 +491,5 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
                 return `${role}: ${content}`;
             })
             .join('\n\n');
-    }
-
-    /**
-     * Create a fallback summary if LLM call fails.
-     */
-    private createFallbackSummary(
-        messages: readonly InternalMessage[],
-        currentTask: string | null
-    ): string {
-        const userMessages = messages.filter((m) => m.role === 'user');
-        const assistantWithTools = messages.filter(
-            (m): m is InternalMessage & { role: 'assistant'; toolCalls: ToolCall[] } =>
-                isAssistantMessage(m) && !!m.toolCalls && m.toolCalls.length > 0
-        );
-
-        const userTopics = userMessages
-            .slice(-3)
-            .map((m) => {
-                const text =
-                    typeof m.content === 'string'
-                        ? m.content
-                        : Array.isArray(m.content)
-                          ? m.content
-                                .filter(
-                                    (p): p is { type: 'text'; text: string } => p.type === 'text'
-                                )
-                                .map((p) => p.text)
-                                .join(' ')
-                          : '';
-                return text.slice(0, 100);
-            })
-            .join('; ');
-
-        const toolsUsed = [
-            ...new Set(
-                assistantWithTools.flatMap((m) => m.toolCalls.map((tc) => tc.function.name))
-            ),
-        ].join(', ');
-
-        let fallback = `[Session Compaction Summary - Fallback]
-<session_compaction>
-  <conversation_history>
-    User discussed: ${userTopics || 'various topics'}
-    Tools used: ${toolsUsed || 'none'}
-    Messages summarized: ${messages.length}
-  </conversation_history>`;
-
-        if (currentTask) {
-            fallback += `
-  <current_task>
-    ${currentTask.slice(0, 500)}${currentTask.length > 500 ? '...' : ''}
-  </current_task>`;
-        }
-
-        fallback += `
-  <important_context>
-    Note: This is a fallback summary due to LLM error. Context may be incomplete.
-  </important_context>
-</session_compaction>`;
-
-        return fallback;
     }
 }

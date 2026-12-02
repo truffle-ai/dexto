@@ -25,8 +25,9 @@ npm install -g dexto
 If npm fails with EACCES, don't use sudo; use the [install script](https://www.dexto.ai/docs/cli/#install-script)
 (installs under `~/.dexto`, no admin).
 
-`dexto login --device` prints a link and code on stderr, then waits for approval. Run it so you
-can read its output while it waits, and pass both to the person.
+`dexto login --device` prints a link and code on stderr, with when the code expires, then waits
+for approval. Run it so you can read its output while it waits, and pass the link, code and expiry
+to the person. An expired code fails with `fix: "dexto login --device"`: run it again for a new one.
 Do not approve sign-in on their behalf. Check the first account result:
 
 ```sh
@@ -175,6 +176,16 @@ Message a cloud chat. While it works, the message steers its current turn; `--fo
 dexto chat send "$CHAT_ID" "Also update the docs" --yes
 dexto chat send "$CHAT_ID" "Now run the tests" --wait --json --yes
 dexto chat send "$CHAT_ID" "Then open a PR" --follow-up --yes
+```
+
+#### `chat continue`
+
+Continue an inactive chat you own with its context and artifacts, optionally on another model from `chat models`. It needs `sessions:write` and asks first; pass `--yes` when nobody can answer. `--idempotency-key` names the continuation, and the result prints the key used (one is picked when you give none): running again with the same key and message returns the turn it already started instead of a second one, so a failure that leaves the outcome unknown prints the command to rerun with it. A chat that is still running is not continued: it fails with its status and next action, and `chat send` messages it instead.
+
+```bash
+dexto chat continue "$CHAT_ID" "Pick up where you left off" --yes
+dexto chat continue "$CHAT_ID" "Try it on this model" --model "$MODEL_ID" --json --yes
+dexto chat continue "$CHAT_ID" "Next step" --idempotency-key next-1 --json --yes
 ```
 
 #### `chat cancel`
@@ -442,7 +453,7 @@ dexto applications purge "$APPLICATION_ID" --confirm-application-id "$APPLICATIO
 dexto applications install "$APPLICATION_ID" --yes --json
 ```
 
-These need `applications:write` (`dexto login --scope deploy` asks for it; at a terminal the command offers to sign in again for it), and each asks before it runs: at a terminal it asks you, and without one it refuses unless you pass `--yes` once your person has agreed. `--dry-run` prints `{dryRun, tool, arguments}` and sends nothing. Each returns the Applications tool's own result. Create takes a slug and title, and `--project` for a Cloud project other than the Default one; poll `get` until the Application is ready, and its `connectionId` is what deploy takes. Deploy uploads a package of up to 5 MiB (its `deploy-request.json`, with a Dockerfile) and starts a release; follow it with `release`. Rollback redeploys a retained healthy release's image on the same URL. Release delete retires one release's compute and keeps the Application's data. Suspend stops the tasks and keeps the data, ingress and their cost; resume restarts it; retire removes the compute for good and keeps the data; purge irreversibly destroys a retired Application's data and needs `--confirm-application-id` repeating its id; follow each with `operations`. Install puts a healthy Application with a Dexto app manifest into your app drawer. Create, deploy, rollback and the lifecycle changes take a new UUID (`--application-id`, `--deployment-id` or `--operation-id`); one is made when you leave it out and printed before the call, so pass the same one to retry without acting twice.
+These need `applications:write` (`dexto login --scope deploy` asks for it; at a terminal the command offers to sign in again for it), and each asks before it runs: at a terminal it asks you, and without one it refuses unless you pass `--yes` once your person has agreed. `--dry-run` prints `{dryRun, checkedByDexto: false, tool, arguments}` and sends nothing: the CLI checks the ids' shape (and a deploy's package) itself, but Dexto checks nothing, not your access, the Application's owner or whether its ids exist. Ids are checked before anything is sent: each `<application_id>`, `<deployment_id>` and `--*-id` is a UUID, and deploy's `<connection_id>` is `app-<application id>`, failing with `invalid_input` (exit 2) otherwise. While Applications are in early access, an organization without them gets `not_available` (exit 3); no sign-in or permission lifts it, so ask Dexto for access. Each returns the Applications tool's own result. Create takes a slug and title, and `--project` for a Cloud project other than the Default one; poll `get` until the Application is ready, and its `connectionId` is what deploy takes. Deploy uploads a package of up to 5 MiB (its `deploy-request.json`, with a Dockerfile) and starts a release; follow it with `release`. Rollback redeploys a retained healthy release's image on the same URL. Release delete retires one release's compute and keeps the Application's data. Suspend stops the tasks and keeps the data, ingress and their cost; resume restarts it; retire removes the compute for good and keeps the data; purge irreversibly destroys a retired Application's data and needs `--confirm-application-id` repeating its id; follow each with `operations`. Install puts a healthy Application with a Dexto app manifest into your app drawer. Create, deploy, rollback and the lifecycle changes take a new UUID (`--application-id`, `--deployment-id` or `--operation-id`); one is made when you leave it out and printed before the call. After a failure a retry can get past, such as a lost response, the command prints `To retry: --<kind>-id <id>`; pass that same id to retry without acting twice. A refusal prints no retry line, because the same call would be refused again.
 
 ## Your notifications
 
@@ -501,19 +512,16 @@ List and get read only and need `automations:read`; create, update, run and dele
 
 ## Work with your AutoBots
 
-List the AutoBots you can use, see what they are doing, and change or message them:
+AutoBots are specialists you hire in Dexto. List the ones you hired, hire one from a template, and message one:
 
 ```bash
 dexto autobots list --json
 dexto autobots get "$AUTOBOT_ID" --json
-dexto autobots status --limit 10 --json
-dexto autobots save --name Scout --role "Watches competitors" --yes --json
-dexto autobots publish "$AUTOBOT_ID" --distribution unlisted --yes --json
-dexto autobots input "$APPROVAL_ID" --data '{"city":"Paris"}' --yes --json
-dexto autobots chat "$AUTOBOT_ID" "What changed this week?" --json
+dexto autobots hire dexto/release-manager --yes --json
+dexto autobots chat "$AUTOBOT_ID" "What changed this week?" --yes --json
 ```
 
-Reading needs `autobots:read`; saving, publishing, answering and chatting need `autobots:write`, and `publish --publish-skills` also needs `skills:write`. `status` without an id pages with `--limit` (at most 20) and `--after`, the `next_after` cursor of the previous page; its pending input shows the `approvalId` that `input` answers. `save` without an id creates a private AutoBot from `--name` and `--role`; with an id it changes only what you pass. Starters, model and skills go in `--data` or `--file` as the save JSON. `save`, `publish` and `input` ask first, so pass `--yes` once your person has agreed. When publishing would also publish Skills that are not public yet, `publish` stops and exits 4; run it again with `--publish-skills` to publish them too. An AutoBot that is neither yours nor shared with your organization is not found (exit 5).
+Reading needs `autobots:read`, `hire` needs `autobots:write` and `chat` needs `sessions:write`. `list` shows each AutoBot's role and whether it waits on you; `get`, and `list --json`, add the goal it agreed with you and its address (`agent:autobots:<id>`). `hire` takes a template as `publisher/slug` (Dexto's own start with `dexto/`); it installs the template's Skills into your library and opens a first meeting in Dexto. `chat` sends to the AutoBot's own conversation and steers its current turn unless `--follow-up`. `hire` and `chat` ask first, so pass `--yes` once your person has agreed. An AutoBot you didn't hire is not found (exit 5).
 
 ## The Marketplace
 
@@ -571,7 +579,10 @@ dexto workspace network read <thread_id> --before <cursor>
 dexto workspace network mark-read <thread_id> --through <sequence>
 dexto workspace network send <contact_id> "See you at 3." --idempotency-key reply-1 --yes
 dexto workspace sites records list <site_id> signups --limit 20 --json
+dexto workspace gigs publish --title "Landing page" --description "Build it." --timeline "Two weeks" --yes
 dexto workspace email send --to a@b.c --yes
+dexto workspace functions list --json
+dexto workspace functions invoke <function_id> forecast --data '{"city":"Pune"}' --yes
 dexto workspace tools --search calendar    # every tool, by MCP name
 dexto workspace call dexto_search --data '{"query":"invoices"}'
 dexto find "share a file"                  # the command for what you want to do
@@ -581,11 +592,14 @@ An operation that acts, approves or spends asks first; pass `--yes` only once yo
 
 `dexto workspace artifacts` saves HTML files as Artifacts in your library (`list`, `get`, `create`, `replace`, `share`). HTML comes from a file or `-` for stdin, never an argument; `get --out` writes it back to a file. `create --idempotency-key` makes a retry return the first Artifact instead of a copy, `replace` keeps the title, kind, summary, surface and renderer you don't change, and every write takes `--dry-run`.
 
+`dexto workspace functions` reaches the managed Functions you own or can invoke, by their Function id. `list` shows each one's MCP and OpenAPI interfaces and whether you can invoke it; `get` shows a Function you own and its recent deployments. `invoke <function_id> <operation> --data '{"city":"Pune"}' --yes` calls one operation through Dexto's proxy and prints `{kind, status, body, ...}`; a Function that can't be reached exits with the proxy's reason (5 when it isn't found or isn't yours to invoke). Listing and reading need `functions:read`; invoking needs `functions:invoke`. `dexto cloud functions` is the separate Cloud project API.
 `dexto workspace contacts` manages your Dexto Contacts in the organization you are signed in to: `list` (`--query`, `--blocked`), `search`, `requests` and `invite-link` read them; `connect`, `accept`, `decline`, `remove`, `block` and `unblock` change them and ask first. Reading needs `contacts:read`; `search` and every change need `contacts:write`, because finding people reaches beyond your saved Contacts. `search` gives the `--user` and `--organization` that `connect` takes, and `list` and `requests` give the contact id the other changes take.
 
 `dexto workspace network` reads and answers your Network conversations (`list`, `read`, `mark-read`, `send`). `read` takes a thread id or `--contact <contact_id>`, pages back with the page's `previousCursor` as `--before`, and reads the rest of a long message with `--message <sequence> --offset <nextTextOffset>`; reading never marks anything read. `mark-read --through <sequence>` marks a conversation read up to the newest message you were told. `send` sends the exact text (or `-` for stdin) to an accepted connection's contact id once your person has agreed, and `--idempotency-key` makes a retry return the first send instead of sending twice. Reading needs `network:read`; marking read and sending need `network:write`.
 
 `dexto workspace sites records` reads and changes the records in a Site's data collections, as the Site's owner (`list`, `get`, `create`, `update`, `delete`). Each takes the Site's id and the collection's name; `get`, `update` and `delete` also take the record's id. `list` returns up to `--limit` records (1 to 100, default 50), private ones included. `create` and `update` take the value as JSON with `--data`, or `--file` (`-` for stdin), and the collection's schema checks it. Reading needs `sites:read`; writing needs `sites:write`, asks first and takes `--dry-run`. With `--json` each command prints the tool's result as it comes: `{collection, records, siteId, slug}` for `list`, `{collection, record, siteId, slug}` for the rest.
+
+`dexto workspace gigs publish` posts a Gig as you, open for proposals, and needs `gigs:write`. `--title`, `--description` and `--timeline` are required; `--tag` repeats, `--budget` takes an amount in the currency's own units with `--currency` (informational: Gigs takes no payment), and `--contract-skill` with repeated `--contract-option` posts it under a contract skill. Dexto checks the input and refuses what it doesn't accept. It asks first and takes `--dry-run`; with `--json` it prints the tool's reply as it comes.
 
 ## Next Steps
 

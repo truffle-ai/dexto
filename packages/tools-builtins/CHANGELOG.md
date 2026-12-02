@@ -1,5 +1,79 @@
 # @dexto/tools-builtins
 
+## 1.22.3
+
+### Patch Changes
+
+- @dexto/core@1.22.3
+- @dexto/agent-config@1.22.3
+
+## 1.22.2
+
+### Patch Changes
+
+- @dexto/core@1.22.2
+- @dexto/agent-config@1.22.2
+
+## 1.22.1
+
+### Patch Changes
+
+- Updated dependencies [e7383ce]
+    - @dexto/core@1.22.1
+    - @dexto/agent-config@1.22.1
+
+## 1.22.0
+
+### Patch Changes
+
+- @dexto/core@1.22.0
+- @dexto/agent-config@1.22.0
+
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/core@1.21.6
+- @dexto/agent-config@1.21.6
+
+## 1.21.5
+
+### Patch Changes
+
+- Updated dependencies [d086378]
+    - @dexto/core@1.21.5
+    - @dexto/agent-config@1.21.5
+
+## 1.21.4
+
+### Patch Changes
+
+- @dexto/core@1.21.4
+- @dexto/agent-config@1.21.4
+
+## 1.21.3
+
+### Patch Changes
+
+- @dexto/core@1.21.3
+- @dexto/agent-config@1.21.3
+
+## 1.21.2
+
+### Patch Changes
+
+- Updated dependencies [3b32b70]
+    - @dexto/core@1.21.2
+    - @dexto/agent-config@1.21.2
+
+## 1.21.1
+
+### Patch Changes
+
+- Updated dependencies [9c42c9c]
+    - @dexto/core@1.21.1
+    - @dexto/agent-config@1.21.1
+
 ## 1.21.0
 
 ### Patch Changes

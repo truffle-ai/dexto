@@ -80,6 +80,10 @@ const approvedLocalOnly = [
     'accounts list',
     'accounts remove',
     'accounts use',
+    'admin credits grant',
+    'admin credits list',
+    'admin login',
+    'admin logout',
     'chat local',
     'chat move',
     'chat watch',
@@ -102,6 +106,9 @@ describe('CLI and MCP capability parity', () => {
         }).map((command) => command.path.join(' '));
         const inventoried = [
             ...Object.keys(inventory.commands),
+            ...Object.keys(inventory.actionCommands),
+            // Admin MCP tools, not the Dexto MCP catalog: Cloud checks them against the admin MCP.
+            ...Object.keys(inventory.adminCommands),
             ...inventory.localOnly
                 .filter((entry) => entry.registry === 'cloud')
                 .map((entry) => entry.command),
@@ -110,7 +117,7 @@ describe('CLI and MCP capability parity', () => {
         expect(new Set(inventoried).size).toBe(inventoried.length);
         expect(
             inventoried.sort(),
-            'add the verb to commands/localOnly/exceptions in cli-mcp-parity.json and vendor it to dexto-cloudflare'
+            'add the verb to commands/actionCommands/localOnly/exceptions in cli-mcp-parity.json and vendor it to dexto-cloudflare'
         ).toEqual(registered.sort());
     });
 
@@ -137,6 +144,22 @@ describe('CLI and MCP capability parity', () => {
         expect([...new Set(direct.concat(passthroughOnly, pending))].sort()).toEqual(
             catalog.tools.map((tool) => tool.name).sort()
         );
+    });
+
+    it('maps action commands to passthrough-only tools in the catalog', () => {
+        const mapped = z
+            .record(z.string(), z.object({ tool: z.string(), actions: z.array(z.string()).min(1) }))
+            .parse(inventory.actionCommands);
+        for (const [command, { tool }] of Object.entries(mapped)) {
+            // A tool every action of which has a command moves to commands, not here. The catalog
+            // keeps only top-level input keys: dexto-cloudflare's parity test checks the actions.
+            expect(passthroughOnly, command).toContain(tool);
+            expect(Object.keys(inventory.commands), command).not.toContain(command);
+            expect(
+                catalog.tools.map((each) => each.name),
+                command
+            ).toContain(tool);
+        }
     });
 
     it('refuses a passthrough-only or pending tool without a reason', () => {
