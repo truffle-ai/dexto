@@ -27,9 +27,13 @@ fi
 stderr_log="$(mktemp)"
 trap 'rm -f "${stderr_log}"' EXIT
 
+AUTH_ERROR='\b(E401|E403|ENEEDAUTH)\b|401 Unauthorized|403 Forbidden'
+
 if ! user="$(npm whoami --registry "${REGISTRY}" 2>"${stderr_log}")"; then
     cat "${stderr_log}" >&2
-    fail_token_rejected
+    grep -Eq "${AUTH_ERROR}" "${stderr_log}" && fail_token_rejected
+    echo "::error title=npm whoami failed::npm whoami failed for a reason other than the token; see the npm error above." >&2
+    exit 1
 fi
 echo "npm token accepted for ${user}."
 
@@ -38,8 +42,9 @@ echo "npm token accepted for ${user}."
 status=${PIPESTATUS[0]}
 [[ ${status} -eq 0 ]] && exit 0
 
-# "You cannot publish over the previously published versions" is a 403 that is not about the token.
-if grep -v 'previously published' "${stderr_log}" | grep -Eq '\b(E401|E403|ENEEDAUTH)\b|401 Unauthorized|403 Forbidden'; then
+# "You cannot publish over the previously published versions" is a 403 that is not about the token;
+# npm prints its `code E403` on a separate line, so any mention exempts the whole log.
+if ! grep -q 'previously published' "${stderr_log}" && grep -Eq "${AUTH_ERROR}" "${stderr_log}"; then
     fail_token_rejected
 fi
 exit "${status}"
