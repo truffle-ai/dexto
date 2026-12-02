@@ -348,6 +348,54 @@ describe('DextoAgent Lifecycle Management', () => {
             expect(await agent.compactContext(sessionId)).toBeNull();
             expect(await conversation.listMessages({ sessionId })).toEqual(before);
         });
+
+        test('counts a pruned tool result as its placeholder when checking the summary shrinks the context', async () => {
+            // The stored tool result is large, but the model sees only its placeholder, so the
+            // summary would grow the model's context.
+            const { agent, conversation, addTurns } = setUpManualCompaction(
+                'The user asked to read a file and the assistant read it. '.repeat(5)
+            );
+            const messages: InternalMessage[] = [
+                { id: 'Question 0', role: 'user', content: [{ type: 'text', text: 'Read it' }] },
+                {
+                    id: 'Call 0',
+                    role: 'assistant',
+                    assistantOutput: { status: 'complete' },
+                    content: [],
+                    toolCalls: [
+                        {
+                            id: 'call-0',
+                            type: 'function',
+                            function: { name: 'read_file', arguments: '{}' },
+                        },
+                    ],
+                },
+                {
+                    id: 'Result 0',
+                    role: 'tool',
+                    toolCallId: 'call-0',
+                    name: 'read_file',
+                    content: [{ type: 'text', text: 'file contents '.repeat(500) }],
+                    compactedAt: 1,
+                },
+                {
+                    id: 'Answer 0',
+                    role: 'assistant',
+                    assistantOutput: { status: 'complete' },
+                    content: [{ type: 'text', text: 'Done' }],
+                },
+            ];
+
+            await agent.start();
+            for (const message of messages) {
+                await conversation.saveMessage({ sessionId, message });
+            }
+            await addTurns(1, 3);
+            const before = await conversation.listMessages({ sessionId });
+
+            expect(await agent.compactContext(sessionId)).toBeNull();
+            expect(await conversation.listMessages({ sessionId })).toEqual(before);
+        });
     });
 
     describe('Prompt Inspection', () => {
