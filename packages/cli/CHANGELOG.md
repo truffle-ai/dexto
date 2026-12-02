@@ -1,5 +1,23 @@
 # dexto
 
+## 2.15.2
+
+### Patch Changes
+
+- Updated dependencies [6a32494]
+    - @dexto/core@1.22.4
+    - @dexto/agent-config@1.22.4
+    - @dexto/agent-management@1.22.4
+    - @dexto/analytics@1.22.4
+    - @dexto/client-sdk@1.22.4
+    - @dexto/image-local@1.22.4
+    - @dexto/image-logger-agent@1.22.4
+    - @dexto/storage@1.22.4
+    - @dexto/tui@1.22.4
+    - @dexto/llm@1.22.4
+    - @dexto/cloud-client@1.22.4
+    - @dexto/registry@1.22.4
+
 ## 2.15.1
 
 ### Patch Changes
