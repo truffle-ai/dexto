@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 
-import { argument, type Command } from '../command.js';
+import { argument, boundedOption, PAGE_OPTIONS, stringOption, type Command } from '../command.js';
 import {
     READ_OPTIONS,
     readConversationPage,
@@ -20,27 +20,40 @@ const ConversationSchema = z
         participants: z.array(z.object({ displayName: z.string().nullable() }).passthrough()),
     })
     .passthrough();
-const ListSchema = z.object({ conversations: z.array(ConversationSchema) }).passthrough();
+const ListSchema = z
+    .object({ conversations: z.array(ConversationSchema), nextCursor: z.string().nullable() })
+    .passthrough();
 
 const list: Command = {
+    options: PAGE_OPTIONS,
     path: ['messages', 'list'],
     summary:
         'List your direct conversations in this organization, most recent first. Example: dexto messages list --json',
-    async run(context) {
+    async run(context, input) {
+        const cursor = stringOption(input, 'after');
+        const limit = boundedOption(input, 'limit', 1, 100);
         await requireLoginScopes(context, ['messages:read']);
-        const { conversations } = ListSchema.parse(
-            await queryWorkspaceTool(context, 'dexto_direct_conversations_list', {})
+        const { conversations, nextCursor } = ListSchema.parse(
+            await queryWorkspaceTool(context, 'dexto_direct_conversations_list', {
+                ...(cursor === undefined ? {} : { cursor }),
+                ...(limit === undefined ? {} : { limit }),
+            })
         );
-        context.output.list({ data: conversations }, [
-            { header: 'id', value: (conversation) => conversation.id },
-            {
-                header: 'with',
-                value: (conversation) =>
-                    conversation.participants.map((person) => person.displayName ?? '').join(', '),
-            },
-            { header: 'last activity', value: (conversation) => conversation.lastActivityAt },
-            { header: 'unread', value: (conversation) => (conversation.unread ? 'yes' : '') },
-        ]);
+        context.output.list(
+            { data: conversations, has_more: nextCursor !== null, next_after: nextCursor },
+            [
+                { header: 'id', value: (conversation) => conversation.id },
+                {
+                    header: 'with',
+                    value: (conversation) =>
+                        conversation.participants
+                            .map((person) => person.displayName ?? '')
+                            .join(', '),
+                },
+                { header: 'last activity', value: (conversation) => conversation.lastActivityAt },
+                { header: 'unread', value: (conversation) => (conversation.unread ? 'yes' : '') },
+            ]
+        );
     },
 };
 

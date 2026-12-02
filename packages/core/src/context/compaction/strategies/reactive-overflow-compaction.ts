@@ -376,9 +376,10 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
 
     /**
      * Generate an LLM summary of the messages, or null when it fails.
-     * A failed whole-span summary is retried once in two halves (a smaller model may not fit
-     * the whole span in one call). If that fails too, nothing is compacted: a lossy stand-in
-     * would drop the chat's context for every later turn, so the caller keeps the full history.
+     * A failed summary is retried in two halves, and each failed half in halves again, until
+     * every part fits (a switch to a much smaller model may fit only a small part of the span in
+     * one call). If a single message still fails, nothing is compacted: a lossy stand-in would
+     * drop the chat's context for every later turn, so the caller keeps the full history.
      */
     private async generateSummary(
         messages: readonly InternalMessage[],
@@ -386,19 +387,26 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
         model: LanguageModel,
         logger: Logger
     ): Promise<string | null> {
+        const summary = await this.summarizeInParts(messages, currentTask, model, logger);
+        return summary === null ? null : `[Session Compaction Summary]\n${summary}`;
+    }
+
+    private async summarizeInParts(
+        messages: readonly InternalMessage[],
+        currentTask: string | null,
+        model: LanguageModel,
+        logger: Logger
+    ): Promise<string | null> {
         const whole = await this.summarize(messages, currentTask, model, logger);
-        if (whole !== null) {
-            return `[Session Compaction Summary]\n${whole}`;
-        }
-        if (messages.length < 2) {
-            return null;
+        if (whole !== null || messages.length < 2) {
+            return whole;
         }
 
         const middle = Math.ceil(messages.length / 2);
         logger.info(
             `ReactiveOverflowCompactionStrategy: Retrying the summary in two halves of ${middle} and ${messages.length - middle} messages`
         );
-        const firstHalf = await this.summarize(
+        const firstHalf = await this.summarizeInParts(
             messages.slice(0, middle),
             currentTask,
             model,
@@ -407,11 +415,16 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
         if (firstHalf === null) {
             return null;
         }
-        const secondHalf = await this.summarize(messages.slice(middle), currentTask, model, logger);
+        const secondHalf = await this.summarizeInParts(
+            messages.slice(middle),
+            currentTask,
+            model,
+            logger
+        );
         if (secondHalf === null) {
             return null;
         }
-        return `[Session Compaction Summary]\n${firstHalf}\n\n${secondHalf}`;
+        return `${firstHalf}\n\n${secondHalf}`;
     }
 
     /**

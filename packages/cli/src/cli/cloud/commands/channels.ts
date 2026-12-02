@@ -45,6 +45,9 @@ const PageSchema = z
         messages: z.array(MessageSchema),
         nextCursor: z.number().nullable(),
         previousCursor: z.number().nullable(),
+        recentThreads: z
+            .array(z.object({ rootMessageId: z.string(), title: z.string() }))
+            .default([]),
     })
     .passthrough();
 const SentSchema = z.object({ accepted: z.literal(true), messageId: z.string() }).passthrough();
@@ -250,6 +253,8 @@ function printPage(context: CommandContext, page: z.output<typeof PageSchema>): 
         context.output.note(`Older messages: add --before ${page.previousCursor}`);
     if (page.nextCursor !== null)
         context.output.note(`Newer messages: add --after ${page.nextCursor}`);
+    for (const thread of page.recentThreads)
+        context.output.note(`Recent thread ${thread.title}: add --thread ${thread.rootMessageId}`);
 }
 
 export const channelCommands: readonly Command[] = [list, read, send];

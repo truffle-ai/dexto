@@ -150,21 +150,38 @@ describe('dexto messages over the Dexto MCP', () => {
     });
 
     it('lists direct conversations as the tool returns them', async () => {
-        replies = [{ value: { conversations: [conversation] } }];
+        replies = [{ value: { conversations: [conversation], nextCursor: 'cursor-2' } }];
         expect(await cli('messages', 'list'), stderr).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_direct_conversations_list', arguments: {} }]);
-        expect(output()).toEqual({ data: [conversation] });
+        expect(output()).toEqual({ data: [conversation], has_more: true, next_after: 'cursor-2' });
+    });
+
+    it('forwards a page cursor and limit', async () => {
+        replies = [{ value: { conversations: [conversation], nextCursor: null } }];
+        expect(await cli('messages', 'list', '--after', 'cursor-2', '--limit', '2'), stderr).toBe(
+            0
+        );
+        expect(calls[0]).toEqual({
+            name: 'dexto_direct_conversations_list',
+            arguments: { cursor: 'cursor-2', limit: 2 },
+        });
+        expect(output()).toEqual({ data: [conversation], has_more: false, next_after: null });
+    });
+
+    it('rejects an out-of-range list limit before calling', async () => {
+        expect(await cli('messages', 'list', '--limit', '101')).toBe(2);
+        expect(calls).toEqual([]);
     });
 
     it('lists none as an empty list', async () => {
-        replies = [{ value: { conversations: [] } }];
+        replies = [{ value: { conversations: [], nextCursor: null } }];
         expect(await cli('messages', 'list'), stderr).toBe(0);
-        expect(output()).toEqual({ data: [] });
+        expect(output()).toEqual({ data: [], has_more: false, next_after: null });
     });
 
     it('shows who each conversation is with, for people', async () => {
         terminal = true;
-        replies = [{ value: { conversations: [conversation] } }];
+        replies = [{ value: { conversations: [conversation], nextCursor: null } }];
         expect(await cli('messages', 'list'), stderr).toBe(0);
         expect(stdout).toContain(CONVERSATION_ID);
         expect(stdout).toContain('Ada');
@@ -209,6 +226,21 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(stdout).toContain(`Ada (${ROOT_ID}):\nCan you look at the release?`);
         expect(stderr).toContain('--text-offset 8000');
         expect(stderr).toContain('--before 7');
+    });
+
+    it('shows recently active older reply threads for people', async () => {
+        terminal = true;
+        replies = [
+            {
+                value: {
+                    ...page,
+                    recentThreads: [{ rootMessageId: ROOT_ID, title: 'Release', replyCount: 2 }],
+                },
+            },
+        ];
+        expect(await cli('messages', 'read', CONVERSATION_ID), stderr).toBe(0);
+        expect(stderr).toContain(ROOT_ID);
+        expect(stderr).toContain('--thread');
     });
 
     it('prints an empty conversation as no messages', async () => {
