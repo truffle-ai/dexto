@@ -1,5 +1,18 @@
 # @dexto/server
 
+## 1.22.4
+
+### Patch Changes
+
+- Updated dependencies [6a32494]
+    - @dexto/core@1.22.4
+    - @dexto/agent-config@1.22.4
+    - @dexto/agent-management@1.22.4
+    - @dexto/image-local@1.22.4
+    - @dexto/storage@1.22.4
+    - @dexto/tools-scheduler@1.22.4
+    - @dexto/llm@1.22.4
+
 ## 1.22.3
 
 ### Patch Changes
