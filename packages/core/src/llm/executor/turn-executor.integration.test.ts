@@ -6342,9 +6342,9 @@ describe('TurnExecutor Integration Tests', () => {
                 retryDisposition: 'non_retryable',
                 message: expect.not.stringMatching(/context.?length|token/i),
             });
-            // Whole span, then the first half of the one retry: within the 3-call bound.
-            expect(vi.mocked(generateText).mock.calls.length).toBeLessThanOrEqual(3);
-            expect(generateText).toHaveBeenCalledTimes(2);
+            // Whole span, then its first half, then that half's first message: a summary that
+            // always fails stops once a single message fails (one call per halving level).
+            expect(generateText).toHaveBeenCalledTimes(3);
             expect(streamText).toHaveBeenCalledTimes(1);
             expect(compactedHandler).not.toHaveBeenCalled();
             expect(errorHandler).toHaveBeenCalledWith(

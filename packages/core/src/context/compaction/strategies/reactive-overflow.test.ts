@@ -550,6 +550,32 @@ describe('ReactiveOverflowCompactionStrategy', () => {
             expect(text.indexOf('WORD-1')).toBeLessThan(text.indexOf('WORD-4'));
         });
 
+        it('keeps the full history when one message alone is too big for the model', async () => {
+            // Every message fits a summary call on its own except one oversized message.
+            mockGenerateText.mockImplementation(async ({ prompt }) => {
+                const messageCount = String(prompt).match(/^(USER|ASSISTANT): /gm)?.length ?? 0;
+                if (messageCount > 2 || String(prompt).includes('OVERSIZED')) {
+                    throw new Error('prompt is too long for this model');
+                }
+                return {
+                    text: '<session_compaction>part</session_compaction>',
+                } as Awaited<ReturnType<typeof generateText>>;
+            });
+
+            const history: InternalMessage[] = [];
+            for (let turn = 1; turn <= 10; turn++) {
+                history.push(createUserMessage(turn === 3 ? 'OVERSIZED' : `Q${turn}`, turn * 1000));
+                history.push(createAssistantMessage(`A${turn}`, turn * 1000 + 1));
+            }
+
+            const result = await strategy.compact(history, createContext());
+
+            expect(result).toEqual([]);
+            // 16 messages to summarise: 16, 8, 4 fail; 0-1 and 2-3 fit; 4-7, 4-5 and the oversized
+            // message alone fail, and it stops there without trying the rest.
+            expect(mockGenerateText).toHaveBeenCalledTimes(8);
+        });
+
         it('does not compact when the summary call fails', async () => {
             mockGenerateText.mockRejectedValue(new Error('Network connection lost'));
 
