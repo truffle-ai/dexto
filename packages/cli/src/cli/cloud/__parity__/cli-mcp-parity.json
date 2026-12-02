@@ -244,6 +244,9 @@
         "projects run": ["dexto_chat_send"],
         "projects recipes": ["dexto_automation_recipes_list"],
         "projects install-recipe": ["dexto_automation_recipe_install"],
+        "projects tasks list": ["dexto_project_tasks_list"],
+        "projects tasks get": ["dexto_project_task_get"],
+        "projects tasks ask": ["dexto_project_task_ask"],
         "projects instructions set": ["dexto_project_get", "dexto_drive"]
     },
     "actionCommands": {
@@ -859,21 +862,6 @@
             "tool": "dexto_issue_read",
             "issue": "DEXTO-4061",
             "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_project_task_ask",
-            "issue": "DEXTO-4501",
-            "reason": "Cloud slice lands first; `dexto projects tasks ask` follows in truffle-ai/dexto."
-        },
-        {
-            "tool": "dexto_project_task_get",
-            "issue": "DEXTO-4501",
-            "reason": "Cloud slice lands first; `dexto projects tasks get` follows in truffle-ai/dexto."
-        },
-        {
-            "tool": "dexto_project_tasks_list",
-            "issue": "DEXTO-4501",
-            "reason": "Cloud slice lands first; `dexto projects tasks list` follows in truffle-ai/dexto."
         },
         {
             "tool": "dexto_resolve",
