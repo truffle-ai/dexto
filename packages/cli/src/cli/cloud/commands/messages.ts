@@ -77,7 +77,7 @@ const send: Command = {
         'request-key': {
             ...SEND_OPTIONS['request-key'],
             description:
-                'A unique key for this exact send. Required with --json so interrupted sends can be retried; reuse it for retries.',
+                'A unique key for this exact send. Required with --json; reuse it for retries. If an older server handled the send, check the conversation before retrying after a new sign-in.',
         },
         'dry-run': SEND_OPTIONS['dry-run'],
         yes: SEND_OPTIONS.yes,

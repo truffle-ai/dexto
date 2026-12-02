@@ -328,6 +328,33 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(stderr).toBe('');
     });
 
+    it('explains the retry limit when a direct send might use an older server', async () => {
+        terminal = true;
+        expect(await cli('messages', 'send', '--help'), stderr).toBe(0);
+        expect(stdout).toContain('older server');
+        stdout = '';
+        await signIn(['messages:write']);
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+        expect(
+            await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--request-key', 'known', '--yes'),
+            stderr
+        ).toBe(0);
+        expect(stderr).toContain('older server');
+        expect(stderr).toContain('check the conversation');
+        expect(stdout).not.toContain('without sending twice');
+    });
+
+    it('shows the older-server retry limit before an uncertain send', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        replies = [{ error: { code: -32004, message: 'The response was interrupted.' } }];
+        expect(
+            await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--request-key', 'known', '--yes')
+        ).not.toBe(0);
+        expect(stderr).toContain('older server');
+        expect(stderr).toContain('check the conversation');
+    });
+
     it('does not prompt or send in JSON mode without --yes, even at a terminal', async () => {
         await signIn(['messages:write']);
         terminal = true;

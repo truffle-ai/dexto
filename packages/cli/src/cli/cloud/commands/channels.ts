@@ -206,12 +206,18 @@ export async function sendConversationMessage(
     if (tool === 'dexto_direct_message_send' && context.output.json && requestKey === undefined)
         throw new CommandFailure(
             'invalid_input',
-            'Pass --request-key with a unique key for this send so it can be retried safely.',
+            'Pass --request-key with a unique key for this send so a retry can reuse it.',
             rerunWith(context, '--request-key', call.requestKey),
             { requestKey: call.requestKey }
         );
-    // Said before the call, so a lost response can still be retried without sending twice.
-    if (!context.output.json) context.output.note(`Request key: ${call.requestKey}`);
+    // Said before the call, so the key and any retry caveat survive a lost response.
+    if (!context.output.json) {
+        context.output.note(`Request key: ${call.requestKey}`);
+        if (tool === 'dexto_direct_message_send')
+            context.output.note(
+                'If an older server handled the send, check the conversation before retrying after a new sign-in.'
+            );
+    }
     let sent: z.output<typeof SentSchema>;
     try {
         sent = SentSchema.parse(
@@ -231,9 +237,13 @@ export async function sendConversationMessage(
             { requestKey: call.requestKey }
         );
     }
+    const retryText =
+        tool === 'dexto_direct_message_send'
+            ? `To retry, use --request-key ${call.requestKey}`
+            : `To retry without sending twice: --request-key ${call.requestKey}`;
     context.output.result(
         { ...sent, requestKey: call.requestKey },
-        `Sent message ${sent.messageId}. To retry without sending twice: --request-key ${call.requestKey}`
+        `Sent message ${sent.messageId}. ${retryText}`
     );
 }
 
