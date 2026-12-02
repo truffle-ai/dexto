@@ -2271,6 +2271,43 @@ export function filterCompacted(history: readonly InternalMessage[]): InternalMe
 }
 
 /**
+ * The cleanup the model sees after filterCompacted(): drops incomplete assistant outputs and the
+ * tool results they called, and replaces pruned tool results with their placeholder.
+ */
+export function prepareModelVisibleMessages(history: readonly InternalMessage[]): {
+    messages: InternalMessage[];
+    /** Messages left after dropping incomplete assistant outputs and their tool results */
+    filteredCount: number;
+    /** Pruned tool results replaced with a placeholder */
+    prunedToolCount: number;
+} {
+    const visibleToolCallIds = new Set<string>();
+    const visible = history.filter((message) => {
+        if (message.role !== 'assistant') return true;
+        if (message.assistantOutput.status !== 'complete') return false;
+        for (const toolCall of message.toolCalls ?? []) {
+            visibleToolCallIds.add(toolCall.id);
+        }
+        return true;
+    });
+    const withToolResults = visible.filter(
+        (message) => message.role !== 'tool' || visibleToolCallIds.has(message.toolCallId)
+    );
+
+    let prunedToolCount = 0;
+    const messages = withToolResults.map((message): InternalMessage => {
+        if (message.role !== 'tool' || !message.compactedAt) return message;
+        prunedToolCount++;
+        return {
+            ...message,
+            content: [{ type: 'text', text: buildPrunedToolResultPlaceholder(message.toolCallId) }],
+        };
+    });
+
+    return { messages, filteredCount: withToolResults.length, prunedToolCount };
+}
+
+/**
  * Format tool output for display, respecting compactedAt marker.
  * If a tool message has been compacted (pruned), return a placeholder.
  *
