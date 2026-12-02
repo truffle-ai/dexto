@@ -257,6 +257,22 @@ describe('dexto channels over the Dexto MCP', () => {
         expect(stderr).toBe('');
     });
 
+    it('explains the older-server retry limit for channel sends', async () => {
+        terminal = true;
+        expect(await cli('channels', 'send', '--help'), stderr).toBe(0);
+        expect(stdout).toContain('older server');
+        stdout = '';
+        await signIn(['messages:write']);
+        replies = [{ value: { accepted: true, channelId: CHANNEL_ID, messageId: 'm1' } }];
+        expect(
+            await cli('channels', 'send', CHANNEL_ID, 'Hi', '--request-key', 'known', '--yes'),
+            stderr
+        ).toBe(0);
+        expect(stderr).toContain('older server');
+        expect(stderr).toContain('check the destination');
+        expect(stdout).not.toContain('without sending twice');
+    });
+
     it('includes the request key in the error when a send response is lost', async () => {
         expect(await cli('channels', 'send', CHANNEL_ID, 'Shipped.', '--yes')).not.toBe(0);
         const requestKey = calls[0]?.arguments.requestKey;
