@@ -233,15 +233,13 @@ describe('DextoAgent Lifecycle Management', () => {
     });
 
     describe('Manual Compaction', () => {
-        test('a manual re-compaction keeps exactly the turns it preserved', async () => {
-            // Manual compaction reads the full history, so its count indexes that history,
-            // while overflow compaction counts over the model history. Both record the first
-            // preserved message, and the model history cuts there.
+        const sessionId = 'test-session';
+
+        function setUpManualCompaction(summary: string) {
             const agent = createTestAgent(mockValidatedConfig);
-            const sessionId = 'test-session';
             const conversation = new InMemoryDextoStores().getStore('conversation');
             vi.mocked(generateText).mockResolvedValue({
-                text: '<session_compaction>Manual summary</session_compaction>',
+                text: `<session_compaction>${summary}</session_compaction>`,
             } as Awaited<ReturnType<typeof generateText>>);
             let nextId = 0;
             const contextManager = {
@@ -297,6 +295,15 @@ describe('DextoAgent Lifecycle Management', () => {
                 const { messages } = await conversation.loadModelHistory({ sessionId });
                 return messages.map((message) => message.id);
             }
+            return { agent, conversation, contextManager, addTurns, modelHistoryIds };
+        }
+
+        test('a manual re-compaction keeps exactly the turns it preserved', async () => {
+            // Manual compaction reads the full history, so its count indexes that history,
+            // while overflow compaction counts over the model history. Both record the first
+            // preserved message, and the model history cuts there.
+            const { agent, conversation, contextManager, addTurns, modelHistoryIds } =
+                setUpManualCompaction('Manual summary');
 
             await agent.start();
             await addTurns(0, 10);
@@ -326,6 +333,20 @@ describe('DextoAgent Lifecycle Management', () => {
                 'Question 19',
                 'Answer 19',
             ]);
+        });
+
+        test('keeps a short chat when its summary would not shrink the context', async () => {
+            // Three short turns: the summary of the first is longer than the turn it replaces.
+            const { agent, conversation, addTurns } = setUpManualCompaction(
+                'The user asked an opening question and got a short answer. '.repeat(5)
+            );
+
+            await agent.start();
+            await addTurns(0, 3);
+            const before = await conversation.listMessages({ sessionId });
+
+            expect(await agent.compactContext(sessionId)).toBeNull();
+            expect(await conversation.listMessages({ sessionId })).toEqual(before);
         });
     });
 
