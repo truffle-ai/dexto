@@ -21,6 +21,7 @@ describe('CLI_LOGIN_SCOPES', () => {
             'computers:read',
             'computers:write',
             'connections:read',
+            'connections:write',
             'connectors:import',
             'contacts:read',
             'contacts:write',

@@ -70,6 +70,8 @@
         "connections list": ["dexto_connections_list"],
         "connections status": ["dexto_connection_get"],
         "connections disconnect": ["dexto_connection_disconnect"],
+        "connections github-settings get": ["dexto_connection_get"],
+        "connections github-settings set": ["dexto_github_settings_set"],
         "subscriptions list": ["dexto_subscriptions_list"],
         "subscriptions rename": ["dexto_subscription_update"],
         "subscriptions on": ["dexto_subscription_update"],
@@ -832,11 +834,6 @@
             "tool": "dexto_accounts_status",
             "issue": "DEXTO-4396",
             "reason": "A dedicated account status command follows upstream."
-        },
-        {
-            "tool": "dexto_github_settings_set",
-            "issue": "DEXTO-4514",
-            "reason": "The connections github-settings commands follow upstream."
         },
         {
             "tool": "dexto_issue_comment",
