@@ -1,5 +1,67 @@
 # @dexto/webui
 
+## 1.22.2
+
+### Patch Changes
+
+- @dexto/analytics@1.22.2
+- @dexto/client-sdk@1.22.2
+- @dexto/core@1.22.2
+- @dexto/storage@1.22.2
+- @dexto/llm@1.22.2
+- @dexto/agent-config@1.22.2
+- @dexto/registry@1.22.2
+
+## 1.22.1
+
+### Patch Changes
+
+- Updated dependencies [e7383ce]
+    - @dexto/core@1.22.1
+    - @dexto/agent-config@1.22.1
+    - @dexto/analytics@1.22.1
+    - @dexto/client-sdk@1.22.1
+    - @dexto/storage@1.22.1
+    - @dexto/llm@1.22.1
+    - @dexto/registry@1.22.1
+
+## 1.22.0
+
+### Patch Changes
+
+- @dexto/analytics@1.22.0
+- @dexto/client-sdk@1.22.0
+- @dexto/core@1.22.0
+- @dexto/storage@1.22.0
+- @dexto/llm@1.22.0
+- @dexto/agent-config@1.22.0
+- @dexto/registry@1.22.0
+
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/core@1.21.6
+- @dexto/storage@1.21.6
+- @dexto/llm@1.21.6
+- @dexto/agent-config@1.21.6
+- @dexto/client-sdk@1.21.6
+- @dexto/analytics@1.21.6
+- @dexto/registry@1.21.6
+
+## 1.21.5
+
+### Patch Changes
+
+- Updated dependencies [d086378]
+    - @dexto/core@1.21.5
+    - @dexto/agent-config@1.21.5
+    - @dexto/analytics@1.21.5
+    - @dexto/client-sdk@1.21.5
+    - @dexto/storage@1.21.5
+    - @dexto/llm@1.21.5
+    - @dexto/registry@1.21.5
+
 ## 1.21.4
 
 ### Patch Changes

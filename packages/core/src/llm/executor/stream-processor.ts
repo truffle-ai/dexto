@@ -13,6 +13,7 @@ import type { LLMProvider, LLMPricingStatus, ReasoningVariant, TokenUsage } from
 import { extractProviderErrorDetails, mapProviderError } from './provider-error.js';
 import { isEmptyModelResponse } from './empty-response.js';
 import { LLMError } from '../errors.js';
+import { withoutSentReasoningDetails } from '../openrouter-reasoning-details.js';
 
 /**
  * How long a model stream may send no event before its attempt counts as stalled. Production
@@ -192,6 +193,8 @@ export class StreamProcessor {
     private finishReason: LLMFinishReason = 'unknown';
     private reasoningText: string = '';
     private reasoningMetadata: Record<string, unknown> | undefined;
+    /** The step's gateway reasoning items already stored on one of its tool calls, as JSON. */
+    private readonly storedReasoningDetails = new Set<string>();
     private accumulatedText: string = '';
     /** The stream block the last text or reasoning came from; a new id starts a new paragraph. */
     private lastTextBlockId: string | undefined;
@@ -467,9 +470,9 @@ export class StreamProcessor {
                                 arguments: JSON.stringify(event.input),
                             },
                         };
-                        const providerOptions = toolCallProviderOptions(
-                            this.config.provider,
-                            event.providerMetadata
+                        const providerOptions = withoutSentReasoningDetails(
+                            toolCallProviderOptions(this.config.provider, event.providerMetadata),
+                            this.storedReasoningDetails
                         );
                         if (providerOptions) toolCall.providerOptions = providerOptions;
 

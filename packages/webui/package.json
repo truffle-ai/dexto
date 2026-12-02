@@ -1,6 +1,6 @@
 {
   "name": "@dexto/webui",
-  "version": "1.21.4",
+  "version": "1.22.2",
   "private": true,
   "type": "module",
   "scripts": {

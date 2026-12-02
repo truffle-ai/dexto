@@ -80,6 +80,10 @@ const approvedLocalOnly = [
     'accounts list',
     'accounts remove',
     'accounts use',
+    'admin credits grant',
+    'admin credits list',
+    'admin login',
+    'admin logout',
     'chat local',
     'chat move',
     'chat watch',
@@ -103,6 +107,8 @@ describe('CLI and MCP capability parity', () => {
         const inventoried = [
             ...Object.keys(inventory.commands),
             ...Object.keys(inventory.actionCommands),
+            // Admin MCP tools, not the Dexto MCP catalog: Cloud checks them against the admin MCP.
+            ...Object.keys(inventory.adminCommands),
             ...inventory.localOnly
                 .filter((entry) => entry.registry === 'cloud')
                 .map((entry) => entry.command),
@@ -111,7 +117,7 @@ describe('CLI and MCP capability parity', () => {
         expect(new Set(inventoried).size).toBe(inventoried.length);
         expect(
             inventoried.sort(),
-            'add the verb to commands/localOnly/exceptions in cli-mcp-parity.json and vendor it to dexto-cloudflare'
+            'add the verb to commands/actionCommands/localOnly/exceptions in cli-mcp-parity.json and vendor it to dexto-cloudflare'
         ).toEqual(registered.sort());
     });
 
