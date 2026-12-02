@@ -5,9 +5,10 @@
 #
 # It first checks the token with `npm whoami` against registry.npmjs.org, so an expired or revoked
 # NPM_TOKEN stops the job before anything publishes. It then runs the publish command, keeping its
-# output as is, and if the command fails with an npm auth error (E401, E403 or ENEEDAUTH) it reports
-# the same clear error. The token is read by npm from the .npmrc setup-node wrote; it is never
-# printed or passed on the command line.
+# output as is. If the publish fails with E401 or ENEEDAUTH it reports the same clear error; a 403
+# after whoami accepted the token is npm refusing the publish, so it reports npm's own reason. The
+# token is read by npm from the .npmrc setup-node wrote; it is never printed or passed on the
+# command line.
 set -uo pipefail
 
 REGISTRY="https://registry.npmjs.org"
@@ -42,9 +43,16 @@ echo "npm token accepted for ${user}."
 status=${PIPESTATUS[0]}
 [[ ${status} -eq 0 ]] && exit 0
 
-# "You cannot publish over the previously published versions" is a 403 that is not about the token;
-# npm prints its `code E403` on a separate line, so any mention exempts the whole log.
-if ! grep -q 'previously published' "${stderr_log}" && grep -Eq "${AUTH_ERROR}" "${stderr_log}"; then
-    fail_token_rejected
+grep -Eq '\b(E401|ENEEDAUTH)\b|401 Unauthorized' "${stderr_log}" && fail_token_rejected
+
+# whoami accepted the token, so a 403 is npm refusing the publish for its own reason (a suspended
+# account, a missing package permission, a version already published): show that reason instead.
+# npm writes it as "403 Forbidden - PUT <url> - <reason>".
+if grep -Eq '\bE403\b|403 Forbidden' "${stderr_log}"; then
+    reasons="$(grep -o '403 Forbidden - [A-Z]* [^ ]* - .*' "${stderr_log}" |
+        sed -e 's/^403 Forbidden - [A-Z]* [^ ]* - //' -e 's/[[:space:]]*$//' | sort -u | paste -sd ';' - | sed 's/;/; /g')"
+    message="npm refused the publish (403)${reasons:+: ${reasons}}"
+    echo "::error title=npm publish refused::${message}" >&2
+    echo "${message}" >&2
 fi
 exit "${status}"
