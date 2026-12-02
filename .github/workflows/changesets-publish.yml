@@ -70,6 +70,8 @@ jobs:
       # Only this step sees the npm token. changesets/action runs the publish command itself, and
       # npm reads the token through the .npmrc setup-node wrote (`_authToken=${NODE_AUTH_TOKEN}`).
       # Earlier steps see setup-node's placeholder, which public installs don't need.
+      # npm-publish-guard.sh checks the token with `npm whoami` before publishing and fails with a
+      # clear error when npm rejects it (DEXTO-4672); the version-PR path never runs it.
       - name: Version / Publish with Changesets
         id: changesets
         uses: changesets/action@v1
@@ -79,7 +81,7 @@ jobs:
           title: 'chore: version packages'
           commit: 'chore: version packages'
           version: pnpm run changeset:version
-          publish: pnpm -w changeset publish
+          publish: bash scripts/npm-publish-guard.sh pnpm -w changeset publish
 
   derive-dexto-release-tag:
     needs: release

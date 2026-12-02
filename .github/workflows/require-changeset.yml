@@ -18,6 +18,9 @@ jobs:
       # below does not hide it.
       - name: CLI security drift check regressions
         run: bash scripts/check-cli-security-drift.test.sh
+      # Offline: a stub npm. Covers the token check in the publish workflows (DEXTO-4672).
+      - name: npm publish guard regressions
+        run: bash scripts/npm-publish-guard.test.sh
       - name: Determine changed files
         id: diff
         run: |
