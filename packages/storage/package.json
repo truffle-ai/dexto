@@ -1,6 +1,6 @@
 {
     "name": "@dexto/storage",
-    "version": "1.22.2",
+    "version": "1.22.3",
     "description": "Storage backends and config schemas for Dexto agents",
     "type": "module",
     "main": "./dist/index.js",

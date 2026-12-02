@@ -1,5 +1,12 @@
 # @dexto/agent-config
 
+## 1.22.3
+
+### Patch Changes
+
+- @dexto/core@1.22.3
+- @dexto/storage@1.22.3
+
 ## 1.22.2
 
 ### Patch Changes

@@ -1,5 +1,25 @@
 # dexto
 
+## 2.15.1
+
+### Patch Changes
+
+- 0bb051d: Add `dexto connections github-settings get` and `set` to show and change a GitHub connection's settings (push and open pull requests as Dexto, merged-PR reviews, dispatchable workflows) over `dexto_connection_get` and `dexto_github_settings_set`, with `--json` and `--dry-run` (DEXTO-4514). The CLI can now ask for the `connections:write` sign-in permission these changes need.
+- 0d51214: `dexto projects tasks list`, `get` and `ask` read a Project's task board and ask you a question on one of its open tasks, over your own sign-in (`dexto login --device` for scripts). `ask` takes `--question`, 2 to 6 `--option`, and optional `--recommended`, `--context`, `--group`, `--section` and `--request-id`; the same request id returns the same ask, and `--dry-run` shows the call. Read the answer with `projects tasks get`.
+- Updated dependencies [0bb051d]
+    - @dexto/agent-management@1.22.3
+    - @dexto/analytics@1.22.3
+    - @dexto/image-local@1.22.3
+    - @dexto/image-logger-agent@1.22.3
+    - @dexto/tui@1.22.3
+    - @dexto/client-sdk@1.22.3
+    - @dexto/core@1.22.3
+    - @dexto/storage@1.22.3
+    - @dexto/llm@1.22.3
+    - @dexto/agent-config@1.22.3
+    - @dexto/cloud-client@1.22.3
+    - @dexto/registry@1.22.3
+
 ## 2.15.0
 
 ### Minor Changes

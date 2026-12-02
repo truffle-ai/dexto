@@ -1,5 +1,15 @@
 # @dexto/image-logger-agent
 
+## 1.22.3
+
+### Patch Changes
+
+- Updated dependencies [0bb051d]
+    - @dexto/agent-management@1.22.3
+    - @dexto/image-local@1.22.3
+    - @dexto/core@1.22.3
+    - @dexto/agent-config@1.22.3
+
 ## 1.22.2
 
 ### Patch Changes
