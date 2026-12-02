@@ -218,6 +218,7 @@ describe('dexto channels over the Dexto MCP', () => {
     it('asks before sending, then sends the exact text once agreed with one request key', async () => {
         expect(await cli('channels', 'send', CHANNEL_ID, 'Shipped.')).toBe(4);
         expect(calls).toEqual([]);
+        stderr = '';
         replies = [{ value: { accepted: true, channelId: CHANNEL_ID, messageId: 'm1' } }];
         expect(
             await cli(
@@ -253,14 +254,14 @@ describe('dexto channels over the Dexto MCP', () => {
             messageId: 'm1',
             requestKey,
         });
-        expect(stderr).toContain(`Request key: ${String(requestKey)}`);
+        expect(stderr).toBe('');
     });
 
-    it('prints the request key before a send whose response is lost', async () => {
+    it('includes the request key in the error when a send response is lost', async () => {
         expect(await cli('channels', 'send', CHANNEL_ID, 'Shipped.', '--yes')).not.toBe(0);
         const requestKey = calls[0]?.arguments.requestKey;
         expect(typeof requestKey).toBe('string');
-        expect(stderr).toContain(`Request key: ${String(requestKey)}`);
+        expect(JSON.parse(stderr).error.details.requestKey).toBe(requestKey);
     });
 
     it('retries a lost send with the same request key, so Dexto returns the first message', async () => {

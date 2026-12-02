@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
 import { requireConsent } from '../../interaction.js';
+import { CommandFailure } from '../../failure.js';
 import {
     argument,
     choiceOption,
@@ -182,13 +183,34 @@ export async function sendConversationMessage(
             { dryRun: true, tool, arguments: call },
             `Would send ${text.length} characters to ${named}.`
         );
+    await context.connection({ pin: true });
     await requireLoginScopes(context, ['messages:write']);
-    await requireConsent(context, flag(input, 'yes'), question);
-    // Said before the call, so a lost response can still be retried without sending twice.
-    context.output.note(`Request key: ${call.requestKey}`);
-    const sent = SentSchema.parse(
-        await queryWorkspaceTool(context, tool, { ...call, confirm: true })
+    await requireConsent(
+        context,
+        flag(input, 'yes'),
+        `${question}\nMessage: ${JSON.stringify(text)}\nThread: ${thread ?? 'none'}\nSender: ${sendAs ?? 'origin'}`
     );
+    // Said before the call, so a lost response can still be retried without sending twice.
+    if (!context.output.json) context.output.note(`Request key: ${call.requestKey}`);
+    let sent: z.output<typeof SentSchema>;
+    try {
+        sent = SentSchema.parse(
+            await queryWorkspaceTool(context, tool, { ...call, confirm: true })
+        );
+    } catch (error) {
+        if (!context.output.json) throw error;
+        if (error instanceof CommandFailure)
+            throw new CommandFailure(error.kind, error.message, error.fix, {
+                requestKey: call.requestKey,
+                ...(error.details === null ? {} : { cause: error.details }),
+            });
+        throw new CommandFailure(
+            'failed',
+            error instanceof Error ? error.message : 'The command failed.',
+            null,
+            { requestKey: call.requestKey }
+        );
+    }
     context.output.result(
         { ...sent, requestKey: call.requestKey },
         `Sent message ${sent.messageId}. To retry without sending twice: --request-key ${call.requestKey}`
