@@ -746,11 +746,6 @@
             "reason": "The computer command group (start, exec, stop) follows upstream."
         },
         {
-            "tool": "dexto_chat_continue",
-            "issue": "DEXTO-4079",
-            "reason": "The chat continue command follows upstream."
-        },
-        {
             "tool": "dexto_direct_message_send",
             "issue": "DEXTO-4080",
             "reason": "The direct message send command follows upstream."
