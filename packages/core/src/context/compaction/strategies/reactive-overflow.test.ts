@@ -77,6 +77,7 @@ describe('ReactiveOverflowCompactionStrategy', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        mockGenerateText.mockReset();
         mockModel = createMockModel();
         strategy = new ReactiveOverflowCompactionStrategy({});
     });
@@ -514,6 +515,65 @@ describe('ReactiveOverflowCompactionStrategy', () => {
             expect(text).toMatch(/^\[Session Compaction Summary\]/);
             expect(text).toContain('first half');
             expect(text).toContain('second half');
+        });
+
+        it('keeps halving until each part fits a much smaller model', async () => {
+            // A switch from a 1M model to a 200k one: only two messages fit in one summary call.
+            const fittingMessages = 2;
+            mockGenerateText.mockImplementation(async ({ prompt }) => {
+                const messageCount = String(prompt).match(/^(USER|ASSISTANT): /gm)?.length ?? 0;
+                if (messageCount > fittingMessages) {
+                    throw new Error('prompt is too long for this model');
+                }
+                const words = String(prompt).match(/WORD-\d/g) ?? [];
+                return {
+                    text: `<session_compaction>${words.join(' ')}</session_compaction>`,
+                } as Awaited<ReturnType<typeof generateText>>;
+            });
+
+            const history: InternalMessage[] = [];
+            for (let turn = 1; turn <= 6; turn++) {
+                history.push(createUserMessage(`WORD-${turn}`, turn * 1000));
+                history.push(createAssistantMessage(`Noted ${turn}`, turn * 1000 + 1));
+            }
+
+            const result = await strategy.compact(history, createContext());
+
+            expect(result).toHaveLength(1);
+            expect(result[0]?.metadata?.originalMessageCount).toBe(8);
+            const content = result[0]?.content;
+            const text = content?.[0]?.type === 'text' ? content[0].text : '';
+            expect(text).toMatch(/^\[Session Compaction Summary\]/);
+            for (const word of ['WORD-1', 'WORD-2', 'WORD-3', 'WORD-4']) {
+                expect(text).toContain(word);
+            }
+            expect(text.indexOf('WORD-1')).toBeLessThan(text.indexOf('WORD-4'));
+        });
+
+        it('keeps the full history when one message alone is too big for the model', async () => {
+            // Every message fits a summary call on its own except one oversized message.
+            mockGenerateText.mockImplementation(async ({ prompt }) => {
+                const messageCount = String(prompt).match(/^(USER|ASSISTANT): /gm)?.length ?? 0;
+                if (messageCount > 2 || String(prompt).includes('OVERSIZED')) {
+                    throw new Error('prompt is too long for this model');
+                }
+                return {
+                    text: '<session_compaction>part</session_compaction>',
+                } as Awaited<ReturnType<typeof generateText>>;
+            });
+
+            const history: InternalMessage[] = [];
+            for (let turn = 1; turn <= 10; turn++) {
+                history.push(createUserMessage(turn === 3 ? 'OVERSIZED' : `Q${turn}`, turn * 1000));
+                history.push(createAssistantMessage(`A${turn}`, turn * 1000 + 1));
+            }
+
+            const result = await strategy.compact(history, createContext());
+
+            expect(result).toEqual([]);
+            // 16 messages to summarise: 16, 8, 4 fail; 0-1 and 2-3 fit; 4-7, 4-5 and the oversized
+            // message alone fail, and it stops there without trying the rest.
+            expect(mockGenerateText).toHaveBeenCalledTimes(8);
         });
 
         it('does not compact when the summary call fails', async () => {
