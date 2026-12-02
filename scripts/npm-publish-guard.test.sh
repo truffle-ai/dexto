@@ -11,6 +11,7 @@ cat >"${stub_dir}/npm" <<'STUB'
 #!/usr/bin/env bash
 [[ "$1" == whoami ]] || exit 99
 if [[ "${STUB_WHOAMI}" == ok ]]; then echo dexto-bot; exit 0; fi
+if [[ "${STUB_WHOAMI}" == down ]]; then echo "npm error code ETIMEDOUT" >&2; exit 1; fi
 echo "npm error code E401" >&2
 echo "npm error 401 Unauthorized - GET https://registry.npmjs.org/-/whoami" >&2
 exit 1
@@ -40,9 +41,11 @@ expect "rejected token stops before publishing" rejected 1 yes 'echo PUBLISHED'
 expect "publish E401 is reported as a rejected token" ok 1 yes 'echo "npm error code E401" >&2; exit 1'
 expect "publish E403 is reported as a rejected token" ok 1 yes 'echo "npm error code E403" >&2; exit 1'
 expect "publish ENEEDAUTH is reported as a rejected token" ok 1 yes 'echo "npm error code ENEEDAUTH" >&2; exit 1'
+# npm prints the code and the reason on separate lines.
 expect "already-published 403 keeps its own failure" ok 1 no \
-    'echo "npm error 403 403 Forbidden - PUT https://registry.npmjs.org/dexto - You cannot publish over the previously published versions: 1.0.0." >&2; exit 1'
+    'echo "npm error code E403" >&2; echo "npm error 403 403 Forbidden - PUT https://registry.npmjs.org/dexto - You cannot publish over the previously published versions: 1.0.0." >&2; exit 1'
 expect "other publish failures keep their status" ok 7 no 'echo "npm error code E500" >&2; exit 7'
+expect "whoami failing for another reason is not called a rejected token" down 1 no 'echo PUBLISHED'
 
 # The rejected-token case must not run the publish command at all.
 STUB_WHOAMI=rejected bash "${guard}" bash -c 'echo PUBLISHED' 2>/dev/null | grep -q PUBLISHED &&
