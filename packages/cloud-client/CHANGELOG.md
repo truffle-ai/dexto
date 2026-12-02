@@ -1,5 +1,34 @@
 # @dexto/cloud-client
 
+## 1.22.3
+
+## 1.22.2
+
+## 1.22.1
+
+## 1.22.0
+
+### Minor Changes
+
+- dfeb7d4: Add a separately authorized operator CLI for bounded credit grants and grant history.
+
+## 1.21.6
+
+### Patch Changes
+
+- 550ae43: Add `dexto cloud environments` (`list`, `get`, `create`, `update`, `rebuild`, `builds list`, `builds get`) to manage Environments and their builds from the CLI, ported from the cli-2.0 line (DEXTO-3200). The `/v1` client types now include the Environment routes.
+- 550ae43: Set up a Project without hand-built calls (DEXTO-4503). `dexto cloud environments update "$ENVIRONMENT_ID" --setup-script setup.sh` replaces only an Environment's setup script and keeps the rest of its spec, sending nothing when the script is already saved. `dexto projects instructions set "$PROJECT" --file AGENTS.md` saves a Project's instructions as a new version of the `AGENTS.md` in its Project folder. Environment writes now ask for `cloud:write` before they send anything, and the `/v1` client types are synced with the served OpenAPI document.
+
+## 1.21.5
+
+## 1.21.4
+
+## 1.21.3
+
+## 1.21.2
+
+## 1.21.1
+
 ## 1.21.0
 
 ## 1.20.0

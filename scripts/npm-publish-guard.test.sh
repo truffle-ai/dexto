@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Regression tests for scripts/npm-publish-guard.sh. Offline: a stub `npm` on PATH answers
+# `npm whoami` as told by STUB_WHOAMI, and the publish command is a small shell snippet.
+#   scripts/npm-publish-guard.test.sh
+set -uo pipefail
+
+guard="$(cd "$(dirname "$0")" && pwd)/npm-publish-guard.sh"
+stub_dir="$(mktemp -d)"
+trap 'rm -rf "${stub_dir}"' EXIT
+cat >"${stub_dir}/npm" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == whoami ]] || exit 99
+if [[ "${STUB_WHOAMI}" == ok ]]; then echo dexto-bot; exit 0; fi
+if [[ "${STUB_WHOAMI}" == down ]]; then echo "npm error code ETIMEDOUT" >&2; exit 1; fi
+echo "npm error code E401" >&2
+echo "npm error 401 Unauthorized - GET https://registry.npmjs.org/-/whoami" >&2
+exit 1
+STUB
+chmod +x "${stub_dir}/npm"
+export PATH="${stub_dir}:${PATH}"
+rejected="npm publish token rejected: replace NPM_TOKEN, see DEXTO-4672"
+failures=0
+
+# expect <name> <whoami ok|rejected> <want status> <want rejected message yes|no> <publish snippet>
+expect() {
+    local name="$1" whoami="$2" want_status="$3" want_message="$4" snippet="$5" output status has=no
+    output="$(STUB_WHOAMI="${whoami}" bash "${guard}" bash -c "${snippet}" 2>&1)"
+    status=$?
+    [[ "${output}" == *"${rejected}"* ]] && has=yes
+    if [[ ${status} -ne ${want_status} || ${has} != "${want_message}" ]]; then
+        echo "FAIL ${name}: status ${status} (want ${want_status}), message ${has} (want ${want_message})"
+        echo "${output}" | sed 's/^/    /'
+        failures=$((failures + 1))
+    else
+        echo "ok   ${name}"
+    fi
+}
+
+expect "publishes when the token is accepted" ok 0 no 'echo published'
+expect "rejected token stops before publishing" rejected 1 yes 'echo PUBLISHED'
+expect "publish E401 is reported as a rejected token" ok 1 yes 'echo "npm error code E401" >&2; exit 1'
+expect "publish E403 is reported as a rejected token" ok 1 yes 'echo "npm error code E403" >&2; exit 1'
+expect "publish ENEEDAUTH is reported as a rejected token" ok 1 yes 'echo "npm error code ENEEDAUTH" >&2; exit 1'
+# npm prints the code and the reason on separate lines.
+expect "already-published 403 keeps its own failure" ok 1 no \
+    'echo "npm error code E403" >&2; echo "npm error 403 403 Forbidden - PUT https://registry.npmjs.org/dexto - You cannot publish over the previously published versions: 1.0.0." >&2; exit 1'
+expect "other publish failures keep their status" ok 7 no 'echo "npm error code E500" >&2; exit 7'
+expect "whoami failing for another reason is not called a rejected token" down 1 no 'echo PUBLISHED'
+
+# The rejected-token case must not run the publish command at all.
+STUB_WHOAMI=rejected bash "${guard}" bash -c 'echo PUBLISHED' 2>/dev/null | grep -q PUBLISHED &&
+    { echo "FAIL publish command ran after a rejected token"; failures=$((failures + 1)); }
+
+[[ ${failures} -eq 0 ]] && echo "all npm-publish-guard tests passed" || exit 1

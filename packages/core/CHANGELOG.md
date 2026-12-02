@@ -1,5 +1,69 @@
 # @dexto/core
 
+## 1.22.3
+
+### Patch Changes
+
+- @dexto/llm@1.22.3
+
+## 1.22.2
+
+### Patch Changes
+
+- @dexto/llm@1.22.2
+
+## 1.22.1
+
+### Patch Changes
+
+- e7383ce: A failed compaction summary no longer compacts. The chat keeps its full history instead of a lossy fallback that kept only the last three user messages. A failed summary is retried once in two halves. If the history is over the model's context window and compaction still fails (for example, after switching to a smaller model), the turn stops before the model call with a clear `context_compaction_failed` error and leaves the history untouched. Before, that request was sent and failed with the provider's raw overflow error. The error is not retried automatically and emits no `context:compacted` event; its hints tell the person to send again or switch to a model with a larger window. The TUI clears its compacting indicator when a fatal error ends the turn.
+    - @dexto/llm@1.22.1
+
+## 1.22.0
+
+### Patch Changes
+
+- @dexto/llm@1.22.0
+
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/llm@1.21.6
+
+## 1.21.5
+
+### Patch Changes
+
+- d086378: On the Dexto gateway (`dexto-nova`), a step's `reasoning_details` (OpenAI's encrypted reasoning, Claude's signed thinking) are stored and sent once per assistant message, not once per tool call. OpenRouter's client gives each parallel tool call the step's whole `reasoning_details` and joins the parts' copies into the next request, so a step with N tool calls stored and resent its reasoning N times. History already stored that way is sent with each item once.
+    - @dexto/llm@1.21.5
+
+## 1.21.4
+
+### Patch Changes
+
+- @dexto/llm@1.21.4
+
+## 1.21.3
+
+### Patch Changes
+
+- @dexto/llm@1.21.3
+
+## 1.21.2
+
+### Patch Changes
+
+- 3b32b70: Prevent `toJSON` methods from bypassing redaction, preserve nested error details, and bound deeply nested safe serialization.
+    - @dexto/llm@1.21.2
+
+## 1.21.1
+
+### Patch Changes
+
+- 9c42c9c: A compaction summary now records `firstPreservedMessageId`, the id of the first message it keeps, and `filterCompacted()` cuts the history at that message, dropping any earlier summary in between. A summary's `originalMessageCount` indexes its compaction's input, which is the full history for a manual compaction (`DextoAgent.compactContext`) and the model history, starting at the previous summary, for an overflow one. So an overflow re-compaction used to keep messages it had already summarized. If that message is no longer in the history, `filterCompacted()` keeps every remaining message before the summary rather than guessing with the count. Summaries without the id, including every summary written before this release, keep the count reading. `originalMessageCount` is still written for readers that haven't upgraded.
+    - @dexto/llm@1.21.1
+
 ## 1.21.0
 
 ### Patch Changes

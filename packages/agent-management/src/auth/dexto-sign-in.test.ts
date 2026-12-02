@@ -56,6 +56,15 @@ function fakeServer(route: Route) {
 }
 
 function metadata(url: string): { status: number; body: unknown } | undefined {
+    if (url === `${APP}/.well-known/oauth-protected-resource/api/internal/admin/mcp`)
+        return {
+            status: 200,
+            body: {
+                resource: `${APP}/api/internal/admin/mcp`,
+                authorization_servers: [APP],
+                scopes_supported: ['admin:analytics', 'admin:credits'],
+            },
+        };
     if (url === `${APP}/.well-known/oauth-protected-resource/mcp`)
         return {
             status: 200,
@@ -304,6 +313,7 @@ describe('signInPromptText', () => {
                 verificationUri: `${APP}/auth/device`,
                 verificationUriComplete: null,
                 expiresInSeconds: 600,
+                expiresAt: '2026-11-30T18:10:00.000Z',
                 organization: 'acme',
                 scopes: ['cloud:read', 'sessions:write'],
                 computer: 'sams-laptop',
@@ -312,15 +322,36 @@ describe('signInPromptText', () => {
             [
                 `To sign in, open this link on any device and enter ABCD-EFGH:`,
                 `${APP}/auth/device`,
+                `The code expires in 10 minutes, at 2026-11-30T18:10:00.000Z.`,
                 `  Account       the one you approve with`,
                 `  Organization  acme`,
                 `  Code          ABCD-EFGH`,
                 `  From          this computer (sams-laptop)`,
                 `  Access        2 permissions, listed under Details on the approval page`,
-                `Only approve this if you just ran dexto login.`,
+                `Only approve this if you just started this sign-in.`,
             ].join('\n')
         );
     });
+});
+
+it('says less than a minute for a code that expires within one, never more time than it has', () => {
+    const text = (expiresInSeconds: number) =>
+        signInPromptText({
+            kind: 'device',
+            userCode: 'ABCD-EFGH',
+            verificationUri: `${APP}/auth/device`,
+            verificationUriComplete: null,
+            expiresInSeconds,
+            expiresAt: '2026-11-30T18:00:45.000Z',
+            organization: null,
+            scopes: [],
+            computer: 'sams-laptop',
+        });
+    expect(text(45)).toContain(
+        'The code expires in less than a minute, at 2026-11-30T18:00:45.000Z.'
+    );
+    expect(text(60)).toContain('The code expires in 1 minute,');
+    expect(text(119)).toContain('The code expires in 1 minute,');
 });
 
 describe('signInRequestRows', () => {
@@ -360,6 +391,35 @@ describe('signInRequestRows', () => {
 });
 
 describe('signInWithDevice', () => {
+    it('requests only explicit credit authority for a separate operator login', async () => {
+        const server = fakeServer((call) => {
+            if (call.url.endsWith('/device_authorization'))
+                return {
+                    status: 200,
+                    body: {
+                        device_code: 'device',
+                        user_code: 'ABCD-EFGH',
+                        expires_in: 600,
+                        verification_uri: `${APP}/device`,
+                    },
+                };
+            if (call.url.endsWith('/token'))
+                return { status: 200, body: { ...tokenReply, scope: 'admin:credits' } };
+            return undefined;
+        });
+        const login = await signInWithDevice(runtime(server.fetch), {
+            appUrl: APP,
+            apiBaseUrl: API,
+            organization: null,
+            purpose: 'operator',
+            scopes: ['admin:credits'],
+        });
+        const start = server.calls.find((call) => call.url.endsWith('/device_authorization'));
+        expect(start?.body?.get('resource')).toBe(`${APP}/api/internal/admin/mcp`);
+        expect(start?.body?.get('scope')).toBe('admin:credits');
+        expect(login.resource).toBe(`${APP}/api/internal/admin/mcp`);
+        expect(login.scopes).toEqual(['admin:credits']);
+    });
     it('polls as dexto-cli until approved, slowing down when asked', async () => {
         const replies = [
             { status: 400, body: { error: 'authorization_pending' } },
@@ -413,7 +473,9 @@ describe('signInWithDevice', () => {
         );
         expect(slept).toEqual([5000, 5000, 10000]);
         expect(fake.notes.join('\n')).toContain('ABCD-EFGH');
-        expect(fake.notes.join('\n')).toContain('Only approve this if you just ran dexto login');
+        expect(fake.notes.join('\n')).toContain(
+            'Only approve this if you just started this sign-in'
+        );
         expect(fake.prompts).toEqual([
             expect.objectContaining({ kind: 'device', userCode: 'ABCD-EFGH' }),
         ]);
@@ -424,6 +486,11 @@ describe('signInWithDevice', () => {
             .find((call) => call.url === `${APP}/api/oauth/device_authorization`)
             ?.body?.get('scope');
         expect(prompt.scopes.join(' ')).toBe(requested);
+        // Whoever relays the link learns when the code stops working (DEXTO-4386).
+        expect(Math.abs(Date.parse(prompt.expiresAt) - Date.now() - 600_000)).toBeLessThan(5_000);
+        expect(fake.notes.join('\n')).toContain(
+            `The code expires in 10 minutes, at ${prompt.expiresAt}.`
+        );
         expect(signedIn.clientId).toBe(DEXTO_CLI_CLIENT_ID);
     });
 

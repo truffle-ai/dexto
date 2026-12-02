@@ -1,5 +1,107 @@
 # @dexto/image-logger-agent
 
+## 1.22.3
+
+### Patch Changes
+
+- Updated dependencies [0bb051d]
+    - @dexto/agent-management@1.22.3
+    - @dexto/image-local@1.22.3
+    - @dexto/core@1.22.3
+    - @dexto/agent-config@1.22.3
+
+## 1.22.2
+
+### Patch Changes
+
+- Updated dependencies [bc4bf99]
+    - @dexto/agent-management@1.22.2
+    - @dexto/image-local@1.22.2
+    - @dexto/core@1.22.2
+    - @dexto/agent-config@1.22.2
+
+## 1.22.1
+
+### Patch Changes
+
+- Updated dependencies [e7383ce]
+- Updated dependencies [d12c5fd]
+    - @dexto/core@1.22.1
+    - @dexto/agent-management@1.22.1
+    - @dexto/agent-config@1.22.1
+    - @dexto/image-local@1.22.1
+
+## 1.22.0
+
+### Patch Changes
+
+- Updated dependencies [dfeb7d4]
+- Updated dependencies [dfeb7d4]
+    - @dexto/agent-management@1.22.0
+    - @dexto/image-local@1.22.0
+    - @dexto/core@1.22.0
+    - @dexto/agent-config@1.22.0
+
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/core@1.21.6
+- @dexto/agent-config@1.21.6
+- @dexto/agent-management@1.21.6
+- @dexto/image-local@1.21.6
+
+## 1.21.5
+
+### Patch Changes
+
+- Updated dependencies [d086378]
+- Updated dependencies [e3bb41c]
+    - @dexto/core@1.21.5
+    - @dexto/agent-management@1.21.5
+    - @dexto/agent-config@1.21.5
+    - @dexto/image-local@1.21.5
+
+## 1.21.4
+
+### Patch Changes
+
+- Updated dependencies [9c46e0f]
+    - @dexto/agent-management@1.21.4
+    - @dexto/image-local@1.21.4
+    - @dexto/core@1.21.4
+    - @dexto/agent-config@1.21.4
+
+## 1.21.3
+
+### Patch Changes
+
+- Updated dependencies [30dcdf5]
+    - @dexto/agent-management@1.21.3
+    - @dexto/image-local@1.21.3
+    - @dexto/core@1.21.3
+    - @dexto/agent-config@1.21.3
+
+## 1.21.2
+
+### Patch Changes
+
+- Updated dependencies [3b32b70]
+    - @dexto/core@1.21.2
+    - @dexto/agent-config@1.21.2
+    - @dexto/agent-management@1.21.2
+    - @dexto/image-local@1.21.2
+
+## 1.21.1
+
+### Patch Changes
+
+- Updated dependencies [9c42c9c]
+    - @dexto/core@1.21.1
+    - @dexto/agent-config@1.21.1
+    - @dexto/agent-management@1.21.1
+    - @dexto/image-local@1.21.1
+
 ## 1.21.0
 
 ### Patch Changes

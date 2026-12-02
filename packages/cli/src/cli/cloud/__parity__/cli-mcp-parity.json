@@ -2,7 +2,14 @@
     "version": 1,
     "catalogSource": "dexto-cloudflare:apps/cloud/src/mcp/__parity__/mcp-tools.txt",
     "cliCatalog": "packages/cli/src/cli/cloud/__parity__/mcp-tools.txt",
-    "maintenance": "Regenerate the MCP catalog on the check host with UPDATE_CLI_MCP_PARITY=1 and src/mcp/cli-mcp-parity.test.ts. Vendor both files into paired PRs. workspace call is passthrough, not coverage. actionCommands cover some actions of a passthroughOnly tool; the tool leaves passthroughOnly only once its other actions have commands too. Remove closed exceptions/passthroughOnly entries and their pinned approvals together; never extend those ceilings. Each passthroughOnly entry says why it has no command; a tool waiting for one goes in pendingCli with its issue.",
+    "maintenance": "Regenerate the MCP catalog on the check host with UPDATE_CLI_MCP_PARITY=1 and src/mcp/cli-mcp-parity.test.ts. Vendor both files into paired PRs. workspace call is passthrough, not coverage. adminCommands map `dexto admin` commands to the operator-only admin MCP tools they call; Cloud checks each tool exists. actionCommands cover some actions of a passthroughOnly tool; the tool leaves passthroughOnly only once its other actions have commands too. Remove closed exceptions/passthroughOnly entries and their pinned approvals together; never extend those ceilings. Each passthroughOnly entry says why it has no command; a tool waiting for one goes in pendingCli with its issue.",
+    "adminCommands": {
+        "admin access list": ["early_access_list"],
+        "admin access get": ["early_access_get"],
+        "admin access grant": ["early_access_grant"],
+        "admin access revoke": ["early_access_revoke"],
+        "admin users find": ["users_list"]
+    },
     "commands": {
         "apps list": ["dexto_apps_list"],
         "apps get": ["dexto_app_get"],
@@ -30,11 +37,8 @@
         "applications install": ["dexto_application_install"],
         "autobots list": ["dexto_autobots_list"],
         "autobots get": ["dexto_autobot_get"],
-        "autobots status": ["dexto_autobot_status"],
-        "autobots save": ["dexto_autobot_save"],
-        "autobots publish": ["dexto_autobot_publish"],
-        "autobots input": ["dexto_autobot_input_submit"],
-        "autobots chat": ["dexto_autobot_chat_start"],
+        "autobots hire": ["dexto_autobot_hire"],
+        "autobots chat": ["dexto_chat_send"],
         "artifacts list": ["dexto_artifacts_list"],
         "artifacts open": ["dexto_artifacts_get"],
         "artifacts publish": ["dexto_artifacts_create", "dexto_artifacts_share"],
@@ -69,6 +73,25 @@
         "connections list": ["dexto_connections_list"],
         "connections status": ["dexto_connection_get"],
         "connections disconnect": ["dexto_connection_disconnect"],
+        "connections github-settings get": ["dexto_connection_get"],
+        "connections github-settings set": ["dexto_github_settings_set"],
+        "subscriptions list": ["dexto_subscriptions_list"],
+        "subscriptions rename": ["dexto_subscription_update"],
+        "subscriptions on": ["dexto_subscription_update"],
+        "subscriptions off": ["dexto_subscription_update"],
+        "subscriptions remove": ["dexto_subscriptions_list", "dexto_connection_disconnect"],
+        "subscriptions add": [
+            "dexto_connection_start",
+            "dexto_connection_wait",
+            "dexto_connection_finish",
+            "dexto_subscriptions_list"
+        ],
+        "subscriptions sign-in": [
+            "dexto_subscriptions_list",
+            "dexto_connection_start",
+            "dexto_connection_wait",
+            "dexto_connection_finish"
+        ],
         "find": ["dexto_search", "dexto_route_get"],
         "docs search": ["dexto_docs_search"],
         "docs read": ["dexto_docs_read"],
@@ -118,6 +141,15 @@
         "workspace contacts unblock": ["dexto_contacts_unblock"],
         "workspace describe": [],
         "workspace drive put": ["dexto_upload_prepare", "dexto_drive"],
+        "workspace functions credential configure": ["dexto_function_credential_configure"],
+        "workspace functions deploy": ["dexto_upload_prepare", "dexto_function_deploy"],
+        "workspace functions get": ["dexto_function_get"],
+        "workspace functions invoke": ["dexto_function_invoke"],
+        "workspace functions list": ["dexto_functions_list"],
+        "workspace functions plan": ["dexto_function_plan"],
+        "workspace functions promote": ["dexto_function_promote"],
+        "workspace functions secret delete": ["dexto_function_secret_delete"],
+        "workspace mcp-servers import": ["dexto_mcp_server_import"],
         "workspace network list": ["dexto_network_threads_list"],
         "workspace network mark-read": ["dexto_network_thread_mark_read"],
         "workspace network read": ["dexto_network_thread_get"],
@@ -147,6 +179,7 @@
         "chat browser-profiles": ["dexto_chat_browser_profiles_list"],
         "chat follow": ["dexto_chat_follow"],
         "chat send": ["dexto_chat_send", "dexto_chat_follow"],
+        "chat continue": ["dexto_chat_continue"],
         "chat cancel": ["dexto_chat_cancel"],
         "chat fork": ["dexto_chat_fork"],
         "chat list": ["dexto_chat_list"],
@@ -188,6 +221,13 @@
         "cloud functions list": ["dexto_cloud_functions_list"],
         "cloud data-deletions list": ["dexto_cloud_data_deletions_list"],
         "cloud data-deletions get": ["dexto_cloud_data_deletions_get"],
+        "cloud environments list": ["dexto_cloud_environments_list"],
+        "cloud environments get": ["dexto_cloud_environments_get"],
+        "cloud environments create": ["dexto_cloud_environments_create"],
+        "cloud environments update": ["dexto_cloud_environments_update"],
+        "cloud environments rebuild": ["dexto_cloud_environments_rebuild"],
+        "cloud environments builds list": ["dexto_cloud_environments_builds_list"],
+        "cloud environments builds get": ["dexto_cloud_environments_builds_get"],
         "cloud sandboxes list": ["dexto_cloud_sandboxes_list"],
         "cloud sandboxes get": ["dexto_cloud_sandboxes_get"],
         "cloud sandboxes ls": ["dexto_cloud_sandboxes_ls"],
@@ -199,14 +239,31 @@
         "projects get": ["dexto_project_get"],
         "projects create": ["dexto_project_create"],
         "projects update": ["dexto_project_update"],
+        "projects archive": ["dexto_project_archive"],
+        "projects restore": ["dexto_project_restore"],
         "projects delete": ["dexto_project_delete"],
         "projects move": ["dexto_project_chat_move"],
         "projects start": ["dexto_project_chat_start"],
         "projects run": ["dexto_chat_send"],
         "projects recipes": ["dexto_automation_recipes_list"],
-        "projects install-recipe": ["dexto_automation_recipe_install"]
+        "projects install-recipe": ["dexto_automation_recipe_install"],
+        "projects tasks list": ["dexto_project_tasks_list"],
+        "projects tasks get": ["dexto_project_task_get"],
+        "projects tasks ask": ["dexto_project_task_ask"],
+        "projects instructions set": ["dexto_project_get", "dexto_drive"]
     },
-    "actionCommands": {},
+    "actionCommands": {
+        "workspace share organization": { "tool": "dexto_share", "actions": ["organization"] },
+        "workspace share people": { "tool": "dexto_share", "actions": ["people"] },
+        "workspace share unshare-organization": {
+            "tool": "dexto_share",
+            "actions": ["unshare_organization"]
+        },
+        "workspace share unshare-person": { "tool": "dexto_share", "actions": ["unshare_person"] },
+        "workspace gigs publish": { "tool": "dexto_gigs_posting", "actions": ["publish_gig"] },
+        "workspace share public": { "tool": "dexto_share", "actions": ["public"] },
+        "workspace share unshare-public": { "tool": "dexto_share", "actions": ["unshare_public"] }
+    },
     "localOnly": [
         {
             "command": "import list",
@@ -261,6 +318,26 @@
         {
             "command": "whoami",
             "reason": "Local sign-in, account selection, or local chat discovery; no hosted operation.",
+            "registry": "cloud"
+        },
+        {
+            "command": "admin login",
+            "reason": "Operator-only, staff operator API; workspace MCP must never grant credits (DEXTO-3888).",
+            "registry": "cloud"
+        },
+        {
+            "command": "admin logout",
+            "reason": "Operator-only, staff operator API; workspace MCP must never grant credits (DEXTO-3888).",
+            "registry": "cloud"
+        },
+        {
+            "command": "admin credits grant",
+            "reason": "Operator-only, staff operator API; workspace MCP must never grant credits (DEXTO-3888).",
+            "registry": "cloud"
+        },
+        {
+            "command": "admin credits list",
+            "reason": "Operator-only, staff operator API; workspace MCP must never grant credits (DEXTO-3888).",
             "registry": "cloud"
         }
     ],
@@ -537,7 +614,7 @@
         },
         {
             "tool": "dexto_gigs_posting",
-            "reason": "DEXTO-3398 (in progress) adds commands for the read actions; the write actions have none yet, so the tool stays here until every action has one."
+            "reason": "workspace gigs publish covers publish_gig (actionCommands) and DEXTO-3398 (in progress) adds the read actions; its other write actions have none yet, so the tool stays here until every action has one."
         },
         {
             "tool": "dexto_open",
@@ -545,10 +622,80 @@
         },
         {
             "tool": "dexto_share",
-            "reason": "workspace share public and unshare-public cover two actions (actionCommands); the organization and people actions have no command yet."
+            "reason": "The organization, person and public link actions have commands, but the public link commands take Drive files only; public links for the other supported kinds still need named coverage."
         }
     ],
     "pendingCli": [
+        {
+            "tool": "dexto_application_source_get",
+            "issue": "DEXTO-1112",
+            "reason": "Cloud slice lands first; `dexto applications source` follows in truffle-ai/dexto."
+        },
+        {
+            "tool": "dexto_automation_slack_destinations",
+            "issue": "DEXTO-3692",
+            "reason": "The Loops Slack destinations command follows upstream."
+        },
+        {
+            "tool": "dexto_chat_approval_answer",
+            "issue": "DEXTO-3690",
+            "reason": "The approvals commands follow upstream."
+        },
+        {
+            "tool": "dexto_chat_approvals_list",
+            "issue": "DEXTO-3690",
+            "reason": "The approvals commands follow upstream."
+        },
+        {
+            "tool": "dexto_contract_verify",
+            "issue": "DEXTO-4086",
+            "reason": "Cloud slice lands first; a `dexto skills verify` command for contract deliverables follows in truffle-ai/dexto."
+        },
+        {
+            "tool": "dexto_function_logs",
+            "issue": "DEXTO-3814",
+            "reason": "The Site and Function logs commands follow upstream."
+        },
+        {
+            "tool": "dexto_project_handoff",
+            "issue": "DEXTO-3567",
+            "reason": "Cloud slice lands first; `dexto projects handoff` follows in truffle-ai/dexto."
+        },
+        {
+            "tool": "dexto_site_logs",
+            "issue": "DEXTO-3814",
+            "reason": "The Site and Function logs commands follow upstream."
+        },
+        {
+            "tool": "dexto_site_visitor_describe",
+            "issue": "DEXTO-3798",
+            "reason": "The Site visitor commands follow upstream: acting on a Site as the person's own visitor."
+        },
+        {
+            "tool": "dexto_site_visitor_record_create",
+            "issue": "DEXTO-3798",
+            "reason": "The Site visitor commands follow upstream: acting on a Site as the person's own visitor."
+        },
+        {
+            "tool": "dexto_site_visitor_record_delete",
+            "issue": "DEXTO-3798",
+            "reason": "The Site visitor commands follow upstream: acting on a Site as the person's own visitor."
+        },
+        {
+            "tool": "dexto_site_visitor_record_update",
+            "issue": "DEXTO-3798",
+            "reason": "The Site visitor commands follow upstream: acting on a Site as the person's own visitor."
+        },
+        {
+            "tool": "dexto_site_visitor_records_list",
+            "issue": "DEXTO-3798",
+            "reason": "The Site visitor commands follow upstream: acting on a Site as the person's own visitor."
+        },
+        {
+            "tool": "dexto_site_visitor_tool_call",
+            "issue": "DEXTO-3798",
+            "reason": "The Site visitor commands follow upstream: acting on a Site as the person's own visitor."
+        },
         {
             "tool": "dexto_computer_port_link",
             "issue": "DEXTO-3103",
@@ -585,51 +732,6 @@
             "reason": "The Sites pull command follows upstream."
         },
         {
-            "tool": "dexto_cloud_environments_builds_get",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_builds_list",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_create",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_get",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_list",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_rebuild",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_cloud_environments_update",
-            "issue": "DEXTO-3384",
-            "reason": "Environment commands are being ported to main."
-        },
-        {
-            "tool": "dexto_subscription_update",
-            "issue": "DEXTO-2615",
-            "reason": "Cloud slice lands first; the subscriptions CLI command group follows (slice 1c)."
-        },
-        {
-            "tool": "dexto_subscriptions_list",
-            "issue": "DEXTO-2615",
-            "reason": "Cloud slice lands first; the subscriptions CLI command group follows (slice 1c)."
-        },
-        {
             "tool": "dexto_app_data_remove",
             "issue": "DEXTO-3779",
             "reason": "The apps remove-data command follows upstream."
@@ -653,46 +755,6 @@
             "tool": "dexto_feedback_submit",
             "issue": "DEXTO-3785",
             "reason": "The feedback submit command follows upstream."
-        },
-        {
-            "tool": "dexto_function_credential_configure",
-            "issue": "DEXTO-4078",
-            "reason": "The Function deploy, plan, promote and credential commands follow upstream."
-        },
-        {
-            "tool": "dexto_function_deploy",
-            "issue": "DEXTO-4078",
-            "reason": "The Function deploy, plan, promote and credential commands follow upstream."
-        },
-        {
-            "tool": "dexto_function_get",
-            "issue": "DEXTO-3487",
-            "reason": "The Functions list, get and invoke commands follow upstream."
-        },
-        {
-            "tool": "dexto_function_invoke",
-            "issue": "DEXTO-3487",
-            "reason": "The Functions list, get and invoke commands follow upstream."
-        },
-        {
-            "tool": "dexto_function_plan",
-            "issue": "DEXTO-4078",
-            "reason": "The Function deploy, plan, promote and credential commands follow upstream."
-        },
-        {
-            "tool": "dexto_function_promote",
-            "issue": "DEXTO-4078",
-            "reason": "The Function deploy, plan, promote and credential commands follow upstream."
-        },
-        {
-            "tool": "dexto_function_secret_delete",
-            "issue": "DEXTO-4078",
-            "reason": "The Function deploy, plan, promote and credential commands follow upstream."
-        },
-        {
-            "tool": "dexto_functions_list",
-            "issue": "DEXTO-3487",
-            "reason": "The Functions list, get and invoke commands follow upstream."
         },
         {
             "tool": "dexto_gpu_process_get",
@@ -750,11 +812,6 @@
             "reason": "The managed GPU read commands follow upstream."
         },
         {
-            "tool": "dexto_mcp_server_import",
-            "issue": "DEXTO-3488",
-            "reason": "The MCP server import command follows upstream."
-        },
-        {
             "tool": "dexto_site_collections_list",
             "issue": "DEXTO-3778",
             "reason": "The Site collections list command follows upstream."
@@ -768,6 +825,41 @@
             "tool": "dexto_site_promote",
             "issue": "DEXTO-3485",
             "reason": "The Site get and promote commands follow upstream."
+        },
+        {
+            "tool": "dexto_accounts_status",
+            "issue": "DEXTO-4396",
+            "reason": "A dedicated account status command follows upstream."
+        },
+        {
+            "tool": "dexto_issue_comment",
+            "issue": "DEXTO-4061",
+            "reason": "The issues commands follow upstream."
+        },
+        {
+            "tool": "dexto_issue_create",
+            "issue": "DEXTO-4061",
+            "reason": "The issues commands follow upstream."
+        },
+        {
+            "tool": "dexto_issue_list",
+            "issue": "DEXTO-4061",
+            "reason": "The issues commands follow upstream."
+        },
+        {
+            "tool": "dexto_issue_projects",
+            "issue": "DEXTO-4061",
+            "reason": "The issues commands follow upstream."
+        },
+        {
+            "tool": "dexto_issue_read",
+            "issue": "DEXTO-4061",
+            "reason": "The issues commands follow upstream."
+        },
+        {
+            "tool": "dexto_resolve",
+            "issue": "DEXTO-4061",
+            "reason": "The CLI resolve command follows with the issues commands."
         }
     ]
 }
