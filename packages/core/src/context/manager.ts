@@ -19,7 +19,7 @@ import {
     estimateContextTokens,
     estimateMessagesTokens,
     isBinaryMediaMimeType,
-    buildPrunedToolResultPlaceholder,
+    prepareModelVisibleMessages,
     pickMessagesById,
     pickToolResults,
 } from './utils.js';
@@ -47,14 +47,6 @@ export type PreparedHistoryResult = {
         prunedToolCount: number;
     };
 };
-
-function isVisibleInPreparedHistory(message: InternalMessage): boolean {
-    if (message.role !== 'assistant') {
-        return true;
-    }
-
-    return message.assistantOutput.status === 'complete';
-}
 
 /**
  * Manages conversation history and provides message formatting capabilities for the LLM context.
@@ -565,44 +557,17 @@ export class ContextManager<TMessage = unknown> {
         originalCount: number;
         source: string;
     }): PreparedHistoryResult {
-        const visibleToolCallIds = new Set<string>();
-        let history = input.history.filter((message) => {
-            const isVisible = isVisibleInPreparedHistory(message);
-            if (isVisible && message.role === 'assistant') {
-                for (const toolCall of message.toolCalls ?? []) {
-                    visibleToolCallIds.add(toolCall.id);
-                }
-            }
-            return isVisible;
-        });
-
-        history = history.filter((message) => {
-            return message.role !== 'tool' || visibleToolCallIds.has(message.toolCallId);
-        });
-        const filteredCount = history.length;
+        const {
+            messages: history,
+            filteredCount,
+            prunedToolCount,
+        } = prepareModelVisibleMessages(input.history);
 
         if (filteredCount < input.originalCount) {
             this.logger.debug(
                 `${input.source}: reduced from ${input.originalCount} to ${filteredCount} model-visible messages`
             );
         }
-
-        let prunedToolCount = 0;
-        history = history.map((msg) => {
-            if (msg.role === 'tool' && msg.compactedAt) {
-                prunedToolCount++;
-                return {
-                    ...msg,
-                    content: [
-                        {
-                            type: 'text' as const,
-                            text: buildPrunedToolResultPlaceholder(msg.toolCallId),
-                        },
-                    ],
-                };
-            }
-            return msg;
-        });
 
         if (prunedToolCount > 0) {
             this.logger.debug(
