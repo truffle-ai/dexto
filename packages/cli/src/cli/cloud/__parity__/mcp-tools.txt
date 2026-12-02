@@ -1578,7 +1578,10 @@
     },
     {
       "inputSchema": {
-        "properties": {}
+        "properties": {
+          "cursor": {},
+          "limit": {}
+        }
       },
       "name": "dexto_direct_conversations_list"
     },
@@ -2156,15 +2159,21 @@
     {
       "inputSchema": {
         "properties": {
+          "about": {},
           "context": {},
+          "evidence": {},
           "group": {},
+          "kind": {},
+          "optionDetails": {},
           "options": {},
           "project": {},
           "question": {},
+          "recommendWhy": {},
           "recommendedOption": {},
           "requestId": {},
           "section": {},
-          "task": {}
+          "task": {},
+          "unblocks": {}
         }
       },
       "name": "dexto_project_task_ask"
