@@ -3,6 +3,14 @@
     {
       "inputSchema": {
         "properties": {
+          "sessionId": {}
+        }
+      },
+      "name": "dexto_accounts_status"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "limit": {}
         }
       },
@@ -578,7 +586,8 @@
           "idempotencyKey": {},
           "message": {},
           "model": {},
-          "sessionId": {}
+          "sessionId": {},
+          "sourceId": {}
         }
       },
       "name": "dexto_chat_continue"
@@ -654,6 +663,7 @@
           "cursor": {},
           "importedFrom": {},
           "limit": {},
+          "project": {},
           "query": {},
           "status": {}
         }
@@ -711,6 +721,7 @@
           "model": {},
           "queue": {},
           "sessionId": {},
+          "sourceId": {},
           "uploads": {}
         }
       },
@@ -738,6 +749,7 @@
           "model": {},
           "repository": {},
           "route": {},
+          "sourceId": {},
           "title": {},
           "uploads": {},
           "wait": {}
@@ -1832,6 +1844,49 @@
     {
       "inputSchema": {
         "properties": {
+          "body": {},
+          "issue": {},
+          "reopen": {}
+        }
+      },
+      "name": "dexto_issue_comment"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "body": {},
+          "project": {},
+          "projectOnly": {},
+          "title": {}
+        }
+      },
+      "name": "dexto_issue_create"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {}
+        }
+      },
+      "name": "dexto_issue_list"
+    },
+    {
+      "inputSchema": {
+        "properties": {}
+      },
+      "name": "dexto_issue_projects"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "issue": {}
+        }
+      },
+      "name": "dexto_issue_read"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "kind": {},
           "listingId": {}
         }
@@ -2023,6 +2078,7 @@
           "project": {},
           "repository": {},
           "route": {},
+          "sourceId": {},
           "title": {}
         }
       },
@@ -2100,16 +2156,57 @@
     {
       "inputSchema": {
         "properties": {
+          "context": {},
+          "group": {},
+          "options": {},
+          "project": {},
+          "question": {},
+          "recommendedOption": {},
+          "requestId": {},
+          "section": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_task_ask"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_task_get"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {}
+        }
+      },
+      "name": "dexto_project_tasks_list"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "acceptsIssues": {},
+          "addAgents": {},
           "color": {},
+          "confirm": {},
           "coordinatorDailyChatCap": {},
           "coordinatorStartPolicy": {},
           "description": {},
+          "handle": {},
           "icon": {},
           "ignoredChecks": {},
+          "issueNote": {},
           "name": {},
           "pinned": {},
           "project": {},
-          "quietDays": {}
+          "quietDays": {},
+          "removeAgents": {},
+          "repository": {},
+          "workingSlotCap": {}
         }
       },
       "name": "dexto_project_update"
@@ -2123,6 +2220,14 @@
         }
       },
       "name": "dexto_projects_list"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "address": {}
+        }
+      },
+      "name": "dexto_resolve"
     },
     {
       "inputSchema": {
@@ -2273,6 +2378,7 @@
       "inputSchema": {
         "properties": {
           "collection": {},
+          "expectedVersion": {},
           "recordId": {},
           "siteId": {},
           "value": {}
@@ -2322,6 +2428,7 @@
       "inputSchema": {
         "properties": {
           "collection": {},
+          "expectedVersion": {},
           "recordId": {},
           "site": {},
           "value": {}

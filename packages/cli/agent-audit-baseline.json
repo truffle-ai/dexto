@@ -35,6 +35,69 @@
     "examples": false
   },
   {
+    "command": "admin access get",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin access grant",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin access list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin access revoke",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin credits grant",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin credits list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin login",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin logout",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin users find",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "applications create",
     "json": true,
     "dryRun": true,
@@ -1652,6 +1715,27 @@
     "examples": true
   },
   {
+    "command": "workspace functions get",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": false
+  },
+  {
+    "command": "workspace functions invoke",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": false
+  },
+  {
+    "command": "workspace functions list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": false
+  },
+  {
     "command": "workspace functions plan",
     "json": true,
     "dryRun": false,
@@ -1674,6 +1758,13 @@
   },
   {
     "command": "workspace gigs publish",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace mcp-servers import",
     "json": true,
     "dryRun": true,
     "nonInteractiveFlag": true,
@@ -1729,6 +1820,13 @@
     "examples": true
   },
   {
+    "command": "workspace share public",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "workspace share received",
     "json": true,
     "dryRun": false,
@@ -1747,6 +1845,13 @@
     "json": true,
     "dryRun": true,
     "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace share unshare-public",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
     "examples": true
   },
   {

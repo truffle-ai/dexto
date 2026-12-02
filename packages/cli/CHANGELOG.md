@@ -1,5 +1,77 @@
 # dexto
 
+## 2.15.0
+
+### Minor Changes
+
+- 58728a1: Add `dexto workspace share public <file_id>` to turn on a public link for a Drive file you own, returning its link and a ready download command (asks first; `--yes` when nobody can be asked), and `dexto workspace share unshare-public <file_id>` to turn it off.
+
+## 2.14.1
+
+### Patch Changes
+
+- bc4bf99: Add a CLI command to import a selected remote MCP server using OAuth or a saved Vault reference, and allow sign-in to request the import scope.
+- Updated dependencies [bc4bf99]
+    - @dexto/agent-management@1.22.2
+    - @dexto/analytics@1.22.2
+    - @dexto/image-local@1.22.2
+    - @dexto/image-logger-agent@1.22.2
+    - @dexto/tui@1.22.2
+    - @dexto/client-sdk@1.22.2
+    - @dexto/core@1.22.2
+    - @dexto/storage@1.22.2
+    - @dexto/llm@1.22.2
+    - @dexto/agent-config@1.22.2
+    - @dexto/cloud-client@1.22.2
+    - @dexto/registry@1.22.2
+
+## 2.14.0
+
+### Minor Changes
+
+- d12c5fd: Add `dexto workspace functions list`, `get` and `invoke` to list the managed Functions you can reach, read one you own, and invoke one through Dexto's proxy (DEXTO-3487). `functions:invoke` joins `CLI_LOGIN_SCOPES`.
+
+### Patch Changes
+
+- Updated dependencies [e7383ce]
+- Updated dependencies [d12c5fd]
+    - @dexto/core@1.22.1
+    - @dexto/tui@1.22.1
+    - @dexto/agent-management@1.22.1
+    - @dexto/agent-config@1.22.1
+    - @dexto/analytics@1.22.1
+    - @dexto/client-sdk@1.22.1
+    - @dexto/image-local@1.22.1
+    - @dexto/image-logger-agent@1.22.1
+    - @dexto/storage@1.22.1
+    - @dexto/llm@1.22.1
+    - @dexto/cloud-client@1.22.1
+    - @dexto/registry@1.22.1
+
+## 2.13.0
+
+### Minor Changes
+
+- dfeb7d4: Operators sign in once to the admin MCP with `dexto admin login` (`--credits` adds credit grants) and manage per-person early access with `dexto admin access list|get|grant|revoke` and find people with `dexto admin users find`, each calling one admin MCP tool.
+- dfeb7d4: Add a separately authorized operator CLI for bounded credit grants and grant history.
+
+### Patch Changes
+
+- Updated dependencies [dfeb7d4]
+- Updated dependencies [dfeb7d4]
+    - @dexto/agent-management@1.22.0
+    - @dexto/cloud-client@1.22.0
+    - @dexto/analytics@1.22.0
+    - @dexto/image-local@1.22.0
+    - @dexto/image-logger-agent@1.22.0
+    - @dexto/tui@1.22.0
+    - @dexto/client-sdk@1.22.0
+    - @dexto/core@1.22.0
+    - @dexto/storage@1.22.0
+    - @dexto/llm@1.22.0
+    - @dexto/agent-config@1.22.0
+    - @dexto/registry@1.22.0
+
 ## 2.12.2
 
 ### Patch Changes

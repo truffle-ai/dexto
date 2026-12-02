@@ -1,5 +1,40 @@
 # @dexto/agent-management
 
+## 1.22.2
+
+### Patch Changes
+
+- bc4bf99: Add a CLI command to import a selected remote MCP server using OAuth or a saved Vault reference, and allow sign-in to request the import scope.
+    - @dexto/core@1.22.2
+    - @dexto/llm@1.22.2
+    - @dexto/agent-config@1.22.2
+    - @dexto/tools-builtins@1.22.2
+
+## 1.22.1
+
+### Patch Changes
+
+- d12c5fd: Add `dexto workspace functions list`, `get` and `invoke` to list the managed Functions you can reach, read one you own, and invoke one through Dexto's proxy (DEXTO-3487). `functions:invoke` joins `CLI_LOGIN_SCOPES`.
+- Updated dependencies [e7383ce]
+    - @dexto/core@1.22.1
+    - @dexto/agent-config@1.22.1
+    - @dexto/tools-builtins@1.22.1
+    - @dexto/llm@1.22.1
+
+## 1.22.0
+
+### Minor Changes
+
+- dfeb7d4: Operators sign in once to the admin MCP with `dexto admin login` (`--credits` adds credit grants) and manage per-person early access with `dexto admin access list|get|grant|revoke` and find people with `dexto admin users find`, each calling one admin MCP tool.
+- dfeb7d4: Add a separately authorized operator CLI for bounded credit grants and grant history.
+
+### Patch Changes
+
+- @dexto/core@1.22.0
+- @dexto/llm@1.22.0
+- @dexto/agent-config@1.22.0
+- @dexto/tools-builtins@1.22.0
+
 ## 1.21.6
 
 ### Patch Changes
