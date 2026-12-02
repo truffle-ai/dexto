@@ -43,7 +43,14 @@ const AskSchema = z
             .nullable(),
     })
     .passthrough();
-const TaskDetailSchema = z.object({ task: TaskSchema, asks: z.array(AskSchema) }).passthrough();
+const TaskDetailSchema = z
+    .object({
+        task: TaskSchema.extend({
+            openAsk: z.object({ id: z.string(), text: z.string() }).passthrough().nullable(),
+        }),
+        asks: z.array(AskSchema),
+    })
+    .passthrough();
 /** The ask as filed: the call needs only projects:write, so it returns no task or answer. */
 const AskResultSchema = z
     .object({

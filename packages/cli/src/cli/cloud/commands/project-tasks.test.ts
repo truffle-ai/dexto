@@ -165,6 +165,26 @@ describe('projects tasks over the Dexto MCP', () => {
         expect(output().asks).toEqual([answered]);
     });
 
+    it('shows a task with an open worker ask', async () => {
+        const workerAsk = {
+            id: 'worker-ask',
+            text: 'Can I proceed?',
+            sessionId: 'session-1',
+            decision: null,
+        };
+        replies = [
+            {
+                task: { ...task, openAsk: workerAsk },
+                description: '',
+                entries: [],
+                verifications: [],
+                asks: [],
+            },
+        ];
+        expect(await cli('projects', 'tasks', 'get', PROJECT_ID, TASK_ID), stderr).toBe(0);
+        expect(output().task.openAsk).toEqual(workerAsk);
+    });
+
     it('checks the task id and the read permission before calling the server', async () => {
         expect(await cli('projects', 'tasks', 'get', PROJECT_ID, 'TASK-7')).toBe(2);
         expect(stderr).toContain('projects tasks list');
