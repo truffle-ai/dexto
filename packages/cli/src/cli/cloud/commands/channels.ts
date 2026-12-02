@@ -215,7 +215,7 @@ export async function sendConversationMessage(
         context.output.note(`Request key: ${call.requestKey}`);
         context.output.note(
             tool === 'dexto_direct_message_send'
-                ? 'If an older server handled the send, check the conversation before retrying after a new sign-in.'
+                ? 'If an older server handled the send, check the conversation before retrying after a new sign-in. Never reuse the key for another destination.'
                 : 'If an older server handled the send, check the destination before retrying after a new sign-in.'
         );
     }

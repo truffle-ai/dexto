@@ -332,6 +332,7 @@ describe('dexto messages over the Dexto MCP', () => {
         terminal = true;
         expect(await cli('messages', 'send', '--help'), stderr).toBe(0);
         expect(stdout).toContain('older server');
+        expect(stdout).toContain('another destination');
         stdout = '';
         await signIn(['messages:write']);
         replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
@@ -341,6 +342,7 @@ describe('dexto messages over the Dexto MCP', () => {
         ).toBe(0);
         expect(stderr).toContain('older server');
         expect(stderr).toContain('check the conversation');
+        expect(stderr).toContain('another destination');
         expect(stdout).not.toContain('without sending twice');
     });
 
