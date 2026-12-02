@@ -300,8 +300,8 @@ describe('dexto messages over the Dexto MCP', () => {
                 '  On it.  ',
                 '--thread',
                 ROOT_ID,
-                '--as',
-                'user',
+                '--request-key',
+                'send-once',
                 '--yes'
             ),
             stderr
@@ -315,7 +315,6 @@ describe('dexto messages over the Dexto MCP', () => {
                 conversationId: CONVERSATION_ID,
                 text: '  On it.  ',
                 requestKey,
-                sendAs: 'user',
                 threadRootMessageId: ROOT_ID,
                 confirm: true,
             },
@@ -327,6 +326,62 @@ describe('dexto messages over the Dexto MCP', () => {
             requestKey,
         });
         expect(stderr).toBe('');
+    });
+
+    it('does not prompt or send in JSON mode without --yes, even at a terminal', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let prompted = false;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async () => {
+                    prompted = true;
+                    return 'yes';
+                },
+            },
+        };
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+        expect(
+            await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--request-key', 'known', '--json')
+        ).toBe(4);
+        expect(prompted).toBe(false);
+        expect(calls).toEqual([]);
+    });
+
+    it('does not offer a Project sender through the personal MCP connection', async () => {
+        await signIn(['messages:write']);
+        expect(
+            await cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'Hi',
+                '--as',
+                'origin',
+                '--request-key',
+                'known',
+                '--yes'
+            )
+        ).toBe(2);
+        expect(calls).toEqual([]);
+    });
+
+    it('requires a caller-known retry key before a JSON send', async () => {
+        await signIn(['messages:write']);
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--yes')).toBe(2);
+        const error = JSON.parse(stderr).error;
+        expect(error.message).toContain('--request-key');
+        expect(typeof error.details.requestKey).toBe('string');
+        expect(error.fix).toContain(error.details.requestKey);
+        expect(calls).toEqual([]);
+    });
+
+    it('can suggest a retry key in a dry run without sending', async () => {
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--dry-run')).toBe(0);
+        expect(typeof output().arguments.requestKey).toBe('string');
+        expect(calls).toEqual([]);
     });
 
     it('shows the exact send details before interactive consent', async () => {
@@ -344,22 +399,40 @@ describe('dexto messages over the Dexto MCP', () => {
             },
         };
         replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
-        expect(
-            await cli(
-                'messages',
-                'send',
-                CONVERSATION_ID,
-                '  Hi\n',
-                '--thread',
-                ROOT_ID,
-                '--as',
-                'user'
-            )
-        ).toBe(0);
+        expect(await cli('messages', 'send', CONVERSATION_ID, '  Hi\n', '--thread', ROOT_ID)).toBe(
+            0
+        );
         expect(question).toContain(CONVERSATION_ID);
         expect(question).toContain(ROOT_ID);
-        expect(question).toContain('user');
+        expect(question).toContain('Sender: you');
         expect(question).toContain(JSON.stringify('  Hi\n'));
+    });
+
+    it('refuses a developer key before consent, even if a person signs in during the prompt', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let switched = false;
+        const originalResolve = host.resolveConnection;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async () => {
+                    switched = true;
+                    return 'yes';
+                },
+            },
+            resolveConnection: async (overrides) => {
+                const resolved = await originalResolve(overrides);
+                return !switched && resolved?.kind === 'oauth'
+                    ? { ...resolved, kind: 'api_key' as const }
+                    : resolved;
+            },
+        };
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi')).toBe(3);
+        expect(switched).toBe(false);
+        expect(calls).toEqual([]);
     });
 
     it('refuses a send if the account changes while consent is open', async () => {
@@ -434,7 +507,17 @@ describe('dexto messages over the Dexto MCP', () => {
                 },
             },
         ];
-        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--yes')).not.toBe(0);
+        expect(
+            await cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'Hi',
+                '--request-key',
+                'blocked',
+                '--yes'
+            )
+        ).not.toBe(0);
         expect(calls).toHaveLength(1);
         expect(JSON.parse(stderr).error).toMatchObject({
             code: 'failed',

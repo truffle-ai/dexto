@@ -4,13 +4,14 @@ import { randomUUID } from 'node:crypto';
 
 import { z } from 'zod';
 
-import { requireConsent } from '../../interaction.js';
+import { requireConsent, rerunWith } from '../../interaction.js';
 import { CommandFailure } from '../../failure.js';
 import {
     argument,
     choiceOption,
     flag,
     integerOption,
+    signInCommand,
     stringOption,
     UsageError,
     YES_OPTION,
@@ -174,10 +175,11 @@ export async function sendConversationMessage(
     if (text.trim().length === 0) throw new UsageError('The message is empty.');
     const sendAs = choiceOption(input, 'as', SEND_AS);
     const thread = stringOption(input, 'thread');
+    const requestKey = stringOption(input, 'request-key');
     const call = {
         ...target,
         text,
-        requestKey: stringOption(input, 'request-key') ?? randomUUID(),
+        requestKey: requestKey ?? randomUUID(),
         ...(sendAs === undefined ? {} : { sendAs }),
         ...(thread === undefined ? {} : { threadRootMessageId: thread }),
     };
@@ -186,13 +188,28 @@ export async function sendConversationMessage(
             { dryRun: true, tool, arguments: call },
             `Would send ${text.length} characters to ${named}.`
         );
-    await context.connection({ pin: true });
+    const connection = await context.connection({ pin: true });
+    if (tool === 'dexto_direct_message_send' && connection.kind !== 'oauth')
+        throw new CommandFailure(
+            'needs_sign_in',
+            'Direct messages need your personal sign-in; a developer key cannot send them.',
+            signInCommand(context, ['messages:write'])
+        );
     await requireLoginScopes(context, ['messages:write']);
+    const sender =
+        tool === 'dexto_direct_message_send' ? 'you, with Dexto attribution' : (sendAs ?? 'origin');
     await requireConsent(
-        context,
+        context.output.json ? { ...context, runtime: { prompt: null } } : context,
         flag(input, 'yes'),
-        `${question}\nMessage: ${JSON.stringify(text)}\nThread: ${thread ?? 'none'}\nSender: ${sendAs ?? 'origin'}`
+        `${question}\nMessage: ${JSON.stringify(text)}\nThread: ${thread ?? 'none'}\nSender: ${sender}`
     );
+    if (tool === 'dexto_direct_message_send' && context.output.json && requestKey === undefined)
+        throw new CommandFailure(
+            'invalid_input',
+            'Pass --request-key with a unique key for this send so it can be retried safely.',
+            rerunWith(context, '--request-key', call.requestKey),
+            { requestKey: call.requestKey }
+        );
     // Said before the call, so a lost response can still be retried without sending twice.
     if (!context.output.json) context.output.note(`Request key: ${call.requestKey}`);
     let sent: z.output<typeof SentSchema>;

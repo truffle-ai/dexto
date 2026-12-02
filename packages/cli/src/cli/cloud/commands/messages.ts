@@ -72,10 +72,19 @@ const read: Command = {
 
 const send: Command = {
     arguments: '<conversation_id> <text>',
-    options: SEND_OPTIONS,
+    options: {
+        thread: SEND_OPTIONS.thread,
+        'request-key': {
+            ...SEND_OPTIONS['request-key'],
+            description:
+                'A unique key for this exact send. Required with --json so interrupted sends can be retried; reuse it for retries.',
+        },
+        'dry-run': SEND_OPTIONS['dry-run'],
+        yes: SEND_OPTIONS.yes,
+    },
     path: ['messages', 'send'],
     summary:
-        'Send this exact text (or - for stdin) to one of your direct conversations. Dexto checks blocks and membership before sending. Example: dexto messages send "$CONVERSATION_ID" "On it." --yes',
+        'Send this exact text (or - for stdin) as you, with Dexto attribution, to one of your direct conversations. Dexto checks blocks and membership first. Example: dexto messages send "$CONVERSATION_ID" "On it." --request-key "$REQUEST_KEY" --yes --json',
     async run(context, input) {
         const conversationId = argument(input, 0, 'conversation_id');
         await sendConversationMessage(
