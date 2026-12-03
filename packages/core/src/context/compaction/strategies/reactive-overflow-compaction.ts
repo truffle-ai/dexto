@@ -499,7 +499,11 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
                     content = '[no content]';
                 }
 
-                if (content.length > 2000) {
+                // A summary being folded into a new one is kept whole: what it holds is not
+                // anywhere else.
+                const isSummary =
+                    msg.metadata?.isSummary === true || msg.metadata?.isSessionSummary === true;
+                if (!isSummary && content.length > 2000) {
                     content = content.slice(0, 2000) + '... [truncated]';
                 }
 

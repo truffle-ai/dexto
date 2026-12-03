@@ -70,6 +70,11 @@ function createSummaryMessage(
     };
 }
 
+/** The messages with ids, as a context manager stores them. */
+function withIds(messages: InternalMessage[]): InternalMessage[] {
+    return messages.map((message, index) => ({ ...message, id: `message-${index}` }));
+}
+
 describe('ReactiveOverflowCompactionStrategy', () => {
     const logger = createMockLogger();
     let strategy: ReactiveOverflowCompactionStrategy;
@@ -241,7 +246,7 @@ describe('ReactiveOverflowCompactionStrategy', () => {
             } as Awaited<ReturnType<typeof generateText>>);
 
             // A manual compaction's summary is stored after the turns it kept (Q2 and Q3).
-            const history: InternalMessage[] = [
+            const history: InternalMessage[] = withIds([
                 createUserMessage('Q1 the launch code is PELICAN-42', 1000),
                 createAssistantMessage('A1', 1001),
                 createUserMessage('Q2', 1002),
@@ -255,7 +260,7 @@ describe('ReactiveOverflowCompactionStrategy', () => {
                 createAssistantMessage('A5', 2003),
                 createUserMessage('Q6', 2004),
                 createAssistantMessage('A6', 2005),
-            ];
+            ]);
 
             const result = await strategy.compact(history, createContext());
 
@@ -277,6 +282,32 @@ describe('ReactiveOverflowCompactionStrategy', () => {
                 [{ type: 'text', text: 'Q6' }],
                 [{ type: 'text', text: 'A6' }],
             ]);
+        });
+
+        it('passes a long existing summary whole, never cut like a long message', async () => {
+            mockGenerateText.mockResolvedValue({
+                text: '<session_compaction>New summary</session_compaction>',
+            } as Awaited<ReturnType<typeof generateText>>);
+            const longSummary = `${'context '.repeat(1000)}the launch code is PELICAN-42`;
+
+            const history: InternalMessage[] = withIds([
+                createUserMessage('Q1', 1000),
+                createAssistantMessage('A1', 1001),
+                createSummaryMessage(longSummary, 2, 1002),
+                createUserMessage('Q2', 2000),
+                createAssistantMessage('A2', 2001),
+                createUserMessage('Q3', 2002),
+                createAssistantMessage('A3', 2003),
+                createUserMessage('Q4', 2004),
+                createAssistantMessage('A4', 2005),
+            ]);
+
+            const result = await strategy.compact(history, createContext());
+
+            expect(result).toHaveLength(1);
+            expect(mockGenerateText.mock.calls[0]?.[0]?.prompt).toContain(
+                'the launch code is PELICAN-42'
+            );
         });
 
         it('should skip re-compaction if few messages after existing summary', async () => {
