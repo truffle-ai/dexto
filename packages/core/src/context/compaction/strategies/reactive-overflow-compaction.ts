@@ -2,6 +2,7 @@ import { generateText, type LanguageModel } from 'ai';
 import type { InternalMessage, ToolCall } from '../../types.js';
 import { isAssistantMessage, isToolMessage } from '../../types.js';
 import type { Logger } from '../../../logger/v2/types.js';
+import { filterCompacted } from '../../utils.js';
 import { isOverflow, type ModelLimits } from '../overflow.js';
 import type { CompactionRuntimeContext, CompactionSettings, CompactionStrategy } from '../types.js';
 
@@ -170,15 +171,21 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
         }
 
         if (existingSummaryIndex !== -1) {
-            // There's already a summary - only consider messages AFTER it
-            const messagesAfterSummary = history.slice(existingSummaryIndex + 1);
+            const newMessages = history.length - existingSummaryIndex - 1;
 
             // If there are very few messages after the summary, skip compaction
             // (nothing meaningful to re-summarize)
-            if (messagesAfterSummary.length <= 4) {
+            if (newMessages <= 4) {
                 logger.debug(
-                    `ReactiveOverflowCompactionStrategy: Only ${messagesAfterSummary.length} messages after existing summary, skipping re-compaction`
+                    `ReactiveOverflowCompactionStrategy: Only ${newMessages} messages after existing summary, skipping re-compaction`
                 );
+                return [];
+            }
+
+            // Work on what the model sees now: the summary, then the messages it kept and those
+            // since. Older messages are already in the summary.
+            const [existingSummary, ...messagesAfterSummary] = filterCompacted(history);
+            if (existingSummary === undefined) {
                 return [];
             }
 
@@ -187,12 +194,10 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
                     `working with ${messagesAfterSummary.length} messages after it`
             );
 
-            // Re-run compaction on the subset after the summary
-            // This prevents cascading summaries of summaries
             return this.compactSubset(
+                existingSummary,
                 messagesAfterSummary,
                 history,
-                existingSummaryIndex,
                 model,
                 logger
             );
@@ -244,13 +249,14 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
 
     /**
      * Handle re-compaction when there's already a summary in history.
-     * Only summarizes messages AFTER the existing summary, preventing
-     * cascading summaries of summaries.
+     * The new summary replaces the existing one, so it summarizes the existing summary together
+     * with the messages after it that are not kept: what only the existing summary still holds
+     * (the chat before the first compaction) carries over into the new one.
      */
     private async compactSubset(
+        existingSummary: InternalMessage,
         messagesAfterSummary: readonly InternalMessage[],
         fullHistory: readonly InternalMessage[],
-        existingSummaryIndex: number,
         model: LanguageModel,
         logger: Logger
     ): Promise<InternalMessage[]> {
@@ -269,8 +275,13 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
             `ReactiveOverflowCompactionStrategy (re-compact): Summarizing ${toSummarize.length} messages after existing summary, keeping ${toKeep.length}`
         );
 
-        // Generate summary
-        const summary = await this.generateSummary(toSummarize, currentTaskMessage, model, logger);
+        // Generate summary, starting from the existing one
+        const summary = await this.generateSummary(
+            [existingSummary, ...toSummarize],
+            currentTaskMessage,
+            model,
+            logger
+        );
         if (summary === null) {
             return [];
         }
@@ -279,7 +290,9 @@ export class ReactiveOverflowCompactionStrategy implements CompactionStrategy {
         // originalMessageCount is an index into this compaction's input: the full history for a
         // manual compaction, the model history for an overflow one. Readers that haven't upgraded
         // still use it; filterCompacted() cuts at firstPreservedMessageId instead.
-        const absoluteOriginalMessageCount = existingSummaryIndex + 1 + toSummarize.length;
+        const firstKept = toKeep[0];
+        const absoluteOriginalMessageCount =
+            firstKept === undefined ? fullHistory.length : fullHistory.indexOf(firstKept);
 
         const summaryMessage: InternalMessage = {
             role: 'assistant',

@@ -204,7 +204,7 @@ describe('ReactiveOverflowCompactionStrategy', () => {
     });
 
     describe('compact() - re-compaction with existing summary', () => {
-        it('should detect existing summary and only summarize messages after it', async () => {
+        it('summarizes the existing summary with the messages after it, never what it replaced', async () => {
             mockGenerateText.mockResolvedValue({
                 text: '<session_compaction>New summary</session_compaction>',
             } as Awaited<ReturnType<typeof generateText>>);
@@ -225,6 +225,58 @@ describe('ReactiveOverflowCompactionStrategy', () => {
 
             expect(result).toHaveLength(1);
             expect(result[0]?.metadata?.isRecompaction).toBe(true);
+            // The new summary replaces the existing one, so it is written from it.
+            expect(mockGenerateText).toHaveBeenCalledTimes(1);
+            const prompt = mockGenerateText.mock.calls[0]?.[0]?.prompt;
+            expect(prompt).toContain('ASSISTANT: Previous summary');
+            expect(prompt).toContain('Question after summary 1');
+            expect(prompt).not.toContain('Very old question');
+            // The last two turns are kept, not summarized.
+            expect(prompt).not.toContain('Answer after summary 2');
+        });
+
+        it('summarizes the messages the existing summary kept, which the model still sees', async () => {
+            mockGenerateText.mockResolvedValue({
+                text: '<session_compaction>New summary</session_compaction>',
+            } as Awaited<ReturnType<typeof generateText>>);
+
+            // A manual compaction's summary is stored after the turns it kept (Q2 and Q3).
+            const history: InternalMessage[] = [
+                createUserMessage('Q1 the launch code is PELICAN-42', 1000),
+                createAssistantMessage('A1', 1001),
+                createUserMessage('Q2', 1002),
+                createAssistantMessage('A2', 1003),
+                createUserMessage('Q3', 1004),
+                createAssistantMessage('A3', 1005),
+                createSummaryMessage('First summary: the launch code is PELICAN-42', 2, 1006),
+                createUserMessage('Q4', 2000),
+                createAssistantMessage('A4', 2001),
+                createUserMessage('Q5', 2002),
+                createAssistantMessage('A5', 2003),
+                createUserMessage('Q6', 2004),
+                createAssistantMessage('A6', 2005),
+            ];
+
+            const result = await strategy.compact(history, createContext());
+
+            expect(result).toHaveLength(1);
+            const prompt = mockGenerateText.mock.calls[0]?.[0]?.prompt;
+            expect(prompt).toContain('ASSISTANT: First summary: the launch code is PELICAN-42');
+            for (const kept of ['USER: Q2', 'ASSISTANT: A3', 'USER: Q4', 'ASSISTANT: A4']) {
+                expect(prompt).toContain(kept);
+            }
+            expect(prompt).not.toContain('Q1 the launch code');
+            expect(prompt).not.toContain('Q5');
+
+            // The model now sees the new summary and the last two turns, each once.
+            const filtered = filterCompacted([...history, result[0]!]);
+            expect(filtered.map((message) => message.content)).toEqual([
+                result[0]?.content,
+                [{ type: 'text', text: 'Q5' }],
+                [{ type: 'text', text: 'A5' }],
+                [{ type: 'text', text: 'Q6' }],
+                [{ type: 'text', text: 'A6' }],
+            ]);
         });
 
         it('should skip re-compaction if few messages after existing summary', async () => {
@@ -611,7 +663,9 @@ describe('ReactiveOverflowCompactionStrategy', () => {
 
             const result = await strategy.compact(history, createContext());
 
-            expect(mockGenerateText).toHaveBeenCalledTimes(2);
+            // The existing summary, the code word and its answer; then halves until the summary
+            // alone fails.
+            expect(mockGenerateText).toHaveBeenCalledTimes(3);
             expect(result).toEqual([]);
         });
     });
