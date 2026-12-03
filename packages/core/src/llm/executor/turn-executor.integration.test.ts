@@ -3195,6 +3195,57 @@ describe('TurnExecutor Integration Tests', () => {
             );
         });
 
+        it('requires the named tool when the host asks for it on a step', async () => {
+            toolManager.addTools([replyTool()]);
+            vi.mocked(streamText).mockImplementationOnce(() => replyStep('call-final', 'done'));
+            await contextManager.addUserMessage([{ type: 'text', text: 'Answer me' }]);
+            await executorWith({ requiresToolCall: async () => ({ toolName: 'reply' }) }).execute(
+                { mcpManager },
+                true
+            );
+            expect(vi.mocked(streamText).mock.calls[0]?.[0].toolChoice).toEqual({
+                type: 'tool',
+                toolName: 'reply',
+            });
+        });
+
+        it('requires a named tool only after the host continues a text-only turn', async () => {
+            let reminded = false;
+            toolManager.addTools([replyTool()]);
+            vi.mocked(streamText)
+                .mockImplementationOnce(() => textStep('Private working answer.'))
+                .mockImplementationOnce(() => replyStep('call-final', 'done'));
+            await contextManager.addUserMessage([{ type: 'text', text: 'Answer me' }]);
+            await executorWith({
+                requiresToolCall: async () => (reminded ? { toolName: 'reply' } : false),
+                beforeTurnEnd: async () => {
+                    reminded = true;
+                    return {
+                        kind: 'continue',
+                        content: [{ type: 'text', text: 'Send the answer.' }],
+                    };
+                },
+            }).execute({ mcpManager }, true);
+            expect(streamText).toHaveBeenCalledTimes(2);
+            expect(vi.mocked(streamText).mock.calls[0]?.[0]).not.toHaveProperty('toolChoice');
+            expect(vi.mocked(streamText).mock.calls[1]?.[0].toolChoice).toEqual({
+                type: 'tool',
+                toolName: 'reply',
+            });
+        });
+
+        it('rejects a required tool that is not advertised before calling the model', async () => {
+            toolManager.addTools([replyTool()]);
+            await contextManager.addUserMessage([{ type: 'text', text: 'Answer me' }]);
+            await expect(
+                executorWith({ requiresToolCall: async () => ({ toolName: 'missing' }) }).execute(
+                    { mcpManager },
+                    true
+                )
+            ).rejects.toThrow('The host required a tool that is not advertised on this step.');
+            expect(streamText).not.toHaveBeenCalled();
+        });
+
         it('requires a tool call on every step when the host asks for one', async () => {
             toolManager.addTools([replyTool()]);
             vi.mocked(streamText)
@@ -3273,7 +3324,10 @@ describe('TurnExecutor Integration Tests', () => {
                 sessionEventBus,
                 resourceManager,
                 sessionId,
-                { maxSteps: 10, executionControl: { requiresToolCall: async () => true } },
+                {
+                    maxSteps: 10,
+                    executionControl: { requiresToolCall: async () => ({ toolName: 'reply' }) },
+                },
                 { provider: 'anthropic', model: 'claude-sonnet-4-6' },
                 logger,
                 steerQueue,
