@@ -46,6 +46,11 @@ const PageSchema = z
         messages: z.array(MessageSchema),
         nextCursor: z.number().nullable(),
         previousCursor: z.number().nullable(),
+        threadRoot: z
+            .object({ id: z.string(), text: z.string() })
+            .passthrough()
+            .nullable()
+            .optional(),
         recentThreads: z
             .array(z.object({ rootMessageId: z.string(), title: z.string() }))
             .default([]),
@@ -265,7 +270,11 @@ const send: Command = {
 
 /** A page of messages for people, oldest first, with how to read further. */
 function printPage(context: CommandContext, page: z.output<typeof PageSchema>): void {
-    if (page.messages.length === 0) context.runtime.writeOutput('No messages.\n');
+    const root = page.threadRoot;
+    if (root != null && !page.messages.some((message) => message.id === root.id))
+        context.runtime.writeOutput(`Thread root (${root.id}):\n${root.text}\n\n`);
+    if (page.messages.length === 0)
+        context.runtime.writeOutput(page.threadRoot == null ? 'No messages.\n' : 'No replies.\n');
     for (const message of page.messages) {
         context.runtime.writeOutput(`${message.authorName} (${message.id}):\n${message.text}\n\n`);
         if (message.nextTextOffset !== null)
