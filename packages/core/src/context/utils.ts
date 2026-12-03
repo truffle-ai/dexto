@@ -2263,8 +2263,13 @@ export function filterCompacted(history: readonly InternalMessage[]): InternalMe
     //                          ^-- index summaryIndex
     //                                   ^-- indices (summaryIndex+1) onwards
 
-    // Get preserved messages (messages between summarized portion and summary)
-    const preservedMessages = history.slice(originalMessageCount, summaryIndex);
+    // Get preserved messages (messages between summarized portion and summary); an older summary
+    // there was replaced by this one
+    const preservedMessages = history
+        .slice(originalMessageCount, summaryIndex)
+        .filter(
+            (msg) => msg.metadata?.isSummary !== true && msg.metadata?.isSessionSummary !== true
+        );
 
     // Return: summary + preserved + afterSummary
     return [summaryMessage, ...preservedMessages, ...messagesAfterSummary];
