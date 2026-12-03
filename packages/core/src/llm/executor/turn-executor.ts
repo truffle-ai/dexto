@@ -1794,6 +1794,18 @@ export class TurnExecutor {
             Object.keys(request.tools).length > 0 &&
             canRequireToolCall(this.llmContext.model, request.providerOptions) &&
             (await hostRequiresToolCall({ sessionId: this.sessionId }));
+        if (
+            typeof requiresToolCall === 'object' &&
+            !Object.hasOwn(request.tools, requiresToolCall.toolName)
+        ) {
+            throw new Error('The host required a tool that is not advertised on this step.');
+        }
+        const toolChoice: 'required' | { type: 'tool'; toolName: string } | undefined =
+            requiresToolCall === false
+                ? undefined
+                : requiresToolCall === true
+                  ? 'required'
+                  : { type: 'tool', toolName: requiresToolCall.toolName };
         const streamProcessor = new StreamProcessor(
             this.contextManager,
             this.eventBus,
@@ -1826,7 +1838,7 @@ export class TurnExecutor {
                         stopWhen: stepCountIs(1),
                         maxRetries: 0,
                         tools: request.tools,
-                        ...(requiresToolCall && { toolChoice: 'required' as const }),
+                        ...(toolChoice === undefined ? {} : { toolChoice }),
                         abortSignal,
                         messages: request.messages,
                         experimental_download: safeDownload,
