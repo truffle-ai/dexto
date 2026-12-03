@@ -1,5 +1,23 @@
 # @dexto/image-local
 
+## 1.22.5
+
+### Patch Changes
+
+- Updated dependencies [63bb38a]
+- Updated dependencies [402e883]
+    - @dexto/core@1.22.5
+    - @dexto/agent-config@1.22.5
+    - @dexto/agent-management@1.22.5
+    - @dexto/storage@1.22.5
+    - @dexto/tools-builtins@1.22.5
+    - @dexto/tools-filesystem@1.22.5
+    - @dexto/tools-lifecycle@1.22.5
+    - @dexto/tools-plan@1.22.5
+    - @dexto/tools-process@1.22.5
+    - @dexto/tools-scheduler@1.22.5
+    - @dexto/tools-todo@1.22.5
+
 ## 1.22.4
 
 ### Patch Changes
