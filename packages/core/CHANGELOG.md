@@ -1,5 +1,13 @@
 # @dexto/core
 
+## 1.22.5
+
+### Patch Changes
+
+- 63bb38a: Manual compaction keeps the history when its summary would not shrink the context, so `/compact` on a short chat no longer grows it.
+- 402e883: Let hosted runtimes require a named tool on a model step through the existing execution-control hook, with the same provider compatibility guard as required tool calls.
+    - @dexto/llm@1.22.5
+
 ## 1.22.4
 
 ### Patch Changes
