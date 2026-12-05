@@ -24,6 +24,7 @@ import { requireLoginScopes } from './deploys.js';
 import { queryWorkspaceTool } from './workspace.js';
 
 const SEND_AS = ['origin', 'user'] as const;
+const THREAD_ROOT_TEXT_LIMIT = 8_000;
 
 const ChannelSchema = z
     .object({
@@ -129,8 +130,14 @@ export async function readConversationPage(
         ...(textOffset === undefined ? {} : { textOffset }),
         ...(thread === undefined ? {} : { threadRootMessageId: thread }),
     });
+    const page = PageSchema.safeParse(value);
+    if (page.success && page.data.threadRoot?.text.length === THREAD_ROOT_TEXT_LIMIT)
+        context.output.note(
+            `Thread root ${page.data.threadRoot.id} may be truncated at 8,000 characters. ` +
+                '--text-offset cannot continue the root in a thread. Read the root in the conversation without --thread and use --text-offset there.'
+        );
     if (context.output.json) return context.output.record(value);
-    printPage(context, PageSchema.parse(value));
+    printPage(context, page.success ? page.data : PageSchema.parse(value));
 }
 
 const read: Command = {
