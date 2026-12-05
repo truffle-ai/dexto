@@ -11,6 +11,14 @@
     {
       "inputSchema": {
         "properties": {
+          "serviceId": {}
+        }
+      },
+      "name": "dexto_agent_services_list"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "limit": {}
         }
       },
@@ -60,6 +68,18 @@
         }
       },
       "name": "dexto_app_open"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "confirm": {},
+          "expectedVersion": {},
+          "ref": {},
+          "requestId": {},
+          "value": {}
+        }
+      },
+      "name": "dexto_app_record_update"
     },
     {
       "inputSchema": {
@@ -1578,7 +1598,10 @@
     },
     {
       "inputSchema": {
-        "properties": {}
+        "properties": {
+          "cursor": {},
+          "limit": {}
+        }
       },
       "name": "dexto_direct_conversations_list"
     },
@@ -2156,15 +2179,45 @@
     {
       "inputSchema": {
         "properties": {
+          "deploymentId": {},
+          "input": {},
+          "installId": {},
+          "project": {},
+          "requestId": {},
+          "serviceId": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_service_request"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {},
+          "requestId": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_service_review"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "about": {},
           "context": {},
+          "evidence": {},
           "group": {},
+          "kind": {},
+          "optionDetails": {},
           "options": {},
           "project": {},
           "question": {},
+          "recommendWhy": {},
           "recommendedOption": {},
           "requestId": {},
           "section": {},
-          "task": {}
+          "task": {},
+          "unblocks": {}
         }
       },
       "name": "dexto_project_task_ask"
@@ -2224,7 +2277,9 @@
     {
       "inputSchema": {
         "properties": {
-          "address": {}
+          "address": {},
+          "cursor": {},
+          "limit": {}
         }
       },
       "name": "dexto_resolve"
