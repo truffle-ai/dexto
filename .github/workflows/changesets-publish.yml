@@ -90,20 +90,32 @@ jobs:
   # publish-cli-beta.yml moves `next` for betas. This is its own job, not a step of `release`, so a
   # newer push cancelling `release` cannot cut it short, and a failed tag move never holds up the
   # standalone binaries. It needs no GitHub token.
+  #
+  # npm authentication: trusted publishing (GitHub OIDC), no NPM_TOKEN (DEXTO-5353). npm 11.21.0 or
+  # later exchanges the job's OIDC token for one that can move dist-tags. It uses the same Trusted
+  # Publisher entry as the release job (`changesets-publish.yml`, no environment) on `dexto` and
+  # `@dexto/core`, with "Allow npm dist-tag" checked there. A separate dist-tag-only entry would
+  # never publish, and npm expires an entry that has no successful publish within 2 days.
+  # https://docs.npmjs.com/trusted-publishers#managing-dist-tags-with-trusted-publishing
   move-next-up-to-latest:
     needs: release
     if: needs.release.outputs.published == 'true'
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      id-token: write
     steps:
+      # No registry-url: setup-node's .npmrc only carries a token placeholder, and the default
+      # registry is npmjs.org.
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          registry-url: 'https://registry.npmjs.org'
+          node-version: 22
+      - name: Install an npm that moves dist-tags with trusted publishing
+        run: |
+          npm install -g npm@11.21.3
+          npm --version
       - name: Move next up to latest if it fell behind
         env:
           PUBLISHED_PACKAGES: ${{ needs.release.outputs.published_packages }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
 
