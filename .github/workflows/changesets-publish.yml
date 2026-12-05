@@ -4,10 +4,11 @@
 #
 # The release job has `id-token: write`. npm (11.5.1 or later, on Node 22.14 or later) exchanges
 # the job's OIDC token for a short-lived publish token and adds provenance itself, so the publish
-# step gets no NPM_TOKEN. Each @dexto/* package needs a Trusted Publisher on npmjs.com (package →
-# Settings → Trusted publishing → GitHub Actions) with organization `truffle-ai`, repository
-# `dexto`, workflow filename `changesets-publish.yml` and no environment; every package.json
-# carries the matching `repository.url`. https://docs.npmjs.com/trusted-publishers
+# step gets no NPM_TOKEN. Every package this job publishes (the `dexto` CLI and each public
+# @dexto/* package) needs a Trusted Publisher on npmjs.com (package → Settings → Trusted
+# publishing → GitHub Actions) with organization `truffle-ai`, repository `dexto`, workflow
+# filename `changesets-publish.yml` and no environment; every package.json carries the matching
+# `repository.url`. https://docs.npmjs.com/trusted-publishers
 #
 # Token fallback (documented, unused): if trusted publishing has to be turned off, add
 # `NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}` to the "Version / Publish with Changesets" step's env
