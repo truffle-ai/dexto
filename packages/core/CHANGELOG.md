@@ -1,5 +1,13 @@
 # @dexto/core
 
+## 1.22.6
+
+### Patch Changes
+
+- b2423a4: Preserve the model call request ID on its assistant message and response event when the response has exactly one model step.
+- 2f79955: A second compaction no longer forgets what the first one summarized. Re-compaction now writes the new summary from the existing summary, the messages that summary kept and the turns since, so facts from before the first compaction, and the turns it kept, still reach the model after the chat compacts again. Before, the new summary was written only from the messages after the existing one and then replaced it, so anything only the first summary held was lost.
+    - @dexto/llm@1.22.6
+
 ## 1.22.5
 
 ### Patch Changes

@@ -1,5 +1,31 @@
 # dexto
 
+## 2.16.0
+
+### Minor Changes
+
+- 3ec1103: Enable catalog connector sign-in, including GitHub, and report unknown connector names clearly.
+
+### Patch Changes
+
+- 5177ec1: Refresh the CLI capability catalog to include exact identifiers when describing a capability.
+- 290510e: Refresh the CLI's MCP catalog with the existing operations for filing and closing Project tasks.
+- 6616078: Refresh the CLI capability catalog for discovering app services, delegating Project tasks, reviewing results, and editing shared records by reference.
+- Updated dependencies [b2423a4]
+- Updated dependencies [2f79955]
+    - @dexto/core@1.22.6
+    - @dexto/agent-config@1.22.6
+    - @dexto/agent-management@1.22.6
+    - @dexto/analytics@1.22.6
+    - @dexto/client-sdk@1.22.6
+    - @dexto/image-local@1.22.6
+    - @dexto/image-logger-agent@1.22.6
+    - @dexto/storage@1.22.6
+    - @dexto/tui@1.22.6
+    - @dexto/llm@1.22.6
+    - @dexto/cloud-client@1.22.6
+    - @dexto/registry@1.22.6
+
 ## 2.15.3
 
 ### Patch Changes
