@@ -426,6 +426,10 @@ where a generic run token does not itself encode narrowed tool IDs is addressed 
 
 ## Concrete beta.5 cut plan (not executed)
 
+> Historical. dexto 2.0 merged into main (#1211) and publishes through `changesets-publish.yml`;
+> `publish-cli-beta.yml`, `publish-cli-1x.yml` and the `scripts/*beta*` helpers were removed
+> (DEXTO-5354).
+
 1. Review/merge the chosen CLI PRs and #1204 through normal human review. Leave the consent pick,
    billing hold and unverified import scope visible. Re-run all repo checks on the resulting head.
 2. Prepare a release-workflow PR on cli-2.0. Keep `dexto` independent from fixed-version `@dexto/*`.
