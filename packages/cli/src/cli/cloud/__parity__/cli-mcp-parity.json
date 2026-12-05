@@ -626,6 +626,26 @@
     ],
     "pendingCli": [
         {
+            "tool": "dexto_app_record_update",
+            "issue": "DEXTO-5273",
+            "reason": "Version-checked app record updates currently use the general workspace call."
+        },
+        {
+            "tool": "dexto_agent_services_list",
+            "issue": "DEXTO-4912",
+            "reason": "Service-provider listing currently uses the general workspace call."
+        },
+        {
+            "tool": "dexto_project_service_request",
+            "issue": "DEXTO-4912",
+            "reason": "Project task service requests currently use the general workspace call."
+        },
+        {
+            "tool": "dexto_project_service_review",
+            "issue": "DEXTO-4912",
+            "reason": "Project task service reviews currently use the general workspace call."
+        },
+        {
             "tool": "dexto_application_source_get",
             "issue": "DEXTO-1112",
             "reason": "Cloud slice lands first; `dexto applications source` follows in truffle-ai/dexto."
