@@ -10,6 +10,9 @@
 # dist-tags. `dexto` and `@dexto/core` each need a Trusted Publisher on npmjs.com with organization
 # `truffle-ai`, repository `dexto`, workflow `npm-dist-tag.yml`, no environment and "Allow npm
 # dist-tag" checked. https://docs.npmjs.com/trusted-publishers#managing-dist-tags-with-trusted-publishing
+# npm expires a new entry that has no successful publish within 2 days, and this workflow never
+# publishes; the docs don't say whether a dist-tag move counts. If the move step fails with an
+# auth error, check that entry first.
 name: Move npm dist-tag (manual)
 
 on:

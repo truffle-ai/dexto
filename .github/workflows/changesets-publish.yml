@@ -92,16 +92,15 @@ jobs:
   # standalone binaries. It needs no GitHub token.
   #
   # npm authentication: trusted publishing (GitHub OIDC), no NPM_TOKEN (DEXTO-5353). npm 11.21.0 or
-  # later exchanges the job's OIDC token for one that can move dist-tags. `dexto` and `@dexto/core`
-  # each need a Trusted Publisher on npmjs.com with organization `truffle-ai`, repository `dexto`,
-  # workflow `changesets-publish.yml`, environment `npm-dist-tag` and "Allow npm dist-tag" checked.
-  # The environment keeps that entry apart from the publish entry for this same workflow file.
+  # later exchanges the job's OIDC token for one that can move dist-tags. It uses the same Trusted
+  # Publisher entry as the release job (`changesets-publish.yml`, no environment) on `dexto` and
+  # `@dexto/core`, with "Allow npm dist-tag" checked there. A separate dist-tag-only entry would
+  # never publish, and npm expires an entry that has no successful publish within 2 days.
   # https://docs.npmjs.com/trusted-publishers#managing-dist-tags-with-trusted-publishing
   move-next-up-to-latest:
     needs: release
     if: needs.release.outputs.published == 'true'
     runs-on: ubuntu-latest
-    environment: npm-dist-tag
     permissions:
       id-token: write
     steps:
