@@ -10,7 +10,7 @@ export const ENGINE_WORDS = {
     autobots:
         'List and hire AutoBots, the specialists that run their own work with you, and message them',
     import: 'Import local Claude Code and Codex chats',
-    connect: 'Sign in to a Claude or Codex subscription in Dexto Cloud',
+    connect: 'Sign in to a model subscription or connect a service in Dexto Cloud',
     channels: 'List and read your Dexto channels, and send messages to them',
     messages: 'List and read your Dexto direct conversations',
     connections: 'List, inspect and disconnect model subscriptions',
