@@ -184,7 +184,8 @@ export async function sendConversationMessage(
     question: string
 ): Promise<void> {
     const given = argument(input, 1, 'text');
-    const text = given === '-' ? await context.runtime.readStdin() : given;
+    const inputText = given === '-' ? await context.runtime.readStdin() : given;
+    const text = tool === 'dexto_channel_send' ? inputText.trim() : inputText;
     if (text.trim().length === 0) throw new UsageError('The message is empty.');
     const sendAs = choiceOption(input, 'as', SEND_AS);
     const thread = stringOption(input, 'thread');
@@ -272,7 +273,7 @@ const send: Command = {
     options: SEND_OPTIONS,
     path: ['channels', 'send'],
     summary:
-        'Send this exact text (or - for stdin) to a channel you are in. Everyone in it sees it. Example: dexto channels send "$CHANNEL_ID" "Shipped." --yes',
+        'Send text (or - for stdin) to a channel you are in. Leading and trailing whitespace is trimmed. Everyone in it sees it. Example: dexto channels send "$CHANNEL_ID" "Shipped." --yes',
     async run(context, input) {
         const channelId = argument(input, 0, 'channel_id');
         await sendConversationMessage(

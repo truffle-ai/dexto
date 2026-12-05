@@ -231,7 +231,7 @@ describe('dexto channels over the Dexto MCP', () => {
         });
     });
 
-    it('asks before sending, then sends the exact text once agreed with one request key', async () => {
+    it('asks before sending, then sends the trimmed text once agreed with one request key', async () => {
         expect(await cli('channels', 'send', CHANNEL_ID, 'Shipped.')).toBe(4);
         expect(calls).toEqual([]);
         stderr = '';
@@ -257,7 +257,7 @@ describe('dexto channels over the Dexto MCP', () => {
             name: 'dexto_channel_send',
             arguments: {
                 channelId: CHANNEL_ID,
-                text: '  Shipped.  ',
+                text: 'Shipped.',
                 requestKey,
                 sendAs: 'user',
                 threadRootMessageId: ROOT_ID,
@@ -287,6 +287,44 @@ describe('dexto channels over the Dexto MCP', () => {
         expect(stderr).toContain('older server');
         expect(stderr).toContain('check the destination');
         expect(stdout).not.toContain('without sending twice');
+    });
+
+    it('previews and sends the trimmed text that Cloud delivers to a channel', async () => {
+        terminal = true;
+        let question = '';
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async (value) => {
+                    question = value;
+                    return 'yes';
+                },
+            },
+        };
+        replies = [{ value: { accepted: true, channelId: CHANNEL_ID, messageId: 'm1' } }];
+
+        expect(await cli('channels', 'send', CHANNEL_ID, '  Hi\n', '--request-key', 'known')).toBe(
+            0
+        );
+        expect(question).toContain('Message: "Hi"');
+        expect(calls[0]?.arguments.text).toBe('Hi');
+    });
+
+    it('shows the trimmed channel text in a JSON dry run', async () => {
+        expect(
+            await cli(
+                'channels',
+                'send',
+                CHANNEL_ID,
+                '  Hi\n',
+                '--request-key',
+                'known',
+                '--dry-run'
+            )
+        ).toBe(0);
+        expect(output().arguments.text).toBe('Hi');
+        expect(calls).toEqual([]);
     });
 
     it('prints an automatically generated JSON send key before the request starts', async () => {
@@ -342,7 +380,7 @@ describe('dexto channels over the Dexto MCP', () => {
         expect(output()).toEqual({
             dryRun: true,
             tool: 'dexto_channel_send',
-            arguments: { channelId: CHANNEL_ID, text: 'From a pipe\n', requestKey: 'k2' },
+            arguments: { channelId: CHANNEL_ID, text: 'From a pipe', requestKey: 'k2' },
         });
     });
 
@@ -366,7 +404,7 @@ describe('dexto channels over the Dexto MCP', () => {
             )
         ).toBe(0);
         expect(stdout).toContain(CHANNEL_ID);
-        expect(stdout).toContain('Message: "From a pipe\\n"');
+        expect(stdout).toContain('Message: "From a pipe"');
         expect(stdout).toContain(`Thread: "${ROOT_ID}"`);
         expect(stdout).toContain('Sender: user');
         expect(stdout).toContain('Request key: "preview\\u200Bkey"');
