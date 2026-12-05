@@ -54,6 +54,22 @@ expect "publish 403 without a reason still says it was refused" ok 1 no 'echo "n
 expect "other publish failures keep their status" ok 7 no 'echo "npm error code E500" >&2; exit 7'
 expect "whoami failing for another reason is not called a rejected token" down 1 no 'echo PUBLISHED'
 
+# Trusted publishing (NPM_AUTH=oidc): there is no token, so whoami (which would reject) is skipped,
+# and an unauthenticated publish points at the Trusted Publisher settings, not at NPM_TOKEN.
+oidc_rejected="npm trusted publishing rejected: check the package's Trusted Publisher settings"
+NPM_AUTH=oidc expect "oidc publishes without asking whoami" rejected 0 no 'echo published' "published"
+NPM_AUTH=oidc expect "oidc publish E401 points at the trusted publisher" rejected 1 no \
+    'echo "npm error code E401" >&2; exit 1' "${oidc_rejected}"
+NPM_AUTH=oidc expect "oidc publish 404 on PUT points at the trusted publisher" rejected 1 no \
+    'echo "npm error code E404" >&2; echo "npm error 404 Not Found - PUT https://registry.npmjs.org/@dexto%2fcore - Not found" >&2; exit 1' \
+    "${oidc_rejected}"
+NPM_AUTH=oidc expect "oidc keeps npm's 403 reason" rejected 1 no \
+    'echo "npm error 403 403 Forbidden - PUT https://registry.npmjs.org/dexto - You cannot publish over the previously published versions: 1.0.0." >&2; exit 1' \
+    "npm refused the publish (403): You cannot publish over the previously published versions: 1.0.0."
+# A 404 that is not a publish (no PUT) is not called a trusted publisher mismatch.
+NPM_AUTH=oidc expect "oidc 404 on a read keeps its status" rejected 3 no \
+    'echo "npm error 404 Not Found - GET https://registry.npmjs.org/x" >&2; exit 3'
+
 # The rejected-token case must not run the publish command at all.
 STUB_WHOAMI=rejected bash "${guard}" bash -c 'echo PUBLISHED' 2>/dev/null | grep -q PUBLISHED &&
     { echo "FAIL publish command ran after a rejected token"; failures=$((failures + 1)); }

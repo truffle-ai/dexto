@@ -205,7 +205,7 @@ Before any release:
 **Solution**: Commit or stash all changes before publishing. Use `--no-git-checks` flag for testing only.
 
 ### Issue: Authentication error when publishing
-**Solution**: CI uses `NPM_TOKEN` secret (granular access token). Ensure the token is valid and has publish permissions for `@dexto` scope. For local publishing, use `npm login`.
+**Solution**: `changesets-publish.yml` publishes through npm trusted publishing (GitHub OIDC, no token). Check that the failing package has a Trusted Publisher on npmjs.com (package → Settings → Trusted publishing → GitHub Actions: organization `truffle-ai`, repository `dexto`, workflow filename `changesets-publish.yml`, no environment) and that its `package.json` `repository.url` is `git+https://github.com/truffle-ai/dexto.git`. A new package needs one manual first publish before it can have a Trusted Publisher. The token fallback (the `NPM_TOKEN` secret) is described at the top of the workflow; the 1.x CLI, beta and dist-tag workflows still use `NPM_TOKEN`. For local publishing, use `npm login`.
 
 ## Version History
 
