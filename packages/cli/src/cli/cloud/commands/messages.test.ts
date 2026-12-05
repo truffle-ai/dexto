@@ -285,6 +285,27 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(stdout.indexOf('The original message.')).toBeLessThan(stdout.indexOf(reply.text));
     });
 
+    it('warns people when a thread root may be truncated and explains how to read it', async () => {
+        terminal = true;
+        replies = [{ value: { ...page, threadRoot: { id: ROOT_ID, text: 'x'.repeat(8_000) } } }];
+
+        expect(await cli('messages', 'read', CONVERSATION_ID, '--thread', ROOT_ID)).toBe(0);
+        expect(stderr).toContain(ROOT_ID);
+        expect(stderr).toContain('may be truncated');
+        expect(stderr).toContain('--text-offset');
+        expect(stderr).toContain('without --thread');
+    });
+
+    it('keeps JSON unchanged while warning about a possibly truncated thread root', async () => {
+        const result = { ...page, threadRoot: { id: ROOT_ID, text: 'x'.repeat(8_000) } };
+        replies = [{ value: result }];
+
+        expect(await cli('messages', 'read', CONVERSATION_ID, '--thread', ROOT_ID)).toBe(0);
+        expect(output()).toEqual(result);
+        expect(stderr).toContain('may be truncated');
+        expect(stderr).toContain('without --thread');
+    });
+
     it('prints messages, the rest of a long one and the older cursor for people', async () => {
         terminal = true;
         replies = [{ value: page }];
