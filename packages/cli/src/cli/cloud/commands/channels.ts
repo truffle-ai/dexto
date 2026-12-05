@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 
+import { safeJson } from '@dexto/tui/signal-text';
 import { z } from 'zod';
 
 import { requireConsent, rerunWith } from '../../interaction.js';
@@ -193,6 +194,7 @@ export async function sendConversationMessage(
             { dryRun: true, tool, arguments: call },
             `Would send ${text.length} characters to ${named}.`
         );
+    await requireLoginScopes(context, ['messages:write']);
     const connection = await context.connection({ pin: true });
     if (tool === 'dexto_direct_message_send' && connection.kind !== 'oauth')
         throw new CommandFailure(
@@ -200,13 +202,12 @@ export async function sendConversationMessage(
             'Direct messages need your personal sign-in; a developer key cannot send them.',
             signInCommand(context, ['messages:write'])
         );
-    await requireLoginScopes(context, ['messages:write']);
     const sender =
         tool === 'dexto_direct_message_send' ? 'you, with Dexto attribution' : (sendAs ?? 'origin');
     await requireConsent(
         context.output.json ? { ...context, runtime: { prompt: null } } : context,
         flag(input, 'yes'),
-        `${question}\nMessage: ${JSON.stringify(text)}\nThread: ${thread ?? 'none'}\nSender: ${sender}`
+        `${question}\nMessage: ${safeJson(text, 0)}\nThread: ${thread ?? 'none'}\nSender: ${sender}`
     );
     if (tool === 'dexto_direct_message_send' && context.output.json && requestKey === undefined)
         throw new CommandFailure(
@@ -216,8 +217,9 @@ export async function sendConversationMessage(
             { requestKey: call.requestKey }
         );
     // Said before the call, so the key and any retry caveat survive a lost response.
-    if (!context.output.json) {
+    if (!context.output.json || (tool === 'dexto_channel_send' && requestKey === undefined))
         context.output.note(`Request key: ${call.requestKey}`);
+    if (!context.output.json) {
         context.output.note(
             tool === 'dexto_direct_message_send'
                 ? 'If an older server handled the send, check the conversation before retrying after a new sign-in. Never reuse the key for another destination.'

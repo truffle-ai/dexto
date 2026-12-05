@@ -270,7 +270,7 @@ describe('dexto channels over the Dexto MCP', () => {
             messageId: 'm1',
             requestKey,
         });
-        expect(stderr).toBe('');
+        expect(stderr).toContain(`Request key: ${String(requestKey)}`);
     });
 
     it('explains the older-server retry limit for channel sends', async () => {
@@ -289,11 +289,37 @@ describe('dexto channels over the Dexto MCP', () => {
         expect(stdout).not.toContain('without sending twice');
     });
 
+    it('prints an automatically generated JSON send key before the request starts', async () => {
+        let beforeSend = '';
+        const originalFetch = host.runtime.fetch;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                fetch: async (input, init) => {
+                    const request = new globalThis.Request(input, init);
+                    if (request.url === MCP) beforeSend = stderr;
+                    return await originalFetch(input, init);
+                },
+            },
+        };
+        replies = [{ value: { accepted: true, channelId: CHANNEL_ID, messageId: 'm1' } }];
+
+        expect(await cli('channels', 'send', CHANNEL_ID, 'Shipped.', '--yes')).toBe(0);
+        const requestKey = calls[0]?.arguments.requestKey;
+        expect(typeof requestKey).toBe('string');
+        expect(beforeSend).toContain(`Request key: ${String(requestKey)}`);
+        expect(output().requestKey).toBe(requestKey);
+    });
+
     it('includes the request key in the error when a send response is lost', async () => {
         expect(await cli('channels', 'send', CHANNEL_ID, 'Shipped.', '--yes')).not.toBe(0);
         const requestKey = calls[0]?.arguments.requestKey;
         expect(typeof requestKey).toBe('string');
-        expect(JSON.parse(stderr).error.details.requestKey).toBe(requestKey);
+        expect(stderr).toContain(`Request key: ${String(requestKey)}`);
+        expect(JSON.parse(stderr.slice(stderr.indexOf('{'))).error.details.requestKey).toBe(
+            requestKey
+        );
     });
 
     it('retries a lost send with the same request key, so Dexto returns the first message', async () => {

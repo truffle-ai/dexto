@@ -526,6 +526,72 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(question).toContain(JSON.stringify('  Hi\n'));
     });
 
+    it('shows invisible and bidirectional characters before consent without changing the message', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let question = '';
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async (value) => {
+                    question = value;
+                    return 'yes';
+                },
+            },
+        };
+        const text = 'A\u202eB\u200bC';
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+
+        expect(await cli('messages', 'send', CONVERSATION_ID, text)).toBe(0);
+        expect(question).toContain('Message: "A\\u202EB\\u200BC"');
+        expect(question).not.toContain('\u202e');
+        expect(question).not.toContain('\u200b');
+        expect(calls[0]?.arguments.text).toBe(text);
+    });
+
+    it('can grant a missing scope for an older sign-in before pinning the account', async () => {
+        await signIn([]);
+        terminal = true;
+        let granted = false;
+        const questions: string[] = [];
+        const originalResolve = host.resolveConnection;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async (value) => {
+                    questions.push(value);
+                    return 'yes';
+                },
+            },
+            signInForScopes: async (_overrides, scopes, confirm) => {
+                expect(scopes).toEqual(['messages:write']);
+                if (!(await confirm(scopes))) return false;
+                granted = true;
+                return true;
+            },
+            resolveConnection: async (overrides) => {
+                const resolved = await originalResolve(overrides);
+                return granted && resolved?.kind === 'oauth'
+                    ? {
+                          ...resolved,
+                          login: {
+                              ...resolved.login,
+                              scopes: ['messages:write'],
+                              savedAt: '2026-11-02T00:00:00.000Z',
+                          },
+                      }
+                    : resolved;
+            },
+        };
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi')).toBe(0);
+        expect(questions).toHaveLength(2);
+        expect(calls).toHaveLength(1);
+    });
+
     it('refuses a developer key before consent, even if a person signs in during the prompt', async () => {
         await signIn(['messages:write']);
         terminal = true;
