@@ -1,5 +1,14 @@
 # @dexto/tools-todo
 
+## 1.22.6
+
+### Patch Changes
+
+- Updated dependencies [b2423a4]
+- Updated dependencies [2f79955]
+    - @dexto/core@1.22.6
+    - @dexto/agent-config@1.22.6
+
 ## 1.22.5
 
 ### Patch Changes

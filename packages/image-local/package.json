@@ -1,6 +1,6 @@
 {
     "name": "@dexto/image-local",
-    "version": "1.22.5",
+    "version": "1.22.6",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/truffle-ai/dexto.git",
