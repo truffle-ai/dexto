@@ -3,8 +3,8 @@
 #
 # It never publishes. Guards run before the write, each for the chosen package: the package must be
 # `dexto` or `@dexto/core`, the version must exist on npm, the tag must be `next` or `latest`, and
-# `latest` never moves backwards or onto a prerelease. The npm token (NPM_TOKEN, as
-# publish-cli-beta.yml uses) is only in the step that moves the tag.
+# `latest` never moves backwards or onto a prerelease. The npm token (NPM_TOKEN) is only in the
+# step that moves the tag.
 name: Move npm dist-tag (manual)
 
 on:
