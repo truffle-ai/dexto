@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { APICallError } from 'ai';
+import { APICallError, streamText, type LanguageModel } from 'ai';
 import { context, trace } from '@opentelemetry/api';
 import { AsyncHooksContextManager } from '@opentelemetry/context-async-hooks';
 import {
@@ -1463,6 +1463,191 @@ describe('StreamProcessor', () => {
             expect(
                 (responseEvent?.payload as { estimatedCost?: number } | undefined)?.estimatedCost
             ).toBeGreaterThan(0);
+        });
+
+        test('keeps a provider call id on the exact assistant message and response', async () => {
+            const mocks = createMocks();
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                mocks.config,
+                mocks.logger,
+                true
+            );
+            const events = [
+                { type: 'start-step' },
+                { type: 'text-delta', text: 'Final response' },
+                {
+                    type: 'finish-step',
+                    usage: {
+                        inputTokens: 100,
+                        outputTokens: 50,
+                        totalTokens: 150,
+                        requestId: 'llm_exact_call',
+                    },
+                },
+                {
+                    type: 'finish',
+                    finishReason: 'stop',
+                    totalUsage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 },
+                },
+            ];
+
+            await processor.process(() => createMockStream(events) as never);
+
+            expect(mocks.contextManager.updateAssistantMessage).toHaveBeenCalledWith(
+                'msg-1',
+                expect.objectContaining({ requestId: 'llm_exact_call' })
+            );
+            const responseEvent = mocks.emittedEvents.find((e) => e.name === 'llm:response');
+            expect(responseEvent?.payload).toMatchObject({
+                messageId: 'msg-1',
+                requestId: 'llm_exact_call',
+            });
+        });
+
+        test('preserves a call id through a real AI SDK stream', async () => {
+            const mocks = createMocks();
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                mocks.config,
+                mocks.logger,
+                true
+            );
+            const usage = {
+                inputTokens: 100,
+                outputTokens: 50,
+                totalTokens: 150,
+                requestId: 'call-123',
+            };
+            const model: Exclude<LanguageModel, string> = {
+                specificationVersion: 'v2',
+                provider: 'test',
+                modelId: 'test-model',
+                supportedUrls: {},
+                doGenerate() {
+                    throw new Error('Unexpected generate call.');
+                },
+                doStream() {
+                    return Promise.resolve({
+                        stream: new globalThis.ReadableStream({
+                            start(controller) {
+                                controller.enqueue({ type: 'stream-start', warnings: [] });
+                                controller.enqueue({ type: 'text-start', id: 'text' });
+                                controller.enqueue({
+                                    type: 'text-delta',
+                                    id: 'text',
+                                    delta: 'Reply',
+                                });
+                                controller.enqueue({ type: 'text-end', id: 'text' });
+                                controller.enqueue({ type: 'finish', finishReason: 'stop', usage });
+                                controller.close();
+                            },
+                        }),
+                    });
+                },
+            };
+
+            await processor.process(() => streamText({ model, prompt: 'hello' }) as never);
+
+            expect(mocks.contextManager.updateAssistantMessage).toHaveBeenCalledWith(
+                'msg-1',
+                expect.objectContaining({ requestId: 'call-123' })
+            );
+            const responseEvent = mocks.emittedEvents.find((e) => e.name === 'llm:response');
+            expect(responseEvent?.payload).toMatchObject({
+                messageId: 'msg-1',
+                requestId: 'call-123',
+            });
+        });
+
+        test('does not assign one call id to a response containing multiple model steps', async () => {
+            const mocks = createMocks();
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                mocks.config,
+                mocks.logger,
+                true
+            );
+            const events = [
+                { type: 'start-step' },
+                { type: 'text-delta', text: 'Final response' },
+                {
+                    type: 'finish-step',
+                    usage: {
+                        inputTokens: 10,
+                        outputTokens: 2,
+                        totalTokens: 12,
+                        requestId: 'first',
+                    },
+                },
+                { type: 'start-step' },
+                {
+                    type: 'finish-step',
+                    usage: {
+                        inputTokens: 10,
+                        outputTokens: 2,
+                        totalTokens: 12,
+                        requestId: 'second',
+                    },
+                },
+                {
+                    type: 'finish',
+                    finishReason: 'stop',
+                    totalUsage: { inputTokens: 20, outputTokens: 4, totalTokens: 24 },
+                },
+            ];
+
+            await processor.process(() => createMockStream(events) as never);
+
+            expect(mocks.contextManager.updateAssistantMessage).not.toHaveBeenCalledWith(
+                'msg-1',
+                expect.objectContaining({ requestId: expect.any(String) })
+            );
+            const responseEvent = mocks.emittedEvents.find((e) => e.name === 'llm:response');
+            expect(responseEvent?.payload).not.toHaveProperty('requestId');
+        });
+
+        test('does not attach an earlier call id when another model step starts', async () => {
+            const mocks = createMocks();
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                mocks.config,
+                mocks.logger,
+                true
+            );
+            const events = [
+                { type: 'start-step' },
+                { type: 'text-delta', text: 'First step' },
+                {
+                    type: 'finish-step',
+                    usage: {
+                        inputTokens: 10,
+                        outputTokens: 2,
+                        totalTokens: 12,
+                        requestId: 'first',
+                    },
+                },
+                { type: 'start-step' },
+                { type: 'text-delta', text: 'Second step' },
+                {
+                    type: 'finish',
+                    finishReason: 'stop',
+                    totalUsage: { inputTokens: 10, outputTokens: 2, totalTokens: 12 },
+                },
+            ];
+
+            await processor.process(() => createMockStream(events) as never);
+
+            const responseEvent = mocks.emittedEvents.find((e) => e.name === 'llm:response');
+            expect(responseEvent?.payload).not.toHaveProperty('requestId');
         });
 
         test('tags response usage with configured usage scope id', async () => {
