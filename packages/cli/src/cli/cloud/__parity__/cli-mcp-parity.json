@@ -884,6 +884,16 @@
             "reason": "The issues commands follow upstream."
         },
         {
+            "tool": "dexto_project_task_close",
+            "issue": "DEXTO-4375",
+            "reason": "Cloud slice lands first; `dexto projects tasks close` follows in truffle-ai/dexto."
+        },
+        {
+            "tool": "dexto_project_task_file",
+            "issue": "DEXTO-4375",
+            "reason": "Cloud slice lands first; `dexto projects tasks file` follows in truffle-ai/dexto."
+        },
+        {
             "tool": "dexto_resolve",
             "issue": "DEXTO-4061",
             "reason": "The CLI resolve command follows with the issues commands."
