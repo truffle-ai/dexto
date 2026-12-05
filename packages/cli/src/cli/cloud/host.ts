@@ -18,6 +18,7 @@ import { notificationCommands } from './commands/notifications.js';
 import { connectionCommands } from './commands/connections.js';
 import { subscriptionCommands } from './commands/subscriptions.js';
 import { channelCommands } from './commands/channels.js';
+import { messageCommands } from './commands/messages.js';
 import { chatCommands } from './commands/chats.js';
 import { importCommands } from './commands/import.js';
 import { creditCommands } from './commands/credits.js';
@@ -135,6 +136,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...skillLibraryCommands,
         ...traceCommands,
         ...channelCommands,
+        ...messageCommands,
         ...chatCommands,
         ...chatReadCommands,
         ...importCommands,
