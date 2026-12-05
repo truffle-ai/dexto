@@ -346,6 +346,33 @@ describe('dexto channels over the Dexto MCP', () => {
         });
     });
 
+    it('previews a channel send with the chosen sender and retry key for a person', async () => {
+        terminal = true;
+        stdin = 'From a pipe\n';
+
+        expect(
+            await cli(
+                'channels',
+                'send',
+                CHANNEL_ID,
+                '-',
+                '--thread',
+                ROOT_ID,
+                '--as',
+                'user',
+                '--request-key',
+                'preview\u200bkey',
+                '--dry-run'
+            )
+        ).toBe(0);
+        expect(stdout).toContain(CHANNEL_ID);
+        expect(stdout).toContain('Message: "From a pipe\\n"');
+        expect(stdout).toContain(`Thread: "${ROOT_ID}"`);
+        expect(stdout).toContain('Sender: user');
+        expect(stdout).toContain('Request key: "preview\\u200Bkey"');
+        expect(calls).toEqual([]);
+    });
+
     it('checks the text, sender and permission before calling', async () => {
         const send = ['channels', 'send', CHANNEL_ID];
         expect(await cli(...send, '   ', '--yes')).toBe(2);

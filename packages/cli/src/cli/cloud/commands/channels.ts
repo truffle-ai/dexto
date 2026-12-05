@@ -189,10 +189,21 @@ export async function sendConversationMessage(
         ...(sendAs === undefined ? {} : { sendAs }),
         ...(thread === undefined ? {} : { threadRootMessageId: thread }),
     };
+    const sender =
+        tool === 'dexto_direct_message_send' ? 'you, with Dexto attribution' : (sendAs ?? 'origin');
     if (flag(input, 'dry-run'))
         return context.output.result(
             { dryRun: true, tool, arguments: call },
-            `Would send ${text.length} characters to ${named}.`
+            [
+                `Would send to ${safeJson(named, 0)}.`,
+                `Message: ${safeJson(text, 0)}`,
+                `Thread: ${thread === undefined ? 'none' : safeJson(thread, 0)}`,
+                `Sender: ${sender}`,
+                `Request key: ${safeJson(call.requestKey, 0)}`,
+                ...(requestKey === undefined
+                    ? ['Pass this key with --request-key when sending or retrying.']
+                    : []),
+            ].join('\n')
         );
     await requireLoginScopes(context, ['messages:write']);
     const connection = await context.connection({ pin: true });
@@ -202,8 +213,6 @@ export async function sendConversationMessage(
             'Direct messages need your personal sign-in; a developer key cannot send them.',
             signInCommand(context, ['messages:write'])
         );
-    const sender =
-        tool === 'dexto_direct_message_send' ? 'you, with Dexto attribution' : (sendAs ?? 'origin');
     await requireConsent(
         context.output.json ? { ...context, runtime: { prompt: null } } : context,
         flag(input, 'yes'),

@@ -502,6 +502,22 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(calls).toEqual([]);
     });
 
+    it('previews the exact message, thread, sender and generated retry key for a person', async () => {
+        terminal = true;
+        const text = '  Hi\n\u202e';
+
+        expect(
+            await cli('messages', 'send', CONVERSATION_ID, text, '--thread', ROOT_ID, '--dry-run')
+        ).toBe(0);
+        expect(stdout).toContain(CONVERSATION_ID);
+        expect(stdout).toContain('Message: "  Hi\\n\\u202E"');
+        expect(stdout).toContain(`Thread: "${ROOT_ID}"`);
+        expect(stdout).toContain('Sender: you, with Dexto attribution');
+        expect(stdout).toMatch(/Request key: "[0-9a-f-]{36}"/u);
+        expect(stdout).toContain('Pass this key with --request-key when sending or retrying.');
+        expect(calls).toEqual([]);
+    });
+
     it('shows the exact send details before interactive consent', async () => {
         await signIn(['messages:write']);
         terminal = true;
