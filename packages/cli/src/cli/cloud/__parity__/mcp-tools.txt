@@ -2226,6 +2226,27 @@
       "inputSchema": {
         "properties": {
           "project": {},
+          "reason": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_task_close"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "description": {},
+          "externalRef": {},
+          "project": {},
+          "title": {}
+        }
+      },
+      "name": "dexto_project_task_file"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {},
           "task": {}
         }
       },
