@@ -517,6 +517,7 @@
     {
       "inputSchema": {
         "properties": {
+          "id": {},
           "input": {},
           "path": {}
         }
