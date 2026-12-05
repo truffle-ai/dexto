@@ -3,8 +3,13 @@
 #
 # It never publishes. Guards run before the write, each for the chosen package: the package must be
 # `dexto` or `@dexto/core`, the version must exist on npm, the tag must be `next` or `latest`, and
-# `latest` never moves backwards or onto a prerelease. The npm token (NPM_TOKEN, as
-# publish-cli-beta.yml uses) is only in the step that moves the tag.
+# `latest` never moves backwards or onto a prerelease.
+#
+# npm authentication: trusted publishing (GitHub OIDC), no NPM_TOKEN (DEXTO-5353). The job has
+# `id-token: write`, and npm 11.21.0 or later exchanges its OIDC token for one that can move
+# dist-tags. `dexto` and `@dexto/core` each need a Trusted Publisher on npmjs.com with organization
+# `truffle-ai`, repository `dexto`, workflow `npm-dist-tag.yml`, no environment and "Allow npm
+# dist-tag" checked. https://docs.npmjs.com/trusted-publishers#managing-dist-tags-with-trusted-publishing
 name: Move npm dist-tag (manual)
 
 on:
@@ -39,18 +44,27 @@ concurrency:
 jobs:
     move-tag:
         runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            id-token: write
         steps:
+            # No registry-url: setup-node's .npmrc only carries a token placeholder, and the default
+            # registry is npmjs.org.
             - uses: actions/setup-node@v4
               with:
                   node-version: 22
-                  registry-url: https://registry.npmjs.org
+
+            - name: Install an npm that moves dist-tags with trusted publishing
+              run: |
+                  npm install -g npm@11.21.3
+                  npm --version
 
             - name: Check the version and tag
               env:
                   PACKAGE: ${{ inputs.package }}
                   VERSION: ${{ inputs.version }}
                   TAG: ${{ inputs.tag }}
-                  # Read anonymously: setup-node's .npmrc would send a placeholder token here (#1139).
+                  # Read anonymously (#1139).
                   NPM_CONFIG_USERCONFIG: /dev/null
               run: |
                   set -euo pipefail
@@ -84,7 +98,6 @@ jobs:
                   PACKAGE: ${{ inputs.package }}
                   VERSION: ${{ inputs.version }}
                   TAG: ${{ inputs.tag }}
-                  NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
               run: |
                   set -euo pipefail
                   npm dist-tag add "$PACKAGE@$VERSION" "$TAG"
