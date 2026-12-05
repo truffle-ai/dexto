@@ -1,4 +1,4 @@
-// `messages`: the person's Dexto direct conversations, read as them over the Dexto MCP.
+// `messages`: the person's Dexto direct conversations, read and sent as them over the Dexto MCP.
 
 import { z } from 'zod';
 
@@ -10,7 +10,12 @@ import {
     YES_OPTION,
     type Command,
 } from '../command.js';
-import { READ_OPTIONS, readConversationPage } from './channels.js';
+import {
+    READ_OPTIONS,
+    readConversationPage,
+    SEND_OPTIONS,
+    sendConversationMessage,
+} from './channels.js';
 import { requireLoginScopes } from './deploys.js';
 import { queryWorkspaceTool } from './workspace.js';
 
@@ -73,4 +78,32 @@ const read: Command = {
     },
 };
 
-export const messageCommands: readonly Command[] = [list, read];
+const send: Command = {
+    arguments: '<conversation_id> <text>',
+    options: {
+        thread: SEND_OPTIONS.thread,
+        'request-key': {
+            ...SEND_OPTIONS['request-key'],
+            description:
+                'A unique key for this exact send. Required with --json; reuse it for retries, never for another destination. If an older server handled the send, check the conversation before retrying after a new sign-in.',
+        },
+        'dry-run': SEND_OPTIONS['dry-run'],
+        yes: SEND_OPTIONS.yes,
+    },
+    path: ['messages', 'send'],
+    summary:
+        'Send this exact text (or - for stdin) as you, with Dexto attribution, to one of your direct conversations. Dexto checks blocks and membership first. Example: dexto messages send "$CONVERSATION_ID" "On it." --request-key "$REQUEST_KEY" --yes --json',
+    async run(context, input) {
+        const conversationId = argument(input, 0, 'conversation_id');
+        await sendConversationMessage(
+            context,
+            input,
+            'dexto_direct_message_send',
+            { conversationId },
+            `direct conversation ${conversationId}`,
+            `Send this message to direct conversation ${conversationId}?`
+        );
+    },
+};
+
+export const messageCommands: readonly Command[] = [list, read, send];
