@@ -48,6 +48,7 @@ expect "packages not published in the run are skipped" "${published}" "@dexto/co
 expect "a version the registry never shows fails" "${published}" "" "" 1 \
     "@dexto/core@1.23.0 is not on npm after 2 tries"
 expect "nothing published passes" "[]" "" "" 0 "@dexto/core: not published in this run, skipped."
+expect "malformed publishedPackages fails" "" "" "" 1 "PUBLISHED_PACKAGES is not a JSON array"
 
 [[ ${failures} -eq 0 ]] || { echo "${failures} failure(s)"; exit 1; }
 echo "all passed"

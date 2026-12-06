@@ -20,9 +20,14 @@ if [[ $# -eq 0 ]]; then
     exit 2
 fi
 
+if ! jq -e 'type == "array"' <<<"${PUBLISHED_PACKAGES:-}" >/dev/null 2>&1; then
+    echo "::error title=bad publishedPackages::PUBLISHED_PACKAGES is not a JSON array of {name, version}" >&2
+    exit 1
+fi
+
 failures=0
 for package in "$@"; do
-    version="$(jq -r --arg name "${package}" '.[] | select(.name == $name) | .version' <<<"${PUBLISHED_PACKAGES:-[]}")"
+    version="$(jq -r --arg name "${package}" '.[] | select(.name == $name) | .version' <<<"${PUBLISHED_PACKAGES}")"
     if [[ -z "${version}" ]]; then
         echo "${package}: not published in this run, skipped."
         continue
@@ -31,9 +36,10 @@ for package in "$@"; do
     # The publisher id is empty for a token publish; the version is empty until the registry shows it.
     publisher="" visible=""
     for ((attempt = 1; attempt <= RETRIES; attempt++)); do
-        publisher="$(npm view "${package}@${version}" _npmUser.trustedPublisher.id --registry https://registry.npmjs.org 2>/dev/null)"
+        # Version first: once it is visible, the publisher read after it sees the same version.
         visible="$(npm view "${package}@${version}" version --registry https://registry.npmjs.org 2>/dev/null)"
-        [[ -n "${visible}" ]] && break
+        publisher="$(npm view "${package}@${version}" _npmUser.trustedPublisher.id --registry https://registry.npmjs.org 2>/dev/null)"
+        [[ -n "${publisher}" ]] && break
         ((attempt < RETRIES)) && sleep "${WAIT_SECONDS}"
     done
 
