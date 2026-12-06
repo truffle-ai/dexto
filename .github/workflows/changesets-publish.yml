@@ -13,7 +13,12 @@
 # Token fallback (documented, unused): if trusted publishing has to be turned off, add
 # `NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}` to the "Version / Publish with Changesets" step's env
 # and drop `NPM_AUTH: oidc`; npm-publish-guard.sh then checks the token with `npm whoami` again.
-# The move-next-up-to-latest job still moves dist-tags with NPM_TOKEN.
+#
+# dist-tags (DEXTO-5353): move-next-up-to-latest and the hand move (run this workflow with
+# "move_dist_tag" on) move `dexto` and `@dexto/core` dist-tags through the same Trusted Publisher,
+# so on those two packages it also has "Allow npm dist-tag" checked (npmjs.com only; `npm trust`
+# has no flag for it). One entry for both keeps it alive: npm expires an entry that has no
+# successful publish within 2 days, and a dist-tag-only entry would never publish.
 #
 # An earlier attempt was reverted on 14 Jan 2026 (a2ff7237186ce21f0ff36edbf7b79794432cf572): new
 # packages need a manual first publish and each package needs its own Trusted Publisher.
@@ -23,7 +28,30 @@ name: Changesets - Release
 on:
   push:
     branches: [ main ]
-  workflow_dispatch: {}
+  # Run by hand with "move_dist_tag" off, it is a normal release run. With it on, it only moves one
+  # dist-tag (the move-dist-tag job) and releases nothing.
+  workflow_dispatch:
+    inputs:
+      move_dist_tag:
+        description: 'Only move an npm dist-tag (the three fields below); no release'
+        type: boolean
+        default: false
+      package:
+        description: 'Dist-tag move: the package'
+        type: choice
+        options:
+          - dexto
+          - '@dexto/core'
+      version:
+        description: 'Dist-tag move: a version already on npm, such as 2.2.2'
+        type: string
+        required: false
+      tag:
+        description: 'Dist-tag move: the tag to point at it'
+        type: choice
+        options:
+          - next
+          - latest
 
 permissions:
   contents: write
@@ -32,6 +60,7 @@ permissions:
 
 jobs:
   release:
+    if: ${{ !inputs.move_dist_tag }}
     outputs:
       published: ${{ steps.changesets.outputs.published }}
       published_packages: ${{ steps.changesets.outputs.publishedPackages }}
@@ -117,11 +146,8 @@ jobs:
   # newer push cancelling `release` cannot cut it short, and a failed tag move never holds up the
   # standalone binaries. It needs no GitHub token.
   #
-  # npm authentication: trusted publishing (GitHub OIDC), no NPM_TOKEN (DEXTO-5353). npm 11.21.0 or
-  # later exchanges the job's OIDC token for one that can move dist-tags. It uses the same Trusted
-  # Publisher entry as the release job (`changesets-publish.yml`, no environment) on `dexto` and
-  # `@dexto/core`, with "Allow npm dist-tag" checked there. A separate dist-tag-only entry would
-  # never publish, and npm expires an entry that has no successful publish within 2 days.
+  # npm authentication: trusted publishing, no NPM_TOKEN (DEXTO-5353, see the header). npm 11.21.0
+  # or later exchanges the job's OIDC token for one that can move dist-tags.
   # https://docs.npmjs.com/trusted-publishers#managing-dist-tags-with-trusted-publishing
   move-next-up-to-latest:
     needs: release
@@ -145,7 +171,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Read anonymously, as npm-dist-tag.yml does.
+          # Read anonymously, as move-dist-tag does.
           view_tag() { NPM_CONFIG_USERCONFIG=/dev/null npm view "$1" "dist-tags.$2"; }
 
           # Semver precedence with prereleases, so 2.3.0-beta.1 > 2.2.3 > 2.2.3-beta.9.
@@ -222,6 +248,73 @@ jobs:
             move_next_up "${package}" || { echo "::error::Could not check or move next for ${package}."; failed=1; }
           done
           exit "${failed}"
+
+  # Moves a dist-tag of `dexto` or `@dexto/core` to a version already on npm, by hand only
+  # (DEXTO-2518): run this workflow with "move_dist_tag" on. It never publishes. Guards run before
+  # the write: the package must be `dexto` or `@dexto/core`, the version must exist on npm, the tag
+  # must be `next` or `latest`, and `latest` never moves backwards or onto a prerelease. It lives in
+  # this workflow, not its own file, so it uses the release's Trusted Publisher (see the header).
+  move-dist-tag:
+    if: ${{ inputs.move_dist_tag }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    concurrency:
+      group: npm-dist-tag
+      cancel-in-progress: false
+    steps:
+      # No registry-url: setup-node's .npmrc only carries a token placeholder, and the default
+      # registry is npmjs.org.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install an npm that moves dist-tags with trusted publishing
+        run: |
+          npm install -g npm@11.21.3
+          npm --version
+      - name: Check the version and tag
+        env:
+          PACKAGE: ${{ inputs.package }}
+          VERSION: ${{ inputs.version }}
+          TAG: ${{ inputs.tag }}
+          # Read anonymously (#1139).
+          NPM_CONFIG_USERCONFIG: /dev/null
+        run: |
+          set -euo pipefail
+          [[ "$PACKAGE" == "dexto" || "$PACKAGE" == "@dexto/core" ]] || { echo "::error::package must be dexto or @dexto/core, got '$PACKAGE'"; exit 1; }
+          [[ "$TAG" == next || "$TAG" == latest ]] || { echo "::error::tag must be next or latest, got '$TAG'"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::version must be an exact version such as 2.2.2, got '$VERSION'"; exit 1; }
+
+          found=$(npm view "$PACKAGE@$VERSION" version 2>/dev/null || true)
+          [[ "$found" == "$VERSION" ]] || { echo "::error::$PACKAGE@$VERSION is not on npm"; exit 1; }
+
+          if [[ "$TAG" == latest ]]; then
+            [[ "$VERSION" != *-* ]] || { echo "::error::latest never points at a prerelease ($VERSION)"; exit 1; }
+            current=$(npm view "$PACKAGE" dist-tags.latest)
+            # Compares stable versions only; a prerelease was refused above.
+            CURRENT="$current" node -e '
+              const parse = (v) => v.split("-")[0].split(".").map(Number);
+              const [a, b] = [parse(process.env.VERSION), parse(process.env.CURRENT)];
+              const diff = a.map((n, i) => n - b[i]).find((d) => d !== 0) ?? 0;
+              if (diff < 0) {
+                console.log(`::error::refusing to move latest backwards from ${process.env.CURRENT} to ${process.env.VERSION}`);
+                process.exit(1);
+              }
+            '
+            echo "$PACKAGE latest: $current -> $VERSION"
+          fi
+          echo "Current dist-tags of $PACKAGE:"
+          npm dist-tag ls "$PACKAGE"
+      - name: Move the tag
+        env:
+          PACKAGE: ${{ inputs.package }}
+          VERSION: ${{ inputs.version }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          npm dist-tag add "$PACKAGE@$VERSION" "$TAG"
+          echo "dist-tags of $PACKAGE after the move:"
+          npm dist-tag ls "$PACKAGE"
 
   derive-dexto-release-tag:
     needs: release
