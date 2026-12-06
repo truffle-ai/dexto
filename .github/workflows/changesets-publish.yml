@@ -1,18 +1,22 @@
 # Changesets - Release
 #
-# NPM Authentication: Using granular access token (NPM_TOKEN secret)
+# npm authentication for the publish: trusted publishing (GitHub OIDC), DEXTO-4672.
 #
-# OIDC Trusted Publishing - Deferred (Jan 14, 2026)
-# We attempted OIDC-based npm publishing but reverted due to:
-#   1. Requires manual first publish for any new packages
-#   2. Requires setting up trusted publishers per-package (no org-level support)
-#   3. Early adoption phase - slow and painful setup process
-#   4. No human-in-the-loop/2FA for CI releases (security tradeoff)
-# See attempted implementation: https://github.com/truffle-ai/dexto/commit/a2ff7237186ce21f0ff36edbf7b79794432cf572
-# References:
-#   - https://docs.npmjs.com/trusted-publishers
-#   - https://github.blog/changelog/2025-12-09-npm-classic-tokens-revoked-session-based-auth-and-cli-token-management-now-available/
-# Revisit when npm OIDC matures and supports org-level configuration.
+# The release job has `id-token: write`. npm (11.5.1 or later, on Node 22.14 or later) exchanges
+# the job's OIDC token for a short-lived publish token and adds provenance itself, so the publish
+# step gets no NPM_TOKEN. Every package this job publishes (the `dexto` CLI and each public
+# @dexto/* package) needs a Trusted Publisher on npmjs.com (package → Settings → Trusted
+# publishing → GitHub Actions) with organization `truffle-ai`, repository `dexto`, workflow
+# filename `changesets-publish.yml` and no environment; every package.json carries the matching
+# `repository.url`. https://docs.npmjs.com/trusted-publishers
+#
+# Token fallback (documented, unused): if trusted publishing has to be turned off, add
+# `NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}` to the "Version / Publish with Changesets" step's env
+# and drop `NPM_AUTH: oidc`; npm-publish-guard.sh then checks the token with `npm whoami` again.
+# The move-next-up-to-latest job still moves dist-tags with NPM_TOKEN.
+#
+# An earlier attempt was reverted on 14 Jan 2026 (a2ff7237186ce21f0ff36edbf7b79794432cf572): new
+# packages need a manual first publish and each package needs its own Trusted Publisher.
 
 name: Changesets - Release
 
@@ -32,6 +36,13 @@ jobs:
       published: ${{ steps.changesets.outputs.published }}
       published_packages: ${{ steps.changesets.outputs.publishedPackages }}
     runs-on: ubuntu-latest
+    # The workflow permissions plus `id-token: write`, which trusted publishing needs. Only this job
+    # can mint an OIDC token.
+    permissions:
+      contents: write
+      packages: write
+      pull-requests: write
+      id-token: write
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     concurrency:
@@ -40,13 +51,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: corepack enable
+      # Trusted publishing needs Node 22.14.0 or later and npm 11.5.1 or later. pnpm publish runs the
+      # npm on PATH for the upload, so that npm is the one that matters.
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'pnpm'
           registry-url: 'https://registry.npmjs.org'
           always-auth: true
           scope: '@dexto'
+      - name: Install an npm with trusted publishing
+        run: |
+          npm install -g npm@11.6.2
+          npm --version
+          node -e '
+            const [a, b, c] = process.argv[1].split(".").map(Number);
+            const ok = a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1)));
+            if (!ok) { console.error(`npm ${process.argv[1]} is older than 11.5.1`); process.exit(1); }
+          ' "$(npm --version)"
       - run: pnpm install --frozen-lockfile
       # `changeset:publish` is `pnpm -w build && pnpm -w changeset publish`. The build runs here,
       # before the release step, so it never sees the npm token. It runs whenever changesets/action
@@ -67,16 +89,20 @@ jobs:
           else
             echo "Changesets are pending; the release step opens the version PR and publishes nothing."
           fi
-      # Only this step sees the npm token. changesets/action runs the publish command itself, and
-      # npm reads the token through the .npmrc setup-node wrote (`_authToken=${NODE_AUTH_TOKEN}`).
-      # Earlier steps see setup-node's placeholder, which public installs don't need.
-      # npm-publish-guard.sh checks the token with `npm whoami` before publishing and fails with a
-      # clear error when npm rejects it (DEXTO-4672); the version-PR path never runs it.
+      # Trusted publishing: no npm token here. changesets/action runs the publish command, pnpm hands
+      # each tarball to `npm publish`, and npm exchanges the job's OIDC token for a publish token
+      # (it takes precedence over setup-node's placeholder in .npmrc). NPM_CONFIG_PROVENANCE is the
+      # `--provenance` flag, which changesets cannot pass; npm turns provenance on for trusted
+      # publishing anyway. NPM_AUTH=oidc tells npm-publish-guard.sh there is no token to check
+      # with `npm whoami`; it still fails with a clear error when npm refuses the publish as
+      # unauthenticated (DEXTO-4672). The version-PR path never runs it. For the token fallback,
+      # see the header.
       - name: Version / Publish with Changesets
         id: changesets
         uses: changesets/action@v1
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_AUTH: oidc
+          NPM_CONFIG_PROVENANCE: 'true'
         with:
           title: 'chore: version packages'
           commit: 'chore: version packages'
