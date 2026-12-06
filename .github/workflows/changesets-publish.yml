@@ -1,19 +1,22 @@
 # Changesets - Release
 #
-# npm authentication for the publish: trusted publishing (GitHub OIDC), DEXTO-4672.
+# npm authentication for the publish: trusted publishing (GitHub OIDC) where a package has a
+# Trusted Publisher, NPM_TOKEN for the rest (DEXTO-4672).
 #
-# The release job has `id-token: write`. npm (11.5.1 or later, on Node 22.14 or later) exchanges
-# the job's OIDC token for a short-lived publish token and adds provenance itself, so the publish
-# step gets no NPM_TOKEN. Every package this job publishes (the `dexto` CLI and each public
-# @dexto/* package) needs a Trusted Publisher on npmjs.com (package → Settings → Trusted
-# publishing → GitHub Actions) with organization `truffle-ai`, repository `dexto`, workflow
-# filename `changesets-publish.yml` and no environment; every package.json carries the matching
-# `repository.url`. https://docs.npmjs.com/trusted-publishers
+# The release job has `id-token: write`. For each package, npm (11.5.1 or later, on Node 22.14 or
+# later) first tries to exchange the job's OIDC token for a short-lived publish token; that works
+# when the package has a Trusted Publisher on npmjs.com (package → Settings → Trusted publishing →
+# GitHub Actions) with organization `truffle-ai`, repository `dexto`, workflow filename
+# `changesets-publish.yml` and no environment. Every package.json carries the matching
+# `repository.url`. When the exchange fails, npm keeps the NPM_TOKEN from .npmrc and publishes
+# with it, so the fixed group publishes even while only some packages have a Trusted Publisher.
+# https://docs.npmjs.com/trusted-publishers
 #
-# Token fallback (documented, unused): if trusted publishing has to be turned off, add
-# `NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}` to the "Version / Publish with Changesets" step's env
-# and drop `NPM_AUTH: oidc`; npm-publish-guard.sh then checks the token with `npm whoami` again.
-# The move-next-up-to-latest job still moves dist-tags with NPM_TOKEN.
+# A Trusted Publisher that does not match falls back to the token without an error, so the
+# check-trusted-publishing job fails loudly when a package that must use OIDC (@dexto/core and
+# dexto, whose Trusted Publishers are set) went out with the token. Add a package to that job's
+# list once its Trusted Publisher is set. The move-next-up-to-latest job moves dist-tags with
+# NPM_TOKEN.
 #
 # An earlier attempt was reverted on 14 Jan 2026 (a2ff7237186ce21f0ff36edbf7b79794432cf572): new
 # packages need a manual first publish and each package needs its own Trusted Publisher.
@@ -89,25 +92,40 @@ jobs:
           else
             echo "Changesets are pending; the release step opens the version PR and publishes nothing."
           fi
-      # Trusted publishing: no npm token here. changesets/action runs the publish command, pnpm hands
-      # each tarball to `npm publish`, and npm exchanges the job's OIDC token for a publish token
-      # (it takes precedence over setup-node's placeholder in .npmrc). NPM_CONFIG_PROVENANCE is the
-      # `--provenance` flag, which changesets cannot pass; npm turns provenance on for trusted
-      # publishing anyway. NPM_AUTH=oidc tells npm-publish-guard.sh there is no token to check
-      # with `npm whoami`; it still fails with a clear error when npm refuses the publish as
-      # unauthenticated (DEXTO-4672). The version-PR path never runs it. For the token fallback,
-      # see the header.
+      # Only this step sees the npm token. changesets/action runs the publish command, pnpm hands
+      # each tarball to `npm publish`, and npm uses the OIDC publish token where the exchange works
+      # (it replaces the token from .npmrc) and NPM_TOKEN otherwise; see the header.
+      # NPM_CONFIG_PROVENANCE is the `--provenance` flag, which changesets cannot pass; it signs
+      # token publishes too, through the job's `id-token: write`. npm-publish-guard.sh checks the
+      # token with `npm whoami` first and fails with a clear error when npm rejects it
+      # (DEXTO-4672). The version-PR path never runs it.
       - name: Version / Publish with Changesets
         id: changesets
         uses: changesets/action@v1
         env:
-          NPM_AUTH: oidc
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'true'
         with:
           title: 'chore: version packages'
           commit: 'chore: version packages'
           version: pnpm run changeset:version
           publish: bash scripts/npm-publish-guard.sh pnpm -w changeset publish
+
+  # npm falls back to NPM_TOKEN without an error when a Trusted Publisher does not match, so check
+  # on the registry that the packages whose Trusted Publishers are set really published through
+  # OIDC. Its own job: a mismatch fails loudly but never holds up the tag move or the binaries.
+  check-trusted-publishing:
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check @dexto/core and dexto published through trusted publishing
+        env:
+          PUBLISHED_PACKAGES: ${{ needs.release.outputs.published_packages }}
+        run: bash scripts/npm-check-trusted-publish.sh @dexto/core dexto
 
   # `next` is the newest of `latest` and the newest beta, so it must never sit below `latest`
   # (DEXTO-2518). A stable publish moves `latest` only, so for `dexto` and `@dexto/core`, each on
