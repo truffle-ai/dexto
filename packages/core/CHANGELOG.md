@@ -1,5 +1,12 @@
 # @dexto/core
 
+## 1.22.7
+
+### Patch Changes
+
+- dd1c029: Note in the @dexto/core README that releases carry npm provenance. This is the first release published through npm trusted publishing (DEXTO-4672).
+    - @dexto/llm@1.22.7
+
 ## 1.22.6
 
 ### Patch Changes

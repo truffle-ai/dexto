@@ -1,5 +1,24 @@
 # dexto
 
+## 2.16.1
+
+### Patch Changes
+
+- dd1c029: Note in the @dexto/core README that releases carry npm provenance. This is the first release published through npm trusted publishing (DEXTO-4672).
+- Updated dependencies [dd1c029]
+    - @dexto/core@1.22.7
+    - @dexto/agent-config@1.22.7
+    - @dexto/agent-management@1.22.7
+    - @dexto/analytics@1.22.7
+    - @dexto/client-sdk@1.22.7
+    - @dexto/image-local@1.22.7
+    - @dexto/image-logger-agent@1.22.7
+    - @dexto/storage@1.22.7
+    - @dexto/tui@1.22.7
+    - @dexto/llm@1.22.7
+    - @dexto/cloud-client@1.22.7
+    - @dexto/registry@1.22.7
+
 ## 2.16.0
 
 ### Minor Changes

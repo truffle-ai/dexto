@@ -1,5 +1,18 @@
 # @dexto/server
 
+## 1.22.7
+
+### Patch Changes
+
+- Updated dependencies [dd1c029]
+    - @dexto/core@1.22.7
+    - @dexto/agent-config@1.22.7
+    - @dexto/agent-management@1.22.7
+    - @dexto/image-local@1.22.7
+    - @dexto/storage@1.22.7
+    - @dexto/tools-scheduler@1.22.7
+    - @dexto/llm@1.22.7
+
 ## 1.22.6
 
 ### Patch Changes
