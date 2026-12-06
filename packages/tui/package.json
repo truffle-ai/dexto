@@ -1,6 +1,6 @@
 {
     "name": "@dexto/tui",
-    "version": "1.22.6",
+    "version": "1.22.7",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/truffle-ai/dexto.git",
