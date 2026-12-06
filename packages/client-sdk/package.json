@@ -1,6 +1,11 @@
 {
   "name": "@dexto/client-sdk",
   "version": "1.22.6",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/truffle-ai/dexto.git",
+    "directory": "packages/client-sdk"
+  },
   "private": false,
   "type": "module",
   "main": "./dist/index.cjs",
