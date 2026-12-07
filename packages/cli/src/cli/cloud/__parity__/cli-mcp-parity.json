@@ -15,6 +15,7 @@
         "apps records update": ["dexto_app_record_update"],
         "apps get": ["dexto_app_get"],
         "apps uninstalled": ["dexto_apps_uninstalled_list"],
+        "apps services": ["dexto_agent_services_list"],
         "apps deploy": ["dexto_upload_prepare", "dexto_app_deploy"],
         "apps verify": ["dexto_upload_prepare", "dexto_app_deployment_verify"],
         "applications list": ["dexto_applications_list"],
@@ -249,6 +250,8 @@
         "projects tasks list": ["dexto_project_tasks_list"],
         "projects tasks get": ["dexto_project_task_get"],
         "projects tasks ask": ["dexto_project_task_ask"],
+        "projects tasks request-service": ["dexto_project_service_request"],
+        "projects tasks service-result": ["dexto_project_service_review"],
         "projects instructions set": ["dexto_project_get", "dexto_drive"]
     },
     "actionCommands": {
@@ -625,21 +628,6 @@
         }
     ],
     "pendingCli": [
-        {
-            "tool": "dexto_agent_services_list",
-            "issue": "DEXTO-4912",
-            "reason": "Service-provider listing currently uses the general workspace call."
-        },
-        {
-            "tool": "dexto_project_service_request",
-            "issue": "DEXTO-4912",
-            "reason": "Project task service requests currently use the general workspace call."
-        },
-        {
-            "tool": "dexto_project_service_review",
-            "issue": "DEXTO-4912",
-            "reason": "Project task service reviews currently use the general workspace call."
-        },
         {
             "tool": "dexto_automation_slack_destinations",
             "issue": "DEXTO-3692",
