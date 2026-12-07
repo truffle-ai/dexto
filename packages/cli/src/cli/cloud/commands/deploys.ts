@@ -418,7 +418,7 @@ async function pack(
             const packed = await packProject({
                 projectDir,
                 outputPath,
-                persistMigrations: false,
+                writeProjectFiles: false,
             }).catch((error: unknown) => {
                 throw new UsageError(error instanceof Error ? error.message : String(error));
             });

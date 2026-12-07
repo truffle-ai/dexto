@@ -132,6 +132,23 @@ describe('cloud secrets, web and data-deletions', () => {
         ]);
     });
 
+    it('rejects a static Agent bundle Site before making Cloud requests', async () => {
+        const folder = path.dirname(dir);
+        await writeFile(
+            path.join(folder, 'dexto.json'),
+            JSON.stringify({ slug: 'example', agent: { name: 'Example', instructions: 'Help.' } })
+        );
+        await mkdir(path.join(folder, 'site', 'public'), { recursive: true });
+        await writeFile(
+            path.join(folder, 'site', 'dexto.json'),
+            JSON.stringify({ slug: 'example-site', title: 'Example', assets: 'public' })
+        );
+        await writeFile(path.join(folder, 'site', 'public', 'index.html'), '<p>Example</p>');
+        expect(await runCloud(host, ['cloud', 'deploy', folder, '--json'])).toBe(2);
+        expect(JSON.parse(stderr).error.message).toMatch(/worker/);
+        expect(requests).toHaveLength(0);
+    });
+
     it.each(['Site', 'Function'])(
         'previews a %s without running the project packer or writing legacy key settings',
         async (kind) => {
@@ -174,6 +191,9 @@ describe('cloud secrets, web and data-deletions', () => {
                 stderr
             ).toBe(0);
             expect(projectPack).not.toHaveBeenCalled();
+            await expect(
+                readFile(path.join(folder, '.dexto/build/function/index.js'))
+            ).rejects.toMatchObject({ code: 'ENOENT' });
             expect(await readFile(manifestPath, 'utf8')).toBe(manifest);
             expect(requests).toHaveLength(0);
         }

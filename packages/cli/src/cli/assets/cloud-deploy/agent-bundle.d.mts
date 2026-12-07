@@ -31,7 +31,7 @@ export function pack(directory: string): Promise<PackedAgentBundle>;
 export function packProject(input: {
     projectDir: string;
     outputPath: string;
-    persistMigrations?: boolean;
+    writeProjectFiles?: boolean;
 }): Promise<{
     kind: "site" | "function" | "application";
     outputPath: string;
