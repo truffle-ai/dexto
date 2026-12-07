@@ -15,6 +15,8 @@ describe('CLI_LOGIN_SCOPES', () => {
             'autobots:write',
             'automations:read',
             'automations:write',
+            'capabilities:call',
+            'capabilities:read',
             'chats:sync',
             'cloud:read',
             'cloud:write',
