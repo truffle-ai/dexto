@@ -1,6 +1,11 @@
 {
   "name": "@dexto/cloud-client",
-  "version": "1.21.2",
+  "version": "1.22.8",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/truffle-ai/dexto.git",
+    "directory": "packages/cloud-client"
+  },
   "private": false,
   "description": "Typed client for Dexto's public /v1 API, generated from its OpenAPI document",
   "type": "module",

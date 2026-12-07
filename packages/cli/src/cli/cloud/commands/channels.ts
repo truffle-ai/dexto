@@ -15,11 +15,13 @@ import {
     YES_OPTION,
     type Command,
     type CommandContext,
+    type CommandInput,
 } from '../command.js';
 import { requireLoginScopes } from './deploys.js';
 import { queryWorkspaceTool } from './workspace.js';
 
 const SEND_AS = ['origin', 'user'] as const;
+const THREAD_ROOT_TEXT_LIMIT = 8_000;
 
 const ChannelSchema = z
     .object({
@@ -43,6 +45,14 @@ const PageSchema = z
         messages: z.array(MessageSchema),
         nextCursor: z.number().nullable(),
         previousCursor: z.number().nullable(),
+        threadRoot: z
+            .object({ id: z.string(), text: z.string() })
+            .passthrough()
+            .nullable()
+            .optional(),
+        recentThreads: z
+            .array(z.object({ rootMessageId: z.string(), title: z.string() }))
+            .default([]),
     })
     .passthrough();
 const SentSchema = z.object({ accepted: z.literal(true), messageId: z.string() }).passthrough();
@@ -73,47 +83,70 @@ const list: Command = {
     },
 };
 
+/** What reading a page of a conversation takes: a reply thread, a cursor, a text offset. */
+export const READ_OPTIONS = {
+    ...THREAD_OPTION,
+    before: {
+        description: 'Older messages: the previousCursor of the last read.',
+        type: 'string',
+        valueName: 'CURSOR',
+    },
+    after: {
+        description: 'Newer messages: the nextCursor of the last read.',
+        type: 'string',
+        valueName: 'CURSOR',
+    },
+    'text-offset': {
+        description: 'The rest of a long message: its nextTextOffset from the last read.',
+        type: 'string',
+        valueName: 'N',
+    },
+} as const;
+
+/**
+ * Reads one page of a channel or direct conversation (`target` holds its id) with `tool`, and
+ * prints it: the tool's own result with --json, else the messages and how to read further.
+ */
+export async function readConversationPage(
+    context: CommandContext,
+    input: CommandInput,
+    tool: string,
+    target: Record<string, string>
+): Promise<void> {
+    const before = integerOption(input, 'before');
+    const after = integerOption(input, 'after');
+    const textOffset = integerOption(input, 'text-offset');
+    const thread = stringOption(input, 'thread');
+    if (before !== undefined && after !== undefined)
+        throw new UsageError('Pass --before or --after, not both.');
+    await requireLoginScopes(context, ['messages:read']);
+    const value = await queryWorkspaceTool(context, tool, {
+        ...target,
+        ...(before === undefined ? {} : { before }),
+        ...(after === undefined ? {} : { after }),
+        ...(textOffset === undefined ? {} : { textOffset }),
+        ...(thread === undefined ? {} : { threadRootMessageId: thread }),
+    });
+    const page = PageSchema.safeParse(value);
+    if (page.success && page.data.threadRoot?.text.length === THREAD_ROOT_TEXT_LIMIT)
+        context.output.note(
+            `Thread root ${page.data.threadRoot.id} may be truncated at 8,000 characters. ` +
+                '--text-offset cannot continue the root in a thread. Read the root in the conversation without --thread and use --text-offset there.'
+        );
+    if (context.output.json) return context.output.record(value);
+    printPage(context, page.success ? page.data : PageSchema.parse(value));
+}
+
 const read: Command = {
     arguments: '<channel_id>',
-    options: {
-        ...THREAD_OPTION,
-        before: {
-            description: 'Older messages: the previousCursor of the last read.',
-            type: 'string',
-            valueName: 'CURSOR',
-        },
-        after: {
-            description: 'Newer messages: the nextCursor of the last read.',
-            type: 'string',
-            valueName: 'CURSOR',
-        },
-        'text-offset': {
-            description: 'The rest of a long message: its nextTextOffset from the last read.',
-            type: 'string',
-            valueName: 'N',
-        },
-    },
+    options: READ_OPTIONS,
     path: ['channels', 'read'],
     summary:
         'Read the newest messages of a channel, or of one reply thread with --thread. Reading marks nothing read. Example: dexto channels read "$CHANNEL_ID" --json',
     async run(context, input) {
-        const channelId = argument(input, 0, 'channel_id');
-        const before = integerOption(input, 'before');
-        const after = integerOption(input, 'after');
-        const textOffset = integerOption(input, 'text-offset');
-        const thread = stringOption(input, 'thread');
-        if (before !== undefined && after !== undefined)
-            throw new UsageError('Pass --before or --after, not both.');
-        await requireLoginScopes(context, ['messages:read']);
-        const value = await queryWorkspaceTool(context, 'dexto_channel_get', {
-            channelId,
-            ...(before === undefined ? {} : { before }),
-            ...(after === undefined ? {} : { after }),
-            ...(textOffset === undefined ? {} : { textOffset }),
-            ...(thread === undefined ? {} : { threadRootMessageId: thread }),
+        await readConversationPage(context, input, 'dexto_channel_get', {
+            channelId: argument(input, 0, 'channel_id'),
         });
-        if (context.output.json) return context.output.record(value);
-        printPage(context, PageSchema.parse(value));
     },
 };
 
@@ -179,7 +212,11 @@ const send: Command = {
 
 /** A page of messages for people, oldest first, with how to read further. */
 function printPage(context: CommandContext, page: z.output<typeof PageSchema>): void {
-    if (page.messages.length === 0) context.runtime.writeOutput('No messages.\n');
+    const root = page.threadRoot;
+    if (root != null && !page.messages.some((message) => message.id === root.id))
+        context.runtime.writeOutput(`Thread root (${root.id}):\n${root.text}\n\n`);
+    if (page.messages.length === 0)
+        context.runtime.writeOutput(page.threadRoot == null ? 'No messages.\n' : 'No replies.\n');
     for (const message of page.messages) {
         context.runtime.writeOutput(`${message.authorName} (${message.id}):\n${message.text}\n\n`);
         if (message.nextTextOffset !== null)
@@ -191,6 +228,8 @@ function printPage(context: CommandContext, page: z.output<typeof PageSchema>): 
         context.output.note(`Older messages: add --before ${page.previousCursor}`);
     if (page.nextCursor !== null)
         context.output.note(`Newer messages: add --after ${page.nextCursor}`);
+    for (const thread of page.recentThreads)
+        context.output.note(`Recent thread ${thread.title}: add --thread ${thread.rootMessageId}`);
 }
 
 export const channelCommands: readonly Command[] = [list, read, send];

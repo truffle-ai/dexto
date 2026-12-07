@@ -1021,11 +1021,13 @@ export async function processStream(
                         // Clear any remaining pending messages
                         clearPending();
 
+                        // A turn that ended is not compacting, even when compaction ended it.
                         setUi((prev) => ({
                             ...prev,
                             isProcessing: false,
                             isCancelling: false,
                             isThinking: false,
+                            isCompacting: false,
                             ...(insufficientCredits
                                 ? {
                                       activeOverlay: 'insufficient-credits' as const,
