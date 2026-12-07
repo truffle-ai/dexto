@@ -9,7 +9,13 @@ import { SystemPromptManager } from '../systemPrompt/manager.js';
 import { SkillsContributor } from '../systemPrompt/contributors.js';
 import type { Skills } from '../skills/index.js';
 import { ResourceManager, expandMessageReferences } from '../resources/index.js';
-import { expandBlobReferences, fileTypesToMimePatterns } from '../context/utils.js';
+import {
+    estimateMessagesTokens,
+    expandBlobReferences,
+    fileTypesToMimePatterns,
+    filterCompacted,
+    prepareModelVisibleMessages,
+} from '../context/utils.js';
 import type { ContentPart, InternalMessage } from '../context/types.js';
 import { PromptManager } from '../prompts/index.js';
 import type { PromptsConfig } from '../prompts/schemas.js';
@@ -2288,7 +2294,16 @@ export class DextoAgent {
             logger: session.logger,
         });
 
-        if (summaryMessages.length === 0) {
+        // On a short chat the summary can outweigh the few messages it hides, so adding it would
+        // grow the context. The system prompt and tools are the same either way: compare the
+        // messages as the model sees them (a pruned tool result costs only its placeholder).
+        const modelVisibleTokens = (messages: readonly InternalMessage[]) =>
+            estimateMessagesTokens(prepareModelVisibleMessages(filterCompacted(messages)).messages);
+        const growsContext =
+            summaryMessages.length > 0 &&
+            modelVisibleTokens([...history, ...summaryMessages]) >= modelVisibleTokens(history);
+
+        if (summaryMessages.length === 0 || growsContext) {
             this.logger.debug(`Compaction skipped for session ${sessionId} - nothing to compact`);
             this.agentEventBus.emit('context:compacted', {
                 originalTokens,
@@ -2411,13 +2426,16 @@ export class DextoAgent {
         const llmService = session.getLLMService();
         const tools = await llmService.getEnabledTools();
 
+        // One load answers both the estimate and whether a summary exists: the model history
+        // starts at the latest summary, so it names one whenever the session has any.
+        const modelHistory = await contextManager.loadModelHistory();
         const tokenEstimate = await contextManager.getContextTokenEstimate(
             contributorContext,
-            tools
+            tools,
+            modelHistory
         );
+        const hasSummary = modelHistory.stats.summaryMessageId !== null;
 
-        // Get raw history for hasSummary check
-        const history = await contextManager.getHistory();
         // Get the effective max context tokens from the configured compaction strategy (if any)
         const runtimeConfig = this.stateManager.getRuntimeConfig(sessionId);
         const modelContextWindow = contextManager.getMaxInputTokens();
@@ -2434,11 +2452,6 @@ export class DextoAgent {
             thresholdPercent < 1.0
                 ? Math.floor(modelLimits.contextWindow * thresholdPercent)
                 : modelLimits.contextWindow;
-
-        // Check if there's a summary in history (old isSummary or new isSessionSummary marker)
-        const hasSummary = history.some(
-            (msg) => msg.metadata?.isSummary === true || msg.metadata?.isSessionSummary === true
-        );
 
         // Get model info for display
         const llmConfig = runtimeConfig.llm;
