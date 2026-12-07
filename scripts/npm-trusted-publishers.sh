@@ -54,6 +54,11 @@ if ! user="$(npm_cli whoami 2>/dev/null)"; then
 fi
 echo "Signed in to npm as ${user}."
 
+# Two-factor authentication first, on the terminal: the loop below reads `npm trust list` through
+# $(...), where npm cannot wait for web two-factor approval and fails with EOTP (7 Dec run).
+npm_cli trust list "${PACKAGES[0]}" --auth-type=web ||
+    { echo "FAIL: npm two-factor authentication did not finish"; exit 1; }
+
 failed=()
 for package in "${PACKAGES[@]}"; do
     echo "== ${package}"
