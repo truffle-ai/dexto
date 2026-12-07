@@ -61,7 +61,8 @@ const DeployedFunctionSchema = z.object({
 
 const DRY_RUN = {
     'dry-run': {
-        description: 'Pack and validate the folder without publishing anything.',
+        description:
+            'Validate local files and built assets without running project pack scripts or publishing.',
         type: 'boolean',
     },
 } as const satisfies Record<string, OptionSpec>;
@@ -99,7 +100,7 @@ const deploySite: Command = {
             await requireLoginScopes(context, ['sites:write', 'cloud:write']);
         // Options are checked before packing, which can build and rewrite project files.
         const query = deployQuery(input, {});
-        const packed = await pack(context, input.positionals[0], 'site');
+        const packed = await pack(context, input.positionals[0], 'site', flag(input, 'dry-run'));
         if (showedPackagePlan(context, input, 'site', packed)) return;
         const deployed = DeployedSiteSchema.parse(
             await callV1(context, 'POST', `/v1/sites/deployments?${query}`, packed)
@@ -132,7 +133,12 @@ const deployFunction: Command = {
         const query = deployQuery(input, {
             access: flag(input, 'public') ? 'public' : 'private',
         });
-        const packed = await pack(context, input.positionals[0], 'function');
+        const packed = await pack(
+            context,
+            input.positionals[0],
+            'function',
+            flag(input, 'dry-run')
+        );
         if (showedPackagePlan(context, input, 'function', packed)) return;
         const deployed = DeployedFunctionSchema.parse(
             await callV1(context, 'POST', `/v1/functions/deployments?${query}`, packed)
@@ -395,9 +401,14 @@ function deployQuery(
 }
 
 /** Projects can override packing with a build script. Otherwise use the shared Dexto packer. */
-async function pack(context: CommandContext, dir: string | undefined, kind: Kind): Promise<string> {
+async function pack(
+    context: CommandContext,
+    dir: string | undefined,
+    kind: Kind,
+    dryRun: boolean
+): Promise<string> {
     const projectDir = path.resolve(dir ?? '.');
-    const packer = await projectPacker(projectDir);
+    const packer = dryRun ? null : await projectPacker(projectDir);
     context.output.note(`Packing ${projectDir} with ${packer?.name ?? 'the Dexto packer'}…`);
     const outputDir = await mkdtemp(path.join(tmpdir(), 'dexto-pack-'));
     const outputPath = path.join(outputDir, 'deploy-request.json');

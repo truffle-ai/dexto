@@ -133,7 +133,7 @@ describe('cloud secrets, web and data-deletions', () => {
     });
 
     it.each(['Site', 'Function'])(
-        'previews a %s without writing its legacy key settings',
+        'previews a %s without running the project packer or writing legacy key settings',
         async (kind) => {
             const folder = path.dirname(dir);
             const manifestPath = path.join(folder, 'dexto.json');
@@ -152,6 +152,18 @@ describe('cloud secrets, web and data-deletions', () => {
                 await mkdir(path.join(folder, 'public'));
                 await writeFile(path.join(folder, 'public', 'index.html'), '<p>Example</p>');
             }
+            if (isSite) {
+                await writeFile(
+                    path.join(folder, 'package.json'),
+                    JSON.stringify({
+                        scripts: { pack: 'node .dexto/site-tooling/scripts/pack.mjs' },
+                    })
+                );
+            } else {
+                await mkdir(path.join(folder, '.dexto'));
+                await writeFile(path.join(folder, '.dexto/pack.mjs'), '');
+            }
+            const projectPack = vi.spyOn(host.runtime, 'runProcess');
             await writeFile(manifestPath, manifest);
             await writeFile(
                 path.join(folder, 'worker.ts'),
@@ -161,6 +173,7 @@ describe('cloud secrets, web and data-deletions', () => {
                 await runCloud(host, ['cloud', 'deploy', folder, '--dry-run', '--json']),
                 stderr
             ).toBe(0);
+            expect(projectPack).not.toHaveBeenCalled();
             expect(await readFile(manifestPath, 'utf8')).toBe(manifest);
             expect(requests).toHaveLength(0);
         }
