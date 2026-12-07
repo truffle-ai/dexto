@@ -41,6 +41,7 @@ export const CLI_LOGIN_SCOPES = [
     'functions:invoke',
     'functions:read',
     'functions:write',
+    'gigs:read',
     'gigs:write',
     'marketplace:read',
     'marketplace:write',
