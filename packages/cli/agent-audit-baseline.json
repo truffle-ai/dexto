@@ -1204,6 +1204,13 @@
     "examples": true
   },
   {
+    "command": "loops slack-destinations",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "loops update",
     "json": true,
     "dryRun": false,
