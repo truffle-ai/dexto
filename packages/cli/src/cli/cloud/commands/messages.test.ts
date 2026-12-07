@@ -46,7 +46,11 @@ const page = {
 };
 
 /** A reply the fake MCP sends: a tool's structured result, or a JSON-RPC refusal. */
-type Reply = { value: unknown } | { error: { code: number; message: string; data?: unknown } };
+type Reply =
+    | { value: unknown }
+    | { error: { code: number; message: string; data?: unknown } }
+    | { http: { status: number; code: string; details: unknown } }
+    | { oauth: { error: string; errorDescription: string } };
 
 describe('dexto messages over the Dexto MCP', () => {
     let dir: string;
@@ -54,6 +58,7 @@ describe('dexto messages over the Dexto MCP', () => {
     let stderr: string;
     let calls: { name: string; arguments: Record<string, unknown> }[];
     let replies: Reply[];
+    let lastHttpResponse: Response | null;
     let terminal: boolean;
     let stdin: string;
     let host: CloudHost;
@@ -90,6 +95,7 @@ describe('dexto messages over the Dexto MCP', () => {
         stdin = '';
         calls = [];
         replies = [];
+        lastHttpResponse = null;
         await signIn(['messages:read']);
         const runtime: CloudRuntime = {
             color: false,
@@ -102,6 +108,29 @@ describe('dexto messages over the Dexto MCP', () => {
                 const message = await request.json();
                 calls.push(message.params);
                 const reply = replies.shift();
+                if (reply !== undefined && 'oauth' in reply) {
+                    lastHttpResponse = Response.json(
+                        {
+                            error: reply.oauth.error,
+                            error_description: reply.oauth.errorDescription,
+                        },
+                        { status: 401 }
+                    );
+                    return lastHttpResponse;
+                }
+                if (reply !== undefined && 'http' in reply) {
+                    lastHttpResponse = Response.json(
+                        {
+                            error: {
+                                code: reply.http.code,
+                                message: 'The send failed.',
+                                details: reply.http.details,
+                            },
+                        },
+                        { status: reply.http.status }
+                    );
+                    return lastHttpResponse;
+                }
                 if (reply === undefined) throw new Error('Unexpected MCP call');
                 return Response.json(
                     'error' in reply
@@ -773,6 +802,144 @@ describe('dexto messages over the Dexto MCP', () => {
             tool: 'dexto_direct_message_send',
             arguments: { conversationId: CONVERSATION_ID, text: 'From a pipe\n', requestKey: 'k2' },
         });
+    });
+
+    it('preserves the HTTP failure classification and request key for a JSON send', async () => {
+        await signIn(['messages:write']);
+        replies = [
+            { http: { status: 404, code: 'conversation_missing', details: { kind: 'gone' } } },
+        ];
+        expect(
+            await cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'hello',
+                '--yes',
+                '--request-key',
+                'retry-key'
+            )
+        ).toBe(5);
+        expect(JSON.parse(stderr).error).toMatchObject({
+            code: 'not_found',
+            api_code: 'conversation_missing',
+            details: { requestKey: 'retry-key', cause: { kind: 'gone' } },
+        });
+    });
+
+    it.each([
+        { status: 400, apiCode: 'bad_request', code: 'invalid_input', exit: 2 },
+        { status: 403, apiCode: 'forbidden', code: 'needs_permission', exit: 3 },
+        { status: 403, apiCode: 'feature_flag_denied', code: 'not_available', exit: 3 },
+        { status: 503, apiCode: 'unavailable', code: 'failed', exit: 1 },
+    ])(
+        'retains the HTTP $status error contract for JSON sends',
+        async ({ status, apiCode, code, exit }) => {
+            await signIn(['messages:write']);
+            replies = [{ http: { status, code: apiCode, details: { reason: 'example' } } }];
+            expect(
+                await cli(
+                    'messages',
+                    'send',
+                    CONVERSATION_ID,
+                    'hello',
+                    '--yes',
+                    '--request-key',
+                    'retry-key'
+                )
+            ).toBe(exit);
+            expect(JSON.parse(stderr).error).toMatchObject({
+                code,
+                api_code: apiCode,
+                details: { requestKey: 'retry-key', cause: { reason: 'example' } },
+            });
+        }
+    );
+
+    it('keeps the sign-in instruction and request key when the MCP returns HTTP 401', async () => {
+        await signIn(['messages:write']);
+        replies = [{ http: { status: 401, code: 'unauthorized', details: { reason: 'expired' } } }];
+        expect(
+            await cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'hello',
+                '--yes',
+                '--request-key',
+                'retry-key'
+            )
+        ).toBe(3);
+        expect(JSON.parse(stderr).error).toMatchObject({
+            code: 'needs_sign_in',
+            api_code: 'unauthorized',
+            details: { requestKey: 'retry-key', cause: { reason: 'expired' } },
+        });
+        expect(JSON.parse(stderr).error.fix).toContain('login');
+        expect(lastHttpResponse?.bodyUsed).toBe(true);
+    });
+
+    it.each([
+        { error: 'invalid_token', description: 'The access grant has expired.' },
+        { error: 'authorization_required', description: 'The workspace requires authorization.' },
+    ])(
+        'preserves the OAuth 401 $error and description for JSON sends',
+        async ({ error, description }) => {
+            await signIn(['messages:write']);
+            replies = [{ oauth: { error, errorDescription: description } }];
+            expect(
+                await cli(
+                    'messages',
+                    'send',
+                    CONVERSATION_ID,
+                    'hello',
+                    '--yes',
+                    '--request-key',
+                    'retry-key'
+                )
+            ).toBe(3);
+            expect(JSON.parse(stderr).error).toMatchObject({
+                code: 'needs_sign_in',
+                api_code: error,
+                details: { requestKey: 'retry-key', cause: { error_description: description } },
+            });
+            expect(JSON.parse(stderr).error.fix).toContain('login');
+        }
+    );
+
+    it('leaves a read command’s HTTP 401 output unchanged', async () => {
+        replies = [{ http: { status: 401, code: 'unauthorized', details: { reason: 'expired' } } }];
+        expect(await cli('messages', 'list')).toBe(3);
+        expect(JSON.parse(stderr).error).toEqual({
+            code: 'needs_sign_in',
+            message: "Your sign-in can't reach the workspace. Sign in again to grant it.",
+            fix: expect.any(String),
+        });
+        expect(lastHttpResponse?.bodyUsed).toBe(false);
+    });
+
+    it('keeps the scoped sign-in instruction, response details, and key on HTTP 403', async () => {
+        await signIn(['messages:write']);
+        replies = [
+            { http: { status: 403, code: 'missing_scope', details: { scope: 'messages:write' } } },
+        ];
+        expect(
+            await cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'hello',
+                '--yes',
+                '--request-key',
+                'retry-key'
+            )
+        ).toBe(3);
+        expect(JSON.parse(stderr).error).toMatchObject({
+            code: 'needs_permission',
+            api_code: 'missing_scope',
+            details: { requestKey: 'retry-key', cause: { scope: 'messages:write' } },
+        });
+        expect(JSON.parse(stderr).error.fix).toContain('messages:write');
     });
 
     it('reports a blocked or left conversation as Dexto refuses it', async () => {
