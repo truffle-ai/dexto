@@ -254,10 +254,17 @@ export async function queryWorkspaceTool(
     context: CommandContext,
     name: string,
     input: unknown,
-    requestId: string | null = null
+    requestId: string | null = null,
+    options?: { includeUnauthorizedDetails: boolean }
 ): Promise<unknown> {
     const result = ToolResultSchema.parse(
-        await callMcp(context, 'tools/call', { arguments: input, name }, requestId)
+        await callMcp(
+            context,
+            'tools/call',
+            { arguments: input, name },
+            requestId,
+            options?.includeUnauthorizedDetails ?? false
+        )
     );
     if (result.isError === true) throw toolFailure(context, result);
     return toolValue(result);
@@ -311,7 +318,8 @@ async function callMcp(
     context: CommandContext,
     method: string,
     params: unknown,
-    requestId: string | null = null
+    requestId: string | null = null,
+    includeUnauthorizedDetails = false
 ): Promise<unknown> {
     const connection = await context.connection();
     if (connection.kind !== 'oauth')
@@ -336,12 +344,24 @@ async function callMcp(
         method: 'POST',
         signal: context.runtime.signal,
     });
-    if (response.status === 401)
+    if (response.status === 401) {
+        let cause: unknown;
+        if (includeUnauthorizedDetails) {
+            const error: unknown = await response.json().catch(() => null);
+            try {
+                await unwrap({ response, error });
+            } catch (failure) {
+                cause = failure;
+            }
+        }
         throw new CommandFailure(
             'needs_sign_in',
             "Your sign-in can't reach the workspace. Sign in again to grant it.",
-            signInCommand(context, [])
+            signInCommand(context, []),
+            null,
+            cause === undefined ? undefined : { cause }
         );
+    }
     if (!response.ok) {
         const error: unknown = await response.json().catch(() => null);
         return unwrap({ response, error });

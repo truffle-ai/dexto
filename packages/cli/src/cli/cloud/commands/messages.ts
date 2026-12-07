@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { safeJson } from '@dexto/tui/signal-text';
 import { z } from 'zod';
 
-import { CommandFailure } from '../../failure.js';
+import { CommandFailure, FailureWithDetails } from '../../failure.js';
 import { requireConsent, rerunWith } from '../../interaction.js';
 import {
     argument,
@@ -172,24 +172,17 @@ const send: Command = {
         let sent: z.output<typeof SentSchema>;
         try {
             sent = SentSchema.parse(
-                await queryWorkspaceTool(context, 'dexto_direct_message_send', {
-                    ...call,
-                    confirm: true,
-                })
+                await queryWorkspaceTool(
+                    context,
+                    'dexto_direct_message_send',
+                    { ...call, confirm: true },
+                    null,
+                    { includeUnauthorizedDetails: context.output.json }
+                )
             );
         } catch (error) {
             if (!context.output.json) throw error;
-            if (error instanceof CommandFailure)
-                throw new CommandFailure(error.kind, error.message, error.fix, {
-                    requestKey: call.requestKey,
-                    ...(error.details === null ? {} : { cause: error.details }),
-                });
-            throw new CommandFailure(
-                'failed',
-                error instanceof Error ? error.message : 'The command failed.',
-                null,
-                { requestKey: call.requestKey }
-            );
+            throw new FailureWithDetails(error, { requestKey: call.requestKey });
         }
         context.output.result(
             { ...sent, requestKey: call.requestKey },
