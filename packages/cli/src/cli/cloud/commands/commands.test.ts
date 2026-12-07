@@ -1249,7 +1249,7 @@ describe('cloud secrets, web and data-deletions', () => {
             });
         });
 
-        it('names the packer a project needs beyond static pages', async () => {
+        it('validates a full-stack Site with the bundled packer', async () => {
             const project = path.join(path.dirname(dir), 'with-function');
             await mkdir(path.join(project, 'dist'), { recursive: true });
             await writeFile(
@@ -1264,7 +1264,7 @@ describe('cloud secrets, web and data-deletions', () => {
             await writeFile(path.join(project, 'dist', 'index.html'), '<p>hi</p>');
 
             expect(await runCloud(host, ['cloud', 'sites', 'deploy', project])).toBe(2);
-            expect(stderr).toContain('.dexto/pack.mjs');
+            expect(stderr).toContain('api.ts');
             expect(ran).toHaveLength(0);
             expect(requests).toHaveLength(0);
         });

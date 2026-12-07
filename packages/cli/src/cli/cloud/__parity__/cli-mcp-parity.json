@@ -261,6 +261,20 @@
         "workspace share public": { "tool": "dexto_share", "actions": ["public"] },
         "workspace share unshare-public": { "tool": "dexto_share", "actions": ["unshare_public"] }
     },
+    "compositeCommands": {
+        "cloud deploy": [
+            "cloud agents create",
+            "cloud agents update",
+            "cloud functions deploy",
+            "cloud sites deploy"
+        ],
+        "cloud agents deploy": [
+            "cloud agents create",
+            "cloud agents update",
+            "cloud functions deploy",
+            "cloud sites deploy"
+        ]
+    },
     "localOnly": [
         {
             "command": "import list",

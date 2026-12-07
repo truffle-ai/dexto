@@ -504,6 +504,13 @@
     "examples": false
   },
   {
+    "command": "cloud agents deploy",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "cloud agents get",
     "json": true,
     "dryRun": false,
@@ -686,6 +693,13 @@
     "examples": false
   },
   {
+    "command": "cloud deploy",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "cloud environments builds get",
     "json": true,
     "dryRun": false,
@@ -786,7 +800,7 @@
   {
     "command": "cloud functions deploy",
     "json": true,
-    "dryRun": false,
+    "dryRun": true,
     "nonInteractiveFlag": false,
     "examples": false
   },
@@ -996,7 +1010,7 @@
   {
     "command": "cloud sites deploy",
     "json": true,
-    "dryRun": false,
+    "dryRun": true,
     "nonInteractiveFlag": false,
     "examples": false
   },
