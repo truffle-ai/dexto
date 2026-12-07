@@ -469,6 +469,27 @@
     "examples": false
   },
   {
+    "command": "chat queue cancel",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "chat queue edit",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "chat queue list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "chat send",
     "json": true,
     "dryRun": false,
