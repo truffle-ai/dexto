@@ -81,6 +81,9 @@ export function registerSessionCommand({
         agents: 'List the agent profiles you can chat with in the cloud',
         'browser-profiles': 'List your browser profiles for a cloud chat',
         share: 'Set who in your organization can open one of your cloud chats',
+        approvals: 'List the approvals one of your cloud chats is waiting on',
+        approve: 'Approve one approval a cloud chat of yours is waiting on',
+        deny: 'Deny one approval a cloud chat of yours is waiting on',
         move: 'Move a synced chat and its working tree to cloud or local',
         watch: 'Stay attached to a chat on its cloud computer',
     }).filter(([word]) => !HELD_COMMANDS.has(`chat ${word}`)))
