@@ -382,6 +382,15 @@ dexto skills publish "$SKILL_ID" --summary "..." --yes --json
 
 Reading needs `skills:read` and changing needs `skills:write`. `create`, `update` and `validate` send the folder's files as text, each with its role from where it sits (`SKILL.md`, `references/`, `scripts/`, `assets/`, else config); use `skills push` for a folder with binary files. Changes ask first: pass `--yes` once your person has agreed, or `--dry-run` to see the call without making it.
 
+Check a deliverable handed back under a contract skill, such as build-and-ship:
+
+```bash
+dexto skills verify --deliverable ./deliverable.json --yes --json
+dexto skills verify --deliverable ./deliverable.json --option web --yes
+```
+
+The file (or `-` for stdin) is the object the contract skill's `deliverable.mjs` writes: `{contract: {skill, release, delivers}, request: {summary, options}, options: [{id, produced, check}], left}`. Dexto runs the contract skill's own verify script for each option in a short-lived sandbox in your Default Cloud project, paid from your credits, and prints each option's result: `passed`, `failed` with the reason, or `unchecked` with why, plus what it checked. `--option` (repeatable) picks options; by default it checks the ones the deliverable's request named. It needs `cloud:write` and your agreement: it asks at a terminal, and without one it fails with `needs_confirmation` until you pass `--yes`. It exits 1 when an option fails.
+
 Deploy Sites and Functions with `dexto cloud sites deploy` and `dexto cloud functions deploy`, each packed with the project's own packer. A folder of plain pages needs no packer: a `dexto.json` with `slug`, `title` and `assets` (the folder holding `index.html`) deploys with `dexto cloud sites deploy` alone. Dexto 1.x's `dexto deploy` (workspace deploys) is gone in 2.0, along with `dexto --cloud-agent`.
 
 ### Run traces

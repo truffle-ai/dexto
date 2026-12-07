@@ -110,6 +110,7 @@
         "skills push": ["dexto_upload_prepare", "dexto_skill_bundle_import"],
         "skills sync": ["dexto_skills_search", "dexto_apps_action", "dexto_skill_bundle_download"],
         "skills restore": ["dexto_skill_restore"],
+        "skills verify": ["dexto_contract_verify"],
         "skills uninstall": ["dexto_skill_uninstall"],
         "skills update": ["dexto_skill_update"],
         "skills validate": ["dexto_skill_validate"],
@@ -662,11 +663,6 @@
             "tool": "dexto_chat_approvals_list",
             "issue": "DEXTO-3690",
             "reason": "The approvals commands follow upstream."
-        },
-        {
-            "tool": "dexto_contract_verify",
-            "issue": "DEXTO-4086",
-            "reason": "Cloud slice lands first; a `dexto skills verify` command for contract deliverables follows in truffle-ai/dexto."
         },
         {
             "tool": "dexto_function_logs",
