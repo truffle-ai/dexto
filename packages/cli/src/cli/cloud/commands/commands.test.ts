@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { dextoAccounts } from '@dexto/agent-management';
@@ -235,9 +235,9 @@ describe('cloud secrets, web and data-deletions', () => {
                 stderr
             ).toBe(0);
             expect(projectPack).not.toHaveBeenCalled();
-            await expect(
-                readFile(path.join(folder, '.dexto/build/function/index.js'))
-            ).rejects.toMatchObject({ code: 'ENOENT' });
+            await expect(readdir(path.join(folder, '.dexto', 'build'))).rejects.toMatchObject({
+                code: 'ENOENT',
+            });
             expect(await readFile(manifestPath, 'utf8')).toBe(manifest);
             expect(requests).toHaveLength(0);
         }
