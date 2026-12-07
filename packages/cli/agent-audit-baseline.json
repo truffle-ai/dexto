@@ -210,6 +210,13 @@
     "examples": true
   },
   {
+    "command": "applications source",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "applications suspend",
     "json": true,
     "dryRun": true,
@@ -249,6 +256,13 @@
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "apps records update",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
     "examples": true
   },
   {
