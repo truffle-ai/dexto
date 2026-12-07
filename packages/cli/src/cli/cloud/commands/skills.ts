@@ -171,7 +171,7 @@ const verify: Command = {
     options: {
         deliverable: {
             description:
-                "The deliverable's JSON file, or - for stdin: the object the contract skill's deliverable.mjs writes, { contract: { skill, release, delivers }, request: { summary, options }, options: [{ id, produced, check? }], left }.",
+                "The deliverable's JSON file, or - for stdin: the object the contract skill's deliverable.mjs writes, { contract: { skill, release, delivers }, request: { summary, options }, options: [{ id, status, produced?, check? }], left }.",
             type: 'string',
             valueName: 'PATH',
         },

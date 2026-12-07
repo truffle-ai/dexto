@@ -17,8 +17,8 @@ const deliverable = {
     contract: { delivers: 'a Site and an agent', release: '3', skill: 'build-and-ship' },
     left: [],
     options: [
-        { id: 'web', produced: { url: 'https://notes.dexto.dev' } },
-        { id: 'agents', produced: { mcp: 'https://notes.dexto.dev/mcp' } },
+        { id: 'web', status: 'passed', produced: { url: 'https://notes.dexto.dev' } },
+        { id: 'agents', status: 'passed', produced: { mcp: 'https://notes.dexto.dev/mcp' } },
     ],
     request: { options: ['web', 'agents'], summary: 'A notes app.' },
 };
