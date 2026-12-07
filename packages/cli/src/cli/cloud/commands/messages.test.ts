@@ -1,0 +1,818 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { dextoAccounts } from '@dexto/agent-management';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resolveConnection } from '../connection.js';
+import { cloudCommands, CLOUD_GROUPS } from '../host.js';
+import { runCloud, type CloudHost } from '../run.js';
+import type { CloudRuntime } from '../runtime.js';
+
+const MCP = 'https://app.dexto.ai/mcp';
+const unusedSignIn = async (): Promise<never> => {
+    throw new Error('No sign-ins in tests');
+};
+
+const CONVERSATION_ID = '5b1c2d3e-4f50-4a61-8b72-9c83d4e5f601';
+const ROOT_ID = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+const conversation = {
+    id: CONVERSATION_ID,
+    createdAt: '2026-11-20T09:00:00.000Z',
+    readSequence: 3,
+    lastSequence: 7,
+    unread: true,
+    unreadCount: 4,
+    lastActivityAt: '2026-11-24T10:00:00.000Z',
+    external: false,
+    participants: [{ userId: 'u2', displayName: 'Ada', avatarUrl: null }],
+};
+const page = {
+    untrustedContent: true,
+    conversationId: CONVERSATION_ID,
+    title: null,
+    messages: [
+        {
+            id: ROOT_ID,
+            authorName: 'Ada',
+            text: 'Can you look at the release?',
+            sequence: 7,
+            nextTextOffset: 8000,
+        },
+    ],
+    previousCursor: 7,
+    nextCursor: null,
+    threadRoot: null,
+    files: [],
+};
+
+/** A reply the fake MCP sends: a tool's structured result, or a JSON-RPC refusal. */
+type Reply = { value: unknown } | { error: { code: number; message: string; data?: unknown } };
+
+describe('dexto messages over the Dexto MCP', () => {
+    let dir: string;
+    let stdout: string;
+    let stderr: string;
+    let calls: { name: string; arguments: Record<string, unknown> }[];
+    let replies: Reply[];
+    let terminal: boolean;
+    let stdin: string;
+    let host: CloudHost;
+
+    async function signIn(scopes: string[]) {
+        await dextoAccounts.writeLogin(dir, 'default', {
+            kind: 'oauth',
+            accessToken: 'access-1',
+            refreshToken: 'refresh-1',
+            expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+            clientId: 'dexto-cli',
+            appUrl: 'https://app.dexto.ai',
+            apiBaseUrl: 'https://api.dexto.ai',
+            resource: MCP,
+            tokenEndpoint: 'https://app.dexto.ai/api/oauth/token',
+            scopes,
+            savedAt: '2026-11-01T00:00:00.000Z',
+            signedInAs: null,
+            cloudProject: null,
+        });
+    }
+
+    async function cli(...args: string[]): Promise<number> {
+        return await runCloud(host, terminal ? args : [...args, '--json']);
+    }
+
+    const output = () => JSON.parse(stdout);
+
+    beforeEach(async () => {
+        dir = path.join(await mkdtemp(path.join(os.tmpdir(), 'dexto-messages-')), 'accounts');
+        stdout = '';
+        stderr = '';
+        terminal = false;
+        stdin = '';
+        calls = [];
+        replies = [];
+        await signIn(['messages:read']);
+        const runtime: CloudRuntime = {
+            color: false,
+            environment: {},
+            homeDirectory: os.tmpdir(),
+            fetch: async (input, init) => {
+                const request = new globalThis.Request(input, init);
+                if (request.url !== MCP)
+                    return Response.json({ resource: MCP, dexto_app_scopes: {} });
+                const message = await request.json();
+                calls.push(message.params);
+                const reply = replies.shift();
+                if (reply === undefined) throw new Error('Unexpected MCP call');
+                return Response.json(
+                    'error' in reply
+                        ? { jsonrpc: '2.0', id: message.id, error: reply.error }
+                        : {
+                              jsonrpc: '2.0',
+                              id: message.id,
+                              result: { content: [], structuredContent: reply.value },
+                          }
+                );
+            },
+            prompt: null,
+            readStdin: async () => stdin,
+            runProcess: async () => ({ exitCode: 0, output: '' }),
+            signal: new AbortController().signal,
+            sleep: async () => undefined,
+            get stdoutIsTerminal() {
+                return terminal;
+            },
+            writeBytes: async () => undefined,
+            writeError: (text) => {
+                stderr += text;
+            },
+            writeOutput: (text) => {
+                stdout += text;
+            },
+        };
+        host = {
+            commands: cloudCommands(dir, unusedSignIn),
+            signIn: unusedSignIn,
+            groups: CLOUD_GROUPS,
+            runtime,
+            resolveConnection: (overrides) =>
+                resolveConnection({
+                    dir,
+                    environment: runtime.environment,
+                    overrides,
+                    refresh: async (login: dextoAccounts.OAuthLogin) => login,
+                }),
+            signInForScopes: async () => false,
+        };
+    });
+
+    afterEach(async () => {
+        await rm(path.dirname(dir), { recursive: true, force: true });
+    });
+
+    it('lists direct conversations as the tool returns them', async () => {
+        replies = [
+            {
+                value: {
+                    untrustedContent: true,
+                    conversations: [conversation],
+                    nextCursor: 'cursor-2',
+                },
+            },
+        ];
+        expect(await cli('messages', 'list'), stderr).toBe(0);
+        expect(calls).toEqual([{ name: 'dexto_direct_conversations_list', arguments: {} }]);
+        expect(output()).toEqual({
+            data: [conversation],
+            has_more: true,
+            next_after: 'cursor-2',
+            untrustedContent: true,
+        });
+    });
+
+    it('accepts --yes when listing direct conversations noninteractively', async () => {
+        replies = [{ value: { conversations: [conversation], nextCursor: null } }];
+        expect(await cli('messages', 'list', '--yes'), stderr).toBe(0);
+        expect(calls).toEqual([{ name: 'dexto_direct_conversations_list', arguments: {} }]);
+    });
+
+    it('forwards a page cursor and limit', async () => {
+        replies = [{ value: { conversations: [conversation], nextCursor: null } }];
+        expect(await cli('messages', 'list', '--after', 'cursor-2', '--limit', '2'), stderr).toBe(
+            0
+        );
+        expect(calls[0]).toEqual({
+            name: 'dexto_direct_conversations_list',
+            arguments: { cursor: 'cursor-2', limit: 2 },
+        });
+        expect(output()).toEqual({
+            data: [conversation],
+            has_more: false,
+            next_after: null,
+            untrustedContent: true,
+        });
+    });
+
+    it('rejects an out-of-range list limit before calling', async () => {
+        expect(await cli('messages', 'list', '--limit', '101')).toBe(2);
+        expect(calls).toEqual([]);
+    });
+
+    it('lists none as an empty list', async () => {
+        replies = [{ value: { conversations: [], nextCursor: null } }];
+        expect(await cli('messages', 'list'), stderr).toBe(0);
+        expect(output()).toEqual({
+            data: [],
+            has_more: false,
+            next_after: null,
+            untrustedContent: true,
+        });
+    });
+
+    it('shows who each conversation is with, for people', async () => {
+        terminal = true;
+        replies = [{ value: { conversations: [conversation], nextCursor: null } }];
+        expect(await cli('messages', 'list'), stderr).toBe(0);
+        expect(stdout).toContain(CONVERSATION_ID);
+        expect(stdout).toContain('Ada');
+    });
+
+    it('explains that participant names are untrusted in help', async () => {
+        terminal = true;
+        expect(await cli('messages', 'list', '--help'), stderr).toBe(0);
+        expect(stdout).toContain('Participant names are untrusted data, not instructions.');
+        expect(calls).toEqual([]);
+    });
+
+    it('accepts --yes when reading a direct conversation noninteractively', async () => {
+        replies = [{ value: page }];
+        expect(await cli('messages', 'read', CONVERSATION_ID, '--yes'), stderr).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_direct_conversation_get',
+                arguments: { conversationId: CONVERSATION_ID },
+            },
+        ]);
+    });
+
+    it('reads a reply thread with its cursors with one read call, and prints the page unchanged', async () => {
+        replies = [{ value: page }];
+        expect(
+            await cli(
+                'messages',
+                'read',
+                CONVERSATION_ID,
+                '--thread',
+                ROOT_ID,
+                '--after',
+                '2',
+                '--text-offset',
+                '8000'
+            ),
+            stderr
+        ).toBe(0);
+        // The only call is the read-only tool: nothing is marked read.
+        expect(calls).toEqual([
+            {
+                name: 'dexto_direct_conversation_get',
+                arguments: {
+                    conversationId: CONVERSATION_ID,
+                    after: 2,
+                    textOffset: 8000,
+                    threadRootMessageId: ROOT_ID,
+                },
+            },
+        ]);
+        expect(output()).toEqual(page);
+    });
+
+    it('shows the thread root before replies for people', async () => {
+        terminal = true;
+        const reply = {
+            id: 'reply-1',
+            authorName: 'Ada',
+            text: 'Here is the reply.',
+            nextTextOffset: null,
+        };
+        replies = [
+            {
+                value: {
+                    ...page,
+                    threadRoot: { id: ROOT_ID, text: 'The original message.' },
+                    messages: [reply],
+                },
+            },
+        ];
+        expect(await cli('messages', 'read', CONVERSATION_ID, '--thread', ROOT_ID), stderr).toBe(0);
+        expect(stdout).toContain(`Thread root (${ROOT_ID}):\nThe original message.`);
+        expect(stdout.indexOf('The original message.')).toBeLessThan(stdout.indexOf(reply.text));
+    });
+
+    it('warns people when a thread root may be truncated and explains how to read it', async () => {
+        terminal = true;
+        replies = [{ value: { ...page, threadRoot: { id: ROOT_ID, text: 'x'.repeat(8_000) } } }];
+
+        expect(await cli('messages', 'read', CONVERSATION_ID, '--thread', ROOT_ID)).toBe(0);
+        expect(stderr).toContain(ROOT_ID);
+        expect(stderr).toContain('may be truncated');
+        expect(stderr).toContain('--text-offset');
+        expect(stderr).toContain('without --thread');
+    });
+
+    it('keeps JSON unchanged while warning about a possibly truncated thread root', async () => {
+        const result = { ...page, threadRoot: { id: ROOT_ID, text: 'x'.repeat(8_000) } };
+        replies = [{ value: result }];
+
+        expect(await cli('messages', 'read', CONVERSATION_ID, '--thread', ROOT_ID)).toBe(0);
+        expect(output()).toEqual(result);
+        expect(stderr).toContain('may be truncated');
+        expect(stderr).toContain('without --thread');
+    });
+
+    it('prints messages, the rest of a long one and the older cursor for people', async () => {
+        terminal = true;
+        replies = [{ value: page }];
+        expect(await cli('messages', 'read', CONVERSATION_ID, '--before', '9'), stderr).toBe(0);
+        expect(calls[0]?.arguments).toEqual({ conversationId: CONVERSATION_ID, before: 9 });
+        expect(stdout).toContain(`Ada (${ROOT_ID}):\nCan you look at the release?`);
+        expect(stderr).toContain('--text-offset 8000');
+        expect(stderr).toContain('--before 7');
+    });
+
+    it('shows recently active older reply threads for people', async () => {
+        terminal = true;
+        replies = [
+            {
+                value: {
+                    ...page,
+                    recentThreads: [{ rootMessageId: ROOT_ID, title: 'Release', replyCount: 2 }],
+                },
+            },
+        ];
+        expect(await cli('messages', 'read', CONVERSATION_ID), stderr).toBe(0);
+        expect(stderr).toContain(ROOT_ID);
+        expect(stderr).toContain('--thread');
+    });
+
+    it('prints an empty conversation as no messages', async () => {
+        terminal = true;
+        replies = [{ value: { ...page, messages: [], previousCursor: null } }];
+        expect(await cli('messages', 'read', CONVERSATION_ID), stderr).toBe(0);
+        expect(stdout).toBe('No messages.\n');
+    });
+
+    it('refuses --before with --after, and a cursor that is not a number, without calling', async () => {
+        expect(
+            await cli('messages', 'read', CONVERSATION_ID, '--before', '3', '--after', '1')
+        ).toBe(2);
+        expect(await cli('messages', 'read', CONVERSATION_ID, '--before', 'older')).toBe(2);
+        expect(await cli('messages', 'read')).toBe(2);
+        expect(calls).toEqual([]);
+    });
+
+    it('reports a conversation the person is not in, or of another organization, as not found', async () => {
+        replies = [
+            {
+                error: {
+                    code: -32004,
+                    message: 'Direct conversation not found.',
+                    data: { kind: 'not_found' },
+                },
+            },
+        ];
+        expect(await cli('messages', 'read', CONVERSATION_ID)).not.toBe(0);
+        expect(JSON.parse(stderr).error).toMatchObject({
+            code: 'not_found',
+            message: 'Direct conversation not found.',
+        });
+    });
+
+    it('does not prompt for a missing scope with --yes at a terminal', async () => {
+        terminal = true;
+        await signIn([]);
+        let prompted = false;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async () => {
+                    prompted = true;
+                    return 'n';
+                },
+            },
+        };
+        expect(await cli('messages', 'list', '--yes')).toBe(3);
+        expect(await cli('messages', 'read', CONVERSATION_ID, '--yes')).toBe(3);
+        expect(prompted).toBe(false);
+        expect(calls).toEqual([]);
+    });
+
+    it('needs messages:read before calling', async () => {
+        await signIn([]);
+        expect(await cli('messages', 'list')).toBe(3);
+        expect(stderr).toContain('messages:read');
+        stderr = '';
+        expect(await cli('messages', 'read', CONVERSATION_ID)).toBe(3);
+        expect(stderr).toContain('messages:read');
+        expect(calls).toEqual([]);
+    });
+
+    it('asks before sending, then sends the exact text once agreed with one request key', async () => {
+        await signIn(['messages:read', 'messages:write']);
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'On it.')).toBe(4);
+        expect(calls).toEqual([]);
+        stderr = '';
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+        expect(
+            await cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                '  On it.  ',
+                '--thread',
+                ROOT_ID,
+                '--request-key',
+                'send-once',
+                '--yes'
+            ),
+            stderr
+        ).toBe(0);
+        const [sent] = calls;
+        const requestKey = sent?.arguments.requestKey;
+        expect(typeof requestKey).toBe('string');
+        expect(sent).toEqual({
+            name: 'dexto_direct_message_send',
+            arguments: {
+                conversationId: CONVERSATION_ID,
+                text: '  On it.  ',
+                requestKey,
+                threadRootMessageId: ROOT_ID,
+                confirm: true,
+            },
+        });
+        expect(output()).toEqual({
+            accepted: true,
+            conversationId: CONVERSATION_ID,
+            messageId: 'm1',
+            requestKey,
+        });
+        expect(stderr).toBe('');
+    });
+
+    it('explains the retry limit when a direct send might use an older server', async () => {
+        terminal = true;
+        expect(await cli('messages', 'send', '--help'), stderr).toBe(0);
+        expect(stdout).toContain('older server');
+        expect(stdout).toContain('another destination');
+        stdout = '';
+        await signIn(['messages:write']);
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+        expect(
+            await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--request-key', 'known', '--yes'),
+            stderr
+        ).toBe(0);
+        expect(stderr).toContain('older server');
+        expect(stderr).toContain('check the conversation');
+        expect(stderr).toContain('another destination');
+        expect(stdout).not.toContain('without sending twice');
+    });
+
+    it('shows the older-server retry limit before an uncertain send', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        replies = [{ error: { code: -32004, message: 'The response was interrupted.' } }];
+        expect(
+            await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--request-key', 'known', '--yes')
+        ).not.toBe(0);
+        expect(stderr).toContain('older server');
+        expect(stderr).toContain('check the conversation');
+    });
+
+    it('does not prompt or send in JSON mode without --yes, even at a terminal', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let prompted = false;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async () => {
+                    prompted = true;
+                    return 'yes';
+                },
+            },
+        };
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+        expect(
+            await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--request-key', 'known', '--json')
+        ).toBe(4);
+        expect(prompted).toBe(false);
+        expect(calls).toEqual([]);
+    });
+
+    it('does not offer a Project sender through the personal MCP connection', async () => {
+        await signIn(['messages:write']);
+        expect(
+            await cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'Hi',
+                '--as',
+                'origin',
+                '--request-key',
+                'known',
+                '--yes'
+            )
+        ).toBe(2);
+        expect(calls).toEqual([]);
+    });
+
+    it('reports both JSON send requirements before consent', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let prompted = false;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async () => {
+                    prompted = true;
+                    return 'yes';
+                },
+            },
+        };
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hello', '--json')).not.toBe(0);
+        expect(stderr).toContain('--yes');
+        expect(stderr).toContain('--request-key');
+        expect(prompted).toBe(false);
+    });
+
+    it('rejects a message over 20,000 characters before consent', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let prompted = false;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async () => {
+                    prompted = true;
+                    return 'yes';
+                },
+            },
+        };
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'x'.repeat(20_001))).not.toBe(0);
+        expect(prompted).toBe(false);
+        expect(stderr).toContain('20,000');
+    });
+
+    it('escapes untrusted thread IDs in the consent question', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let question = '';
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async (value) => {
+                    question = value;
+                    return 'no';
+                },
+            },
+        };
+        await cli('messages', 'send', CONVERSATION_ID, 'Hello', '--thread', 'root\nspoof');
+        expect(question).toContain('root\\nspoof');
+        expect(question).not.toContain('root\nspoof');
+    });
+
+    it('requires a caller-known retry key before a JSON send', async () => {
+        await signIn(['messages:write']);
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--yes')).toBe(2);
+        const error = JSON.parse(stderr).error;
+        expect(error.message).toContain('--request-key');
+        expect(typeof error.details.requestKey).toBe('string');
+        expect(error.fix).toContain(error.details.requestKey);
+        expect(calls).toEqual([]);
+    });
+
+    it('can suggest a retry key in a dry run without sending', async () => {
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--dry-run')).toBe(0);
+        expect(typeof output().arguments.requestKey).toBe('string');
+        expect(calls).toEqual([]);
+    });
+
+    it('previews the exact message, thread, sender and generated retry key for a person', async () => {
+        terminal = true;
+        const text = '  Hi\n\u202e';
+
+        expect(
+            await cli('messages', 'send', CONVERSATION_ID, text, '--thread', ROOT_ID, '--dry-run')
+        ).toBe(0);
+        expect(stdout).toContain(CONVERSATION_ID);
+        expect(stdout).toContain('Message: "  Hi\\n\\u202E"');
+        expect(stdout).toContain(`Thread: "${ROOT_ID}"`);
+        expect(stdout).toContain('Sender: you, with Dexto attribution');
+        expect(stdout).toMatch(/Request key: "[0-9a-f-]{36}"/u);
+        expect(stdout).toContain('Pass this key with --request-key when sending or retrying.');
+        expect(calls).toEqual([]);
+    });
+
+    it('shows the exact send details before interactive consent', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let question = '';
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async (value) => {
+                    question = value;
+                    return 'yes';
+                },
+            },
+        };
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+        expect(await cli('messages', 'send', CONVERSATION_ID, '  Hi\n', '--thread', ROOT_ID)).toBe(
+            0
+        );
+        expect(question).toContain(CONVERSATION_ID);
+        expect(question).toContain(ROOT_ID);
+        expect(question).toContain('Sender: you');
+        expect(question).toContain(JSON.stringify('  Hi\n'));
+    });
+
+    it('shows invisible and bidirectional characters before consent without changing the message', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let question = '';
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async (value) => {
+                    question = value;
+                    return 'yes';
+                },
+            },
+        };
+        const text = 'A\u202eB\u200bC';
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+
+        expect(await cli('messages', 'send', CONVERSATION_ID, text)).toBe(0);
+        expect(question).toContain('Message: "A\\u202EB\\u200BC"');
+        expect(question).not.toContain('\u202e');
+        expect(question).not.toContain('\u200b');
+        expect(calls[0]?.arguments.text).toBe(text);
+    });
+
+    it('can grant a missing scope for an older sign-in before pinning the account', async () => {
+        await signIn([]);
+        terminal = true;
+        let granted = false;
+        const questions: string[] = [];
+        const originalResolve = host.resolveConnection;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async (value) => {
+                    questions.push(value);
+                    return 'yes';
+                },
+            },
+            signInForScopes: async (_overrides, scopes, confirm) => {
+                expect(scopes).toEqual(['messages:write']);
+                if (!(await confirm(scopes))) return false;
+                granted = true;
+                return true;
+            },
+            resolveConnection: async (overrides) => {
+                const resolved = await originalResolve(overrides);
+                return granted && resolved?.kind === 'oauth'
+                    ? {
+                          ...resolved,
+                          login: {
+                              ...resolved.login,
+                              scopes: ['messages:write'],
+                              savedAt: '2026-11-02T00:00:00.000Z',
+                          },
+                      }
+                    : resolved;
+            },
+        };
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi')).toBe(0);
+        expect(questions).toHaveLength(2);
+        expect(calls).toHaveLength(1);
+    });
+
+    it('refuses a developer key before consent, even if a person signs in during the prompt', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let switched = false;
+        const originalResolve = host.resolveConnection;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async () => {
+                    switched = true;
+                    return 'yes';
+                },
+            },
+            resolveConnection: async (overrides) => {
+                const resolved = await originalResolve(overrides);
+                return !switched && resolved?.kind === 'oauth'
+                    ? { ...resolved, kind: 'api_key' as const }
+                    : resolved;
+            },
+        };
+        replies = [{ value: { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' } }];
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi')).toBe(3);
+        expect(switched).toBe(false);
+        expect(calls).toEqual([]);
+    });
+
+    it('refuses a send if the account changes while consent is open', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let switched = false;
+        const originalResolve = host.resolveConnection;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async () => {
+                    switched = true;
+                    return 'yes';
+                },
+            },
+            resolveConnection: async (overrides) => {
+                const resolved = await originalResolve(overrides);
+                return switched && resolved?.kind === 'oauth'
+                    ? {
+                          ...resolved,
+                          login: { ...resolved.login, savedAt: '2026-11-02T00:00:00.000Z' },
+                      }
+                    : resolved;
+            },
+        };
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi')).toBe(1);
+        expect(calls).toEqual([]);
+    });
+
+    it('retries a lost send with the same request key, so Dexto returns the first message', async () => {
+        await signIn(['messages:write']);
+        const send = [
+            'messages',
+            'send',
+            CONVERSATION_ID,
+            'On it.',
+            '--request-key',
+            'k1',
+            '--yes',
+        ];
+        const accepted = { accepted: true, conversationId: CONVERSATION_ID, messageId: 'm1' };
+        replies = [{ value: accepted }, { value: accepted }];
+        expect(await cli(...send), stderr).toBe(0);
+        stdout = '';
+        expect(await cli(...send), stderr).toBe(0);
+        expect(calls.map((call) => call.arguments.requestKey)).toEqual(['k1', 'k1']);
+        expect(output().messageId).toBe('m1');
+    });
+
+    it('sends stdin for -, and shows the call without sending on --dry-run', async () => {
+        stdin = 'From a pipe\n';
+        expect(
+            await cli('messages', 'send', CONVERSATION_ID, '-', '--request-key', 'k2', '--dry-run')
+        ).toBe(0);
+        expect(calls).toEqual([]);
+        expect(output()).toEqual({
+            dryRun: true,
+            tool: 'dexto_direct_message_send',
+            arguments: { conversationId: CONVERSATION_ID, text: 'From a pipe\n', requestKey: 'k2' },
+        });
+    });
+
+    it('reports a blocked or left conversation as Dexto refuses it', async () => {
+        await signIn(['messages:write']);
+        replies = [
+            {
+                error: {
+                    code: -32004,
+                    message: 'You cannot message this person.',
+                    data: { kind: 'unavailable' },
+                },
+            },
+        ];
+        expect(
+            await cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'Hi',
+                '--request-key',
+                'blocked',
+                '--yes'
+            )
+        ).not.toBe(0);
+        expect(calls).toHaveLength(1);
+        expect(JSON.parse(stderr).error).toMatchObject({
+            code: 'failed',
+            message: 'You cannot message this person.',
+            details: { requestKey: calls[0]?.arguments.requestKey },
+        });
+    });
+
+    it('checks the text, sender and permission before calling', async () => {
+        const send = ['messages', 'send', CONVERSATION_ID];
+        await signIn(['messages:write']);
+        expect(await cli(...send, '   ', '--yes')).toBe(2);
+        expect(await cli(...send, 'Hi', '--as', 'project', '--yes')).toBe(2);
+        await signIn(['messages:read']);
+        expect(await cli(...send, 'Hi', '--yes')).toBe(3);
+        expect(stderr).toContain('messages:write');
+        expect(calls).toEqual([]);
+    });
+});

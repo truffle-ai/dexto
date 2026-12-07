@@ -1,6 +1,11 @@
 {
     "name": "@dexto/tools-scheduler",
-    "version": "1.19.9",
+    "version": "1.22.8",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/truffle-ai/dexto.git",
+        "directory": "packages/tools-scheduler"
+    },
     "description": "Scheduler tools provider for Dexto agents - enables proactive task scheduling",
     "type": "module",
     "main": "./dist/index.js",
