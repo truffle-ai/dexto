@@ -4,7 +4,7 @@ import path from 'node:path';
 import { dextoAccounts } from '@dexto/agent-management';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveConnection } from '../connection.js';
-import { builtCloudCommands, CLOUD_GROUPS } from '../host.js';
+import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
 const MCP = 'https://app.dexto.ai/mcp';
@@ -49,7 +49,7 @@ describe('subscription connections over MCP', () => {
             apiBaseUrl: 'https://api.dexto.ai',
             resource: MCP,
             tokenEndpoint: 'https://app.dexto.ai/api/oauth/token',
-            scopes: ['cloud:read', 'cloud:write', 'email:send', 'sites:write'],
+            scopes: ['cloud:read', 'cloud:write', 'connections:read', 'email:send', 'sites:write'],
             savedAt: '2026-11-01T00:00:00.000Z',
             signedInAs: null,
             cloudProject: { id: 'project-1', name: 'Main' },
@@ -106,8 +106,7 @@ describe('subscription connections over MCP', () => {
             },
         };
         host = {
-            // The catalog connector is held from 2.0 but stays tested for its release.
-            commands: builtCloudCommands(dir, unusedSignIn),
+            commands: cloudCommands(dir, unusedSignIn),
             signIn: unusedSignIn,
             groups: CLOUD_GROUPS,
             runtime,
@@ -173,12 +172,189 @@ describe('subscription connections over MCP', () => {
         ]);
         expect(lastResult()).toMatchObject({ outcome: 'connected', name: 'github' });
     });
+    it('reports an unknown connector and its alternatives in JSON', async () => {
+        rpcError = {
+            code: -32004,
+            message: 'There is no such connector: typo. Available connectors: github, slack.',
+            data: { kind: 'not_found', retryable: false, resume: null },
+        };
+        expect(await runCloud(host, ['connect', 'typo', '--json'])).toBe(5);
+        expect(JSON.parse(stderr).error.message).toContain('no such connector');
+        expect(JSON.parse(stderr).error.message).toContain('github, slack');
+        expect(calls).toEqual([
+            { name: 'dexto_connection_start', arguments: { provider: 'typo' } },
+        ]);
+    });
+    it('names connections:write for GitHub permission refusals', async () => {
+        rpcError = {
+            code: -32003,
+            message: 'Permission required',
+            data: { kind: 'forbidden', scope: 'connections:write', retryable: false, resume: null },
+        };
+        expect(await runCloud(host, ['connect', 'github', '--json'])).toBe(3);
+        expect(JSON.parse(stderr).error.message).toContain('connections:write');
+    });
     it('reports a catalog connector that completes without browser authorization', async () => {
         replies = [{ outcome: 'connected', name: 'public-mcp', nextAction: null }];
         expect(await runCloud(host, ['connect', 'public-mcp', '--no-browser', '--json'])).toBe(0);
         expect(lastResult()).toMatchObject({ outcome: 'connected', name: 'public-mcp' });
         expect(calls).toHaveLength(1);
     });
+    describe('GitHub connection settings', () => {
+        const github = (settings: Record<string, unknown> = {}) => ({
+            kind: 'connector',
+            name: 'github',
+            id: 'conn-1',
+            provider: 'github',
+            status: 'connected',
+            nextAction: null,
+            settings: {
+                pushAndOpenPrsAsDexto: false,
+                reviewMergedPullRequests: true,
+                dispatchableWorkflows: [],
+                ...settings,
+            },
+        });
+        const grantWrite = async () => {
+            const login = await dextoAccounts.readLogin(dir, 'default');
+            if (login?.kind !== 'oauth') throw new Error('Expected the OAuth fixture login');
+            await dextoAccounts.writeLogin(dir, 'default', {
+                ...login,
+                scopes: [...login.scopes, 'connections:write'],
+            });
+        };
+
+        it('refuses a connection that is not GitHub with a stable error', async () => {
+            replies = [
+                {
+                    kind: 'connector',
+                    name: 'linear',
+                    id: 'conn-2',
+                    provider: 'linear',
+                    status: 'connected',
+                    nextAction: null,
+                },
+            ];
+            expect(
+                await runCloud(host, ['connections', 'github-settings', 'get', 'linear', '--json'])
+            ).not.toBe(0);
+            expect(stdout + stderr).toContain('linear is not a GitHub connection.');
+            expect(stdout + stderr).toContain('not_found');
+        });
+
+        it('shows the settings of the default GitHub connection', async () => {
+            replies = [github()];
+            expect(await runCloud(host, ['connections', 'github-settings', 'get', '--json'])).toBe(
+                0
+            );
+            expect(calls).toEqual([
+                { name: 'dexto_connection_get', arguments: { name: 'github' } },
+            ]);
+            expect(lastResult().settings).toEqual(github().settings);
+        });
+
+        it('turns on pushing and opening pull requests as Dexto for a named connection', async () => {
+            await grantWrite();
+            replies = [github({ pushAndOpenPrsAsDexto: true })];
+            expect(
+                await runCloud(host, [
+                    'connections',
+                    'github-settings',
+                    'set',
+                    'conn-1',
+                    '--push-and-open-prs-as-dexto',
+                    'on',
+                    '--json',
+                ])
+            ).toBe(0);
+            expect(calls).toEqual([
+                {
+                    name: 'dexto_github_settings_set',
+                    arguments: { name: 'conn-1', setting: { pushAndOpenPrsAsDexto: true } },
+                },
+            ]);
+            expect(lastResult().settings.pushAndOpenPrsAsDexto).toBe(true);
+        });
+
+        it('replaces the dispatchable workflows, and clears them with an empty list', async () => {
+            await grantWrite();
+            replies = [
+                github({ dispatchableWorkflows: ['pr-preview.yml', 'deploy.yml'] }),
+                github(),
+            ];
+            const set = (value: string) =>
+                runCloud(host, [
+                    'connections',
+                    'github-settings',
+                    'set',
+                    '--dispatchable-workflows',
+                    value,
+                    '--json',
+                ]);
+            expect(await set('pr-preview.yml, deploy.yml')).toBe(0);
+            expect(await set('')).toBe(0);
+            expect(calls.map((call) => call.arguments)).toEqual([
+                {
+                    name: 'github',
+                    setting: { dispatchableWorkflows: ['pr-preview.yml', 'deploy.yml'] },
+                },
+                { name: 'github', setting: { dispatchableWorkflows: [] } },
+            ]);
+        });
+
+        it('shows the call under --dry-run without sending it', async () => {
+            expect(
+                await runCloud(host, [
+                    'connections',
+                    'github-settings',
+                    'set',
+                    '--review-merged-pull-requests',
+                    'off',
+                    '--dry-run',
+                    '--json',
+                ])
+            ).toBe(0);
+            expect(calls).toEqual([]);
+            expect(lastResult()).toEqual({
+                dryRun: true,
+                tool: 'dexto_github_settings_set',
+                arguments: { name: 'github', setting: { reviewMergedPullRequests: false } },
+            });
+        });
+
+        it('refuses zero, two or an unclear setting before calling Cloud', async () => {
+            await grantWrite();
+            const set = (...args: string[]) =>
+                runCloud(host, ['connections', 'github-settings', 'set', ...args, '--json']);
+            expect(await set()).not.toBe(0);
+            expect(
+                await set(
+                    '--push-and-open-prs-as-dexto',
+                    'on',
+                    '--review-merged-pull-requests',
+                    'off'
+                )
+            ).not.toBe(0);
+            expect(await set('--push-and-open-prs-as-dexto', 'yes')).not.toBe(0);
+            expect(calls).toEqual([]);
+        });
+
+        it('names the connections:write permission a sign-in lacks without calling Cloud', async () => {
+            expect(
+                await runCloud(host, [
+                    'connections',
+                    'github-settings',
+                    'set',
+                    '--push-and-open-prs-as-dexto',
+                    'on',
+                    '--json',
+                ])
+            ).not.toBe(0);
+            expect(stdout + stderr).toContain('connections:write');
+            expect(calls).toEqual([]);
+        });
+    });
+
     it('lists and disconnects an owned connector', async () => {
         const row = {
             kind: 'connector',
@@ -296,6 +472,23 @@ describe('subscription connections over MCP', () => {
             )
         ).toBe(false);
     });
+    it.each([[['connections', 'list', '--json']], [['connections', 'status', 'x', '--json']]])(
+        'asks a sign-in without connections:read to sign in again instead of hiding its connectors: %j (DEXTO-2923)',
+        async (argv) => {
+            const login = await dextoAccounts.readLogin(dir, 'default');
+            if (login?.kind !== 'oauth') throw new Error('Expected the OAuth fixture login.');
+            await dextoAccounts.writeLogin(dir, 'default', {
+                ...login,
+                scopes: login.scopes.filter((scope) => scope !== 'connections:read'),
+            });
+            expect(await runCloud(host, argv)).toBe(3);
+            expect(calls).toHaveLength(0);
+            expect(JSON.parse(stderr).error).toMatchObject({
+                code: 'needs_permission',
+                fix: 'dexto login --scope connections:read',
+            });
+        }
+    );
     it('returns a resumable connector attempt without waiting', async () => {
         replies = [
             {
@@ -451,6 +644,36 @@ describe('subscription connections over MCP', () => {
             ])
         ).toBe(1);
         expect(stdout).toContain("Sign-in didn't finish. Run `dexto connect codex` again.");
+    });
+    it('reports a Codex sign-in Cloud refused instead of failing to read it', async () => {
+        replies = [
+            {
+                outcome: 'refused',
+                reason: 'different_account',
+                message: 'That is a different ChatGPT account.',
+                attemptId: '00000000-0000-4000-8000-000000000001',
+                nextAction: 'dexto_connection_start',
+            },
+        ];
+        expect(
+            await runCloud(host, [
+                'connect',
+                'codex',
+                '--json',
+                '--attempt',
+                '00000000-0000-4000-8000-000000000001',
+                '--no-browser',
+            ]),
+            stderr + stdout
+        ).toBe(1);
+        expect(lastResult()).toEqual({
+            outcome: 'refused',
+            reason: 'different_account',
+            message: 'That is a different ChatGPT account.',
+            attemptId: '00000000-0000-4000-8000-000000000001',
+            nextAction: 'dexto_connection_start',
+            nextCommand: 'dexto connect codex',
+        });
     });
     it('waits for Codex across pending checks with the original attempt', async () => {
         replies = [
@@ -1181,7 +1404,11 @@ describe('subscription connections over MCP', () => {
             data: { kind: 'forbidden', scope: 'models:write', retryable: false, resume: null },
         };
         expect(await runCloud(host, ['connect', 'codex', '--attempt', 'pending'])).toBe(3);
-        expect(grant).toHaveBeenCalledWith(expect.anything(), ['models:write']);
+        expect(grant).toHaveBeenCalledWith(
+            expect.anything(),
+            ['models:write'],
+            expect.any(Function)
+        );
     });
 
     it('restarts Claude when the retained start chat was not found', async () => {
