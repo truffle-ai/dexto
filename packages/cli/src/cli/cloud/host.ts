@@ -6,6 +6,7 @@ import type { Command } from './command.js';
 import { accountCommands, type SignInFor } from './commands/account.js';
 import { agentCommands } from './commands/agents.js';
 import { apiCommands } from './commands/api.js';
+import { appRecordCommands } from './commands/app-records.js';
 import { appCommands } from './commands/apps.js';
 import { applicationCommands } from './commands/applications.js';
 import { artifactCommands } from './commands/artifacts.js';
@@ -18,6 +19,7 @@ import { notificationCommands } from './commands/notifications.js';
 import { connectionCommands } from './commands/connections.js';
 import { subscriptionCommands } from './commands/subscriptions.js';
 import { channelCommands } from './commands/channels.js';
+import { messageCommands } from './commands/messages.js';
 import { chatCommands } from './commands/chats.js';
 import { importCommands } from './commands/import.js';
 import { creditCommands } from './commands/credits.js';
@@ -117,6 +119,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...shareCommands,
         ...driveCommands,
         ...appCommands,
+        ...appRecordCommands,
         ...applicationCommands,
         ...artifactCommands,
         ...autobotCommands,
@@ -135,6 +138,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...skillLibraryCommands,
         ...traceCommands,
         ...channelCommands,
+        ...messageCommands,
         ...chatCommands,
         ...chatReadCommands,
         ...importCommands,

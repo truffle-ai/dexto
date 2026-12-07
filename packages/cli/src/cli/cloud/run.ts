@@ -357,7 +357,7 @@ function contextFor(
         if (pinned !== null && (resolved === null || !matchesPinnedConnection(pinned, resolved)))
             throw new CommandFailure(
                 'failed',
-                'Your Dexto account, project, or server changed during publishing. Re-run to preview the Site again.',
+                'Your Dexto account, project, or server changed during the command. Run it again.',
                 null
             );
         if (resolved === null)
