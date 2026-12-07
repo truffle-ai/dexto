@@ -525,6 +525,13 @@
     "examples": false
   },
   {
+    "command": "cloud agents deploy",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "cloud agents get",
     "json": true,
     "dryRun": false,
@@ -707,6 +714,13 @@
     "examples": false
   },
   {
+    "command": "cloud deploy",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "cloud environments builds get",
     "json": true,
     "dryRun": false,
@@ -807,7 +821,7 @@
   {
     "command": "cloud functions deploy",
     "json": true,
-    "dryRun": false,
+    "dryRun": true,
     "nonInteractiveFlag": false,
     "examples": false
   },
@@ -1017,7 +1031,7 @@
   {
     "command": "cloud sites deploy",
     "json": true,
-    "dryRun": false,
+    "dryRun": true,
     "nonInteractiveFlag": false,
     "examples": false
   },
@@ -1120,6 +1134,13 @@
     "examples": true
   },
   {
+    "command": "feedback submit",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "find",
     "json": true,
     "dryRun": false,
@@ -1176,6 +1197,41 @@
     "examples": false
   },
   {
+    "command": "issues comment",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "issues create",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "issues list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "issues projects",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "issues read",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "login",
     "json": true,
     "dryRun": false,
@@ -1222,6 +1278,13 @@
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "loops slack-destinations",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
     "examples": true
   },
   {

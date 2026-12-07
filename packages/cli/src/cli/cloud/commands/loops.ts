@@ -1,5 +1,6 @@
 // `loops`: read your account's, an agent's or a Project's Loops and their runs, create and change
-// them, run one now or delete it, over Dexto's typed Loop tools.
+// them, run one now or delete it, and find a Slack channel's ids for their reporting, over Dexto's
+// typed Loop tools.
 
 import { z } from 'zod';
 import { CommandFailure } from '../../failure.js';
@@ -281,10 +282,12 @@ const create: Command = {
     options: { ...BODY_OPTIONS, ...YES_OPTION },
     path: ['loops', 'create'],
     summary:
-        'Create a Loop from its input as JSON: name, instruction, schedule or trigger, scope, execution, reporting.',
+        "Create a Loop from its input as JSON: name, instruction, schedule or trigger, scope, execution, reporting. For reporting to Slack, dexto loops slack-destinations finds the channel's installationId and channelId.",
     examples: [
         'dexto loops create --data \'{"name":"Morning triage","instruction":"Summarize new issues.","schedule":{"type":"cron","expression":"0 9 * * *","timezone":"UTC"}}\' --json',
         'dexto loops create --file loop.json --json',
+        'dexto loops slack-destinations release-ops --json',
+        'dexto loops create --data \'{"name":"Release notes","instruction":"Summarize merged PRs.","schedule":{"type":"cron","expression":"0 17 * * 5","timezone":"UTC"},"reporting":{"kind":"slack","installationId":"INSTALLATION_ID","channelId":"CHANNEL_ID"}}\' --json',
     ],
     async run(context, input) {
         const call = await readLoopBody(context, input);
@@ -327,4 +330,54 @@ const update: Command = {
     },
 };
 
-export const loopCommands: readonly Command[] = [list, get, create, update, run, remove];
+const SlackDestinationSchema = z
+    .object({
+        channelId: z.string(),
+        channelName: z.string(),
+        installationId: z.string(),
+        teamName: z.string(),
+    })
+    .passthrough();
+const SlackDestinationsSchema = z
+    .object({ destinations: z.array(SlackDestinationSchema), message: z.string().optional() })
+    .passthrough();
+
+const SLACK_DESTINATION_COLUMNS: readonly Column<z.output<typeof SlackDestinationSchema>>[] = [
+    { header: 'workspace', value: (destination) => destination.teamName },
+    { header: 'channel', value: (destination) => `#${destination.channelName}` },
+    { header: 'installationId', value: (destination) => destination.installationId },
+    { header: 'channelId', value: (destination) => destination.channelId },
+];
+
+const slackDestinations: Command = {
+    arguments: '<channel>',
+    path: ['loops', 'slack-destinations'],
+    summary:
+        "Find a Slack channel's installationId and channelId for a Loop's reporting: the public channel of that name you and the Dexto bot are both in.",
+    examples: [
+        'dexto loops slack-destinations release-ops --json',
+        'dexto loops slack-destinations "#release-ops"',
+    ],
+    async run(context, input) {
+        const channel = argument(input, 0, 'channel');
+        // Reading the person's Slack memberships needs connections:read beside automations:read.
+        await requireLoginScopes(context, ['automations:read', 'connections:read']);
+        const result = SlackDestinationsSchema.parse(
+            await queryWorkspaceTool(context, 'dexto_automation_slack_destinations', { channel })
+        );
+        // JSON keeps the tool's own response, its guidance when nothing matched included.
+        if (context.output.json) return context.output.record(result);
+        context.output.list({ data: result.destinations }, SLACK_DESTINATION_COLUMNS);
+        if (result.message !== undefined) context.output.note(result.message);
+    },
+};
+
+export const loopCommands: readonly Command[] = [
+    list,
+    get,
+    create,
+    update,
+    run,
+    remove,
+    slackDestinations,
+];

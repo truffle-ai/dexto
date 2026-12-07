@@ -641,4 +641,94 @@ describe('dexto loops', () => {
             expect(calls).toEqual([]);
         }
     );
+
+    describe('slack-destinations', () => {
+        const SCOPES = ['cloud:read', 'automations:read', 'connections:read'];
+        const LAUNCH = {
+            channelId: 'C0LAUNCH',
+            channelName: 'release-ops',
+            installationId: '5b7a1e2c-3d4f-4a5b-8c6d-7e8f9a0b1c2d',
+            teamName: 'Acme',
+        };
+        const NOT_SHARED =
+            'No public Slack channel named #release-ops that you and the Dexto bot are both in. Invite the bot to it (/invite @Dexto) and link your Slack account in Settings › Connections › Slack; the person picks a private channel for a Loop in the Loops app.';
+
+        beforeEach(async () => {
+            await signInWith(dir, SCOPES);
+        });
+
+        it('forwards the channel as given and prints the tool response as JSON', async () => {
+            replies = [{ destinations: [LAUNCH] }];
+            expect(
+                await runCloud(host, ['loops', 'slack-destinations', '#release-ops', '--json'])
+            ).toBe(0);
+            expect(calls).toEqual([
+                {
+                    name: 'dexto_automation_slack_destinations',
+                    arguments: { channel: '#release-ops' },
+                },
+            ]);
+            expect(JSON.parse(stdout)).toEqual({ destinations: [LAUNCH] });
+        });
+
+        it('keeps the tool guidance in JSON when no channel matched', async () => {
+            replies = [{ destinations: [], message: NOT_SHARED }];
+            expect(
+                await runCloud(host, ['loops', 'slack-destinations', 'release-ops', '--json'])
+            ).toBe(0);
+            expect(JSON.parse(stdout)).toEqual({ destinations: [], message: NOT_SHARED });
+        });
+
+        it('shows people each match with its workspace and ids, and the guidance when none', async () => {
+            stdoutIsTerminal = true;
+            replies = [{ destinations: [LAUNCH] }];
+            expect(await runCloud(host, ['loops', 'slack-destinations', 'release-ops'])).toBe(0);
+            for (const text of ['Acme', '#release-ops', LAUNCH.installationId, LAUNCH.channelId])
+                expect(stdout).toContain(text);
+            expect(stderr).toBe('');
+
+            stdout = '';
+            replies = [{ destinations: [], message: NOT_SHARED }];
+            expect(await runCloud(host, ['loops', 'slack-destinations', 'release-ops'])).toBe(0);
+            expect(stdout).toContain('None.');
+            expect(stderr).toContain('Invite the bot to it (/invite @Dexto)');
+        });
+
+        it('needs a channel name', async () => {
+            expect(await runCloud(host, ['loops', 'slack-destinations', '--json'])).toBe(2);
+            expect(calls).toEqual([]);
+        });
+
+        it.each([
+            [['cloud:read', 'automations:read'], 'connections:read'],
+            [['cloud:read', 'connections:read'], 'automations:read'],
+        ])(
+            'asks a sign-in with only %j to sign in again before any call',
+            async (scopes, missing) => {
+                await signInWith(dir, scopes);
+                expect(
+                    await runCloud(host, ['loops', 'slack-destinations', 'release-ops', '--json'])
+                ).toBe(3);
+                const { error } = JSON.parse(stderr);
+                expect(error.code).toBe('needs_permission');
+                expect(error.fix).toMatch(new RegExp(`^dexto login .*--scope ${missing}$`));
+                expect(calls).toEqual([]);
+            }
+        );
+
+        it("returns the server's own refusal of the input as invalid_input", async () => {
+            rpcError = {
+                code: -32602,
+                message: 'Invalid Dexto Slack destinations input.',
+                data: { kind: 'invalid_arguments', retryable: false },
+            };
+            expect(
+                await runCloud(host, ['loops', 'slack-destinations', 'x'.repeat(90), '--json'])
+            ).toBe(2);
+            expect(JSON.parse(stderr).error).toMatchObject({
+                code: 'invalid_input',
+                message: 'Invalid Dexto Slack destinations input.',
+            });
+        });
+    });
 });

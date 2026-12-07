@@ -20,6 +20,7 @@ import { connectionCommands } from './commands/connections.js';
 import { subscriptionCommands } from './commands/subscriptions.js';
 import { channelCommands } from './commands/channels.js';
 import { messageCommands } from './commands/messages.js';
+import { issueCommands } from './commands/issues.js';
 import { chatCommands } from './commands/chats.js';
 import { importCommands } from './commands/import.js';
 import { creditCommands } from './commands/credits.js';
@@ -38,6 +39,7 @@ import { deployCommands } from './commands/deploys.js';
 import { docsCommands } from './commands/docs.js';
 import { environmentCommands } from './commands/environments.js';
 import { driveCommands } from './commands/drive.js';
+import { feedbackCommands } from './commands/feedback.js';
 import { findCommands } from './commands/find.js';
 import { gigPublishCommands } from './commands/gig-publish.js';
 import { loopCommands } from './commands/loops.js';
@@ -119,6 +121,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...computerKeyCommands,
         ...shareCommands,
         ...driveCommands,
+        ...feedbackCommands,
         ...appCommands,
         ...appRecordCommands,
         ...applicationCommands,
@@ -141,6 +144,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...traceCommands,
         ...channelCommands,
         ...messageCommands,
+        ...issueCommands,
         ...chatCommands,
         ...chatReadCommands,
         ...importCommands,
