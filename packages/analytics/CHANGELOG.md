@@ -1,5 +1,113 @@
 # @dexto/analytics
 
+## 1.22.8
+
+### Patch Changes
+
+- Updated dependencies [46883c5]
+    - @dexto/core@1.22.8
+    - @dexto/agent-management@1.22.8
+
+## 1.22.7
+
+### Patch Changes
+
+- Updated dependencies [dd1c029]
+    - @dexto/core@1.22.7
+    - @dexto/agent-management@1.22.7
+
+## 1.22.6
+
+### Patch Changes
+
+- Updated dependencies [b2423a4]
+- Updated dependencies [2f79955]
+    - @dexto/core@1.22.6
+    - @dexto/agent-management@1.22.6
+
+## 1.22.5
+
+### Patch Changes
+
+- Updated dependencies [63bb38a]
+- Updated dependencies [402e883]
+    - @dexto/core@1.22.5
+    - @dexto/agent-management@1.22.5
+
+## 1.22.4
+
+### Patch Changes
+
+- Updated dependencies [6a32494]
+    - @dexto/core@1.22.4
+    - @dexto/agent-management@1.22.4
+
+## 1.22.3
+
+### Patch Changes
+
+- Updated dependencies [0bb051d]
+    - @dexto/agent-management@1.22.3
+    - @dexto/core@1.22.3
+
+## 1.22.2
+
+### Patch Changes
+
+- Updated dependencies [bc4bf99]
+    - @dexto/agent-management@1.22.2
+    - @dexto/core@1.22.2
+
+## 1.22.1
+
+### Patch Changes
+
+- Updated dependencies [e7383ce]
+- Updated dependencies [d12c5fd]
+    - @dexto/core@1.22.1
+    - @dexto/agent-management@1.22.1
+
+## 1.22.0
+
+### Patch Changes
+
+- Updated dependencies [dfeb7d4]
+- Updated dependencies [dfeb7d4]
+    - @dexto/agent-management@1.22.0
+    - @dexto/core@1.22.0
+
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/core@1.21.6
+- @dexto/agent-management@1.21.6
+
+## 1.21.5
+
+### Patch Changes
+
+- Updated dependencies [d086378]
+- Updated dependencies [e3bb41c]
+    - @dexto/core@1.21.5
+    - @dexto/agent-management@1.21.5
+
+## 1.21.4
+
+### Patch Changes
+
+- Updated dependencies [9c46e0f]
+    - @dexto/agent-management@1.21.4
+    - @dexto/core@1.21.4
+
+## 1.21.3
+
+### Patch Changes
+
+- Updated dependencies [30dcdf5]
+    - @dexto/agent-management@1.21.3
+    - @dexto/core@1.21.3
+
 ## 1.21.2
 
 ### Patch Changes
