@@ -1,5 +1,302 @@
 # dexto
 
+## 2.17.0
+
+### Minor Changes
+
+- f9ceadd: Add `dexto apps services [--service <id>]` to list the agent services your installed Apps offer, and `dexto projects tasks request-service` / `dexto projects tasks service-result` to request one on a Project's open task and read its result. `request-service` takes the service input with `--data` or `--file`, makes and prints a request id when `--request-id` is not given, and supports `--dry-run`. They call `dexto_agent_services_list`, `dexto_project_service_request` and `dexto_project_service_review` and need `apps:read`; `projects:write` and `sessions:write` to request; `projects:read` to read a result.
+- 430950c: Add `dexto applications source <deployment-id> [--out <file>]` to download a release's exact retained source as a ZIP, checked against its archive digest before it is saved.
+- bb2723c: Add `dexto apps records update <ref>` to replace one shared App record you can edit, checked against `--expected-version` (a newer record fails as a conflict). It asks first (`--yes` when nobody can be asked) and picks and prints a `requestId` when `--request-id` isn't given, so a retry never edits twice.
+- 38097bc: Add `dexto chat queue list|edit|cancel` to see a cloud chat's queued follow-ups, change one's words, or cancel one before it runs. A follow-up a turn already took is refused, pointing at `dexto chat cancel`.
+- faff83d: Deploy an Agent bundle, Site, or Function with `dexto cloud deploy ./folder`. A bundle can publish private Function tools and an optional Site bound to the Agent version. Inspect the deploy with `--dry-run` and use `--json` in CI.
+- 4facd0d: Add `dexto issues projects`, `list`, `read`, `create` and `comment` to file bugs and requests to the Projects in your organization that take issues, and follow them.
+- f7eb1e0: Add `dexto messages list` and `read` to list your Dexto direct conversations and read their messages and reply threads. Reading marks nothing read.
+- ce33993: Add `dexto messages send` to send exact text to one of your Dexto direct conversations. It asks first (`--yes` once you agree), keeps Dexto's block and membership checks, and retries reuse the same `--request-key`. If an older server handled the original send, check the conversation before retrying after a new sign-in: it may not deduplicate.
+- 0854e81: Add `dexto resolve` to find what a Dexto link, readable path or short reference names, as you may reach it, or browse your organization's directory.
+- cf21e1a: Add `dexto feedback submit` to send Dexto a structured bug report as you, from a JSON file, stdin or `--data`, and print its receipt with `--json`. The CLI now names the `feedback:write` sign-in scope.
+
+### Patch Changes
+
+- 8b2fa0a: `dexto chat queue edit` refuses a blank message before it calls Dexto or shows a `--dry-run` call, and a follow-up a turn already took now points at `dexto chat queue list` instead of `dexto chat cancel`, which could stop a newer turn.
+- 6b3b012: Preserve HTTP error classifications and API details in `dexto messages send --json` while returning the retry key.
+- 85808af: `dexto gpus profiles|list|get|process|logs` inspect your Dexto-managed GPU profiles, sandboxes, processes and one bounded page of a process's stdout or stderr, with `--json`. They need the `gpu:read` permission, which the CLI can now ask for at sign-in.
+- dcb4db1: Add `dexto loops slack-destinations <channel>` to find a Slack channel's `installationId` and `channelId` for a Loop's Slack reporting, over `dexto_automation_slack_destinations`, with `--json` (DEXTO-5433). It needs `automations:read` and `connections:read`, and prints the tool's own guidance when the Dexto bot and you share no public channel of that name. `dexto loops create --help` points to it.
+- 7a1339c: `dexto projects tasks file` files a task on a Project by where your own tools track it (`--ref`, such as a Linear issue key) with `--title` and optional `--description`; filing the same ref again updates its open task instead of adding one. `dexto projects tasks close` cancels an open task with a `--reason` posted on it; a shipped task is refused. Both need the `projects:write` permission, and `--dry-run` shows the call without making it.
+- Updated dependencies [faff83d]
+- Updated dependencies [cf21e1a]
+- Updated dependencies [85808af]
+    - @dexto/agent-management@1.23.0
+    - @dexto/analytics@1.23.0
+    - @dexto/image-local@1.23.0
+    - @dexto/image-logger-agent@1.23.0
+    - @dexto/tui@1.23.0
+    - @dexto/client-sdk@1.23.0
+    - @dexto/core@1.23.0
+    - @dexto/storage@1.23.0
+    - @dexto/llm@1.23.0
+    - @dexto/agent-config@1.23.0
+    - @dexto/cloud-client@1.23.0
+    - @dexto/registry@1.23.0
+
+## 2.16.2
+
+### Patch Changes
+
+- 46883c5: Publish every @dexto/\* package and dexto through npm trusted publishing only, with provenance and no npm token (DEXTO-5355).
+- Updated dependencies [46883c5]
+    - @dexto/core@1.22.8
+    - @dexto/agent-config@1.22.8
+    - @dexto/agent-management@1.22.8
+    - @dexto/analytics@1.22.8
+    - @dexto/client-sdk@1.22.8
+    - @dexto/image-local@1.22.8
+    - @dexto/image-logger-agent@1.22.8
+    - @dexto/storage@1.22.8
+    - @dexto/tui@1.22.8
+    - @dexto/llm@1.22.8
+    - @dexto/cloud-client@1.22.8
+    - @dexto/registry@1.22.8
+
+## 2.16.1
+
+### Patch Changes
+
+- dd1c029: Note in the @dexto/core README that releases carry npm provenance. This is the first release published through npm trusted publishing (DEXTO-4672).
+- Updated dependencies [dd1c029]
+    - @dexto/core@1.22.7
+    - @dexto/agent-config@1.22.7
+    - @dexto/agent-management@1.22.7
+    - @dexto/analytics@1.22.7
+    - @dexto/client-sdk@1.22.7
+    - @dexto/image-local@1.22.7
+    - @dexto/image-logger-agent@1.22.7
+    - @dexto/storage@1.22.7
+    - @dexto/tui@1.22.7
+    - @dexto/llm@1.22.7
+    - @dexto/cloud-client@1.22.7
+    - @dexto/registry@1.22.7
+
+## 2.16.0
+
+### Minor Changes
+
+- 3ec1103: Enable catalog connector sign-in, including GitHub, and report unknown connector names clearly.
+
+### Patch Changes
+
+- 5177ec1: Refresh the CLI capability catalog to include exact identifiers when describing a capability.
+- 290510e: Refresh the CLI's MCP catalog with the existing operations for filing and closing Project tasks.
+- 6616078: Refresh the CLI capability catalog for discovering app services, delegating Project tasks, reviewing results, and editing shared records by reference.
+- Updated dependencies [b2423a4]
+- Updated dependencies [2f79955]
+    - @dexto/core@1.22.6
+    - @dexto/agent-config@1.22.6
+    - @dexto/agent-management@1.22.6
+    - @dexto/analytics@1.22.6
+    - @dexto/client-sdk@1.22.6
+    - @dexto/image-local@1.22.6
+    - @dexto/image-logger-agent@1.22.6
+    - @dexto/storage@1.22.6
+    - @dexto/tui@1.22.6
+    - @dexto/llm@1.22.6
+    - @dexto/cloud-client@1.22.6
+    - @dexto/registry@1.22.6
+
+## 2.15.3
+
+### Patch Changes
+
+- Updated dependencies [63bb38a]
+- Updated dependencies [402e883]
+    - @dexto/core@1.22.5
+    - @dexto/agent-config@1.22.5
+    - @dexto/agent-management@1.22.5
+    - @dexto/analytics@1.22.5
+    - @dexto/client-sdk@1.22.5
+    - @dexto/image-local@1.22.5
+    - @dexto/image-logger-agent@1.22.5
+    - @dexto/storage@1.22.5
+    - @dexto/tui@1.22.5
+    - @dexto/llm@1.22.5
+    - @dexto/cloud-client@1.22.5
+    - @dexto/registry@1.22.5
+
+## 2.15.2
+
+### Patch Changes
+
+- Updated dependencies [6a32494]
+    - @dexto/core@1.22.4
+    - @dexto/agent-config@1.22.4
+    - @dexto/agent-management@1.22.4
+    - @dexto/analytics@1.22.4
+    - @dexto/client-sdk@1.22.4
+    - @dexto/image-local@1.22.4
+    - @dexto/image-logger-agent@1.22.4
+    - @dexto/storage@1.22.4
+    - @dexto/tui@1.22.4
+    - @dexto/llm@1.22.4
+    - @dexto/cloud-client@1.22.4
+    - @dexto/registry@1.22.4
+
+## 2.15.1
+
+### Patch Changes
+
+- 0bb051d: Add `dexto connections github-settings get` and `set` to show and change a GitHub connection's settings (push and open pull requests as Dexto, merged-PR reviews, dispatchable workflows) over `dexto_connection_get` and `dexto_github_settings_set`, with `--json` and `--dry-run` (DEXTO-4514). The CLI can now ask for the `connections:write` sign-in permission these changes need.
+- 0d51214: `dexto projects tasks list`, `get` and `ask` read a Project's task board and ask you a question on one of its open tasks, over your own sign-in (`dexto login --device` for scripts). `ask` takes `--question`, 2 to 6 `--option`, and optional `--recommended`, `--context`, `--group`, `--section` and `--request-id`; the same request id returns the same ask, and `--dry-run` shows the call. Read the answer with `projects tasks get`.
+- Updated dependencies [0bb051d]
+    - @dexto/agent-management@1.22.3
+    - @dexto/analytics@1.22.3
+    - @dexto/image-local@1.22.3
+    - @dexto/image-logger-agent@1.22.3
+    - @dexto/tui@1.22.3
+    - @dexto/client-sdk@1.22.3
+    - @dexto/core@1.22.3
+    - @dexto/storage@1.22.3
+    - @dexto/llm@1.22.3
+    - @dexto/agent-config@1.22.3
+    - @dexto/cloud-client@1.22.3
+    - @dexto/registry@1.22.3
+
+## 2.15.0
+
+### Minor Changes
+
+- 58728a1: Add `dexto workspace share public <file_id>` to turn on a public link for a Drive file you own, returning its link and a ready download command (asks first; `--yes` when nobody can be asked), and `dexto workspace share unshare-public <file_id>` to turn it off.
+
+## 2.14.1
+
+### Patch Changes
+
+- bc4bf99: Add a CLI command to import a selected remote MCP server using OAuth or a saved Vault reference, and allow sign-in to request the import scope.
+- Updated dependencies [bc4bf99]
+    - @dexto/agent-management@1.22.2
+    - @dexto/analytics@1.22.2
+    - @dexto/image-local@1.22.2
+    - @dexto/image-logger-agent@1.22.2
+    - @dexto/tui@1.22.2
+    - @dexto/client-sdk@1.22.2
+    - @dexto/core@1.22.2
+    - @dexto/storage@1.22.2
+    - @dexto/llm@1.22.2
+    - @dexto/agent-config@1.22.2
+    - @dexto/cloud-client@1.22.2
+    - @dexto/registry@1.22.2
+
+## 2.14.0
+
+### Minor Changes
+
+- d12c5fd: Add `dexto workspace functions list`, `get` and `invoke` to list the managed Functions you can reach, read one you own, and invoke one through Dexto's proxy (DEXTO-3487). `functions:invoke` joins `CLI_LOGIN_SCOPES`.
+
+### Patch Changes
+
+- Updated dependencies [e7383ce]
+- Updated dependencies [d12c5fd]
+    - @dexto/core@1.22.1
+    - @dexto/tui@1.22.1
+    - @dexto/agent-management@1.22.1
+    - @dexto/agent-config@1.22.1
+    - @dexto/analytics@1.22.1
+    - @dexto/client-sdk@1.22.1
+    - @dexto/image-local@1.22.1
+    - @dexto/image-logger-agent@1.22.1
+    - @dexto/storage@1.22.1
+    - @dexto/llm@1.22.1
+    - @dexto/cloud-client@1.22.1
+    - @dexto/registry@1.22.1
+
+## 2.13.0
+
+### Minor Changes
+
+- dfeb7d4: Operators sign in once to the admin MCP with `dexto admin login` (`--credits` adds credit grants) and manage per-person early access with `dexto admin access list|get|grant|revoke` and find people with `dexto admin users find`, each calling one admin MCP tool.
+- dfeb7d4: Add a separately authorized operator CLI for bounded credit grants and grant history.
+
+### Patch Changes
+
+- Updated dependencies [dfeb7d4]
+- Updated dependencies [dfeb7d4]
+    - @dexto/agent-management@1.22.0
+    - @dexto/cloud-client@1.22.0
+    - @dexto/analytics@1.22.0
+    - @dexto/image-local@1.22.0
+    - @dexto/image-logger-agent@1.22.0
+    - @dexto/tui@1.22.0
+    - @dexto/client-sdk@1.22.0
+    - @dexto/core@1.22.0
+    - @dexto/storage@1.22.0
+    - @dexto/llm@1.22.0
+    - @dexto/agent-config@1.22.0
+    - @dexto/registry@1.22.0
+
+## 2.12.2
+
+### Patch Changes
+
+- 550ae43: Add `dexto cloud environments` (`list`, `get`, `create`, `update`, `rebuild`, `builds list`, `builds get`) to manage Environments and their builds from the CLI, ported from the cli-2.0 line (DEXTO-3200). The `/v1` client types now include the Environment routes.
+- 550ae43: Set up a Project without hand-built calls (DEXTO-4503). `dexto cloud environments update "$ENVIRONMENT_ID" --setup-script setup.sh` replaces only an Environment's setup script and keeps the rest of its spec, sending nothing when the script is already saved. `dexto projects instructions set "$PROJECT" --file AGENTS.md` saves a Project's instructions as a new version of the `AGENTS.md` in its Project folder. Environment writes now ask for `cloud:write` before they send anything, and the `/v1` client types are synced with the served OpenAPI document.
+- Updated dependencies [550ae43]
+- Updated dependencies [550ae43]
+    - @dexto/cloud-client@1.21.6
+    - @dexto/core@1.21.6
+    - @dexto/storage@1.21.6
+    - @dexto/llm@1.21.6
+    - @dexto/agent-config@1.21.6
+    - @dexto/client-sdk@1.21.6
+    - @dexto/agent-management@1.21.6
+    - @dexto/analytics@1.21.6
+    - @dexto/registry@1.21.6
+    - @dexto/image-local@1.21.6
+    - @dexto/image-logger-agent@1.21.6
+    - @dexto/tui@1.21.6
+
+## 2.12.1
+
+### Patch Changes
+
+- 0e73787: `dexto subscriptions add` ends a finished sign-in with the account it added (`{ "account": ... }` under `--json`, its id and name in plain output), or says the login was already one of your accounts and nothing was added. Only Cloud's refusal to name a Claude account points at `dexto connect claude`; other Claude failures keep their own wording.
+- e3bb41c: `dexto subscriptions add claude` and `sign-in` of a Claude account point a refusal at `dexto connect claude`; only a refused account id or name points at `dexto subscriptions list`, and a declined `remove` suggests nothing. `remove` checks the account exists before asking and names it in the question. A device sign-in code with under a minute left says "less than a minute".
+- Updated dependencies [d086378]
+- Updated dependencies [e3bb41c]
+    - @dexto/core@1.21.5
+    - @dexto/agent-management@1.21.5
+    - @dexto/agent-config@1.21.5
+    - @dexto/analytics@1.21.5
+    - @dexto/client-sdk@1.21.5
+    - @dexto/image-local@1.21.5
+    - @dexto/image-logger-agent@1.21.5
+    - @dexto/storage@1.21.5
+    - @dexto/tui@1.21.5
+    - @dexto/llm@1.21.5
+    - @dexto/cloud-client@1.21.5
+    - @dexto/registry@1.21.5
+
+## 2.12.0
+
+### Minor Changes
+
+- dc545c0: `dexto autobots` follows Dexto's AutoBots app: `list` and `get` show the AutoBots you hired, `hire` hires one from a template (`publisher/slug`), and `chat` messages one at its address. `status`, `save`, `publish` and `input` are removed with the tools they called; every command has help examples.
+- 9c46e0f: `dexto projects update` takes `--repository` (start the Project's new chats from that GitHub repository's Environment) and `--handle`; `dexto projects create` takes `--repository` and says the handle the Project got. A repository is a billed call: it needs `computers:write` and `--yes`. `dexto login --device` now says when its code expires, and an expired code fails with `dexto login --device` as its fix in plain and JSON output too.
+- 466f383: `dexto subscriptions` manages your Claude and ChatGPT subscription accounts, several of each: `list` shows each account's id, name, badge, on or off, status, plan and the share of its Session and Weekly limits left; `rename`, `on` and `off` change one (`--dry-run` shows the call); `remove` signs one out and removes it (`--yes`); `add chatgpt|claude --name` adds a named account through the product's own sign-in, and `sign-in` signs an existing account in again. Every command takes `--json` and never prompts without a terminal.
+
+### Patch Changes
+
+- Updated dependencies [9c46e0f]
+    - @dexto/agent-management@1.21.4
+    - @dexto/analytics@1.21.4
+    - @dexto/image-local@1.21.4
+    - @dexto/image-logger-agent@1.21.4
+    - @dexto/tui@1.21.4
+    - @dexto/client-sdk@1.21.4
+    - @dexto/core@1.21.4
+    - @dexto/storage@1.21.4
+    - @dexto/llm@1.21.4
+    - @dexto/agent-config@1.21.4
+    - @dexto/cloud-client@1.21.4
+    - @dexto/registry@1.21.4
+
 ## 2.11.0
 
 ### Minor Changes

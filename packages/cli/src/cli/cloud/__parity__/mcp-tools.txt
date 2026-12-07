@@ -3,6 +3,22 @@
     {
       "inputSchema": {
         "properties": {
+          "sessionId": {}
+        }
+      },
+      "name": "dexto_accounts_status"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "serviceId": {}
+        }
+      },
+      "name": "dexto_agent_services_list"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "limit": {}
         }
       },
@@ -52,6 +68,18 @@
         }
       },
       "name": "dexto_app_open"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "confirm": {},
+          "expectedVersion": {},
+          "ref": {},
+          "requestId": {},
+          "value": {}
+        }
+      },
+      "name": "dexto_app_record_update"
     },
     {
       "inputSchema": {
@@ -489,6 +517,7 @@
     {
       "inputSchema": {
         "properties": {
+          "id": {},
           "input": {},
           "path": {}
         }
@@ -578,7 +607,8 @@
           "idempotencyKey": {},
           "message": {},
           "model": {},
-          "sessionId": {}
+          "sessionId": {},
+          "sourceId": {}
         }
       },
       "name": "dexto_chat_continue"
@@ -654,6 +684,7 @@
           "cursor": {},
           "importedFrom": {},
           "limit": {},
+          "project": {},
           "query": {},
           "status": {}
         }
@@ -711,6 +742,7 @@
           "model": {},
           "queue": {},
           "sessionId": {},
+          "sourceId": {},
           "uploads": {}
         }
       },
@@ -738,6 +770,7 @@
           "model": {},
           "repository": {},
           "route": {},
+          "sourceId": {},
           "title": {},
           "uploads": {},
           "wait": {}
@@ -1566,7 +1599,10 @@
     },
     {
       "inputSchema": {
-        "properties": {}
+        "properties": {
+          "cursor": {},
+          "limit": {}
+        }
       },
       "name": "dexto_direct_conversations_list"
     },
@@ -1720,6 +1756,15 @@
     {
       "inputSchema": {
         "properties": {
+          "name": {},
+          "setting": {}
+        }
+      },
+      "name": "dexto_github_settings_set"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "processId": {},
           "sandboxId": {}
         }
@@ -1819,6 +1864,49 @@
         }
       },
       "name": "dexto_gpu_sandboxes_list"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "body": {},
+          "issue": {},
+          "reopen": {}
+        }
+      },
+      "name": "dexto_issue_comment"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "body": {},
+          "project": {},
+          "projectOnly": {},
+          "title": {}
+        }
+      },
+      "name": "dexto_issue_create"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {}
+        }
+      },
+      "name": "dexto_issue_list"
+    },
+    {
+      "inputSchema": {
+        "properties": {}
+      },
+      "name": "dexto_issue_projects"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "issue": {}
+        }
+      },
+      "name": "dexto_issue_read"
     },
     {
       "inputSchema": {
@@ -2014,6 +2102,7 @@
           "project": {},
           "repository": {},
           "route": {},
+          "sourceId": {},
           "title": {}
         }
       },
@@ -2091,16 +2180,109 @@
     {
       "inputSchema": {
         "properties": {
+          "collectionRef": {},
+          "deploymentId": {},
+          "input": {},
+          "installId": {},
+          "project": {},
+          "requestId": {},
+          "serviceId": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_service_request"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {},
+          "requestId": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_service_review"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "about": {},
+          "context": {},
+          "evidence": {},
+          "group": {},
+          "kind": {},
+          "optionDetails": {},
+          "options": {},
+          "project": {},
+          "question": {},
+          "recommendWhy": {},
+          "recommendedOption": {},
+          "requestId": {},
+          "section": {},
+          "task": {},
+          "unblocks": {}
+        }
+      },
+      "name": "dexto_project_task_ask"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {},
+          "reason": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_task_close"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "description": {},
+          "externalRef": {},
+          "project": {},
+          "title": {}
+        }
+      },
+      "name": "dexto_project_task_file"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_task_get"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {}
+        }
+      },
+      "name": "dexto_project_tasks_list"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "acceptsIssues": {},
+          "addAgents": {},
           "color": {},
+          "confirm": {},
           "coordinatorDailyChatCap": {},
           "coordinatorStartPolicy": {},
           "description": {},
+          "handle": {},
           "icon": {},
           "ignoredChecks": {},
+          "issueNote": {},
           "name": {},
           "pinned": {},
           "project": {},
-          "quietDays": {}
+          "quietDays": {},
+          "removeAgents": {},
+          "repository": {},
+          "workingSlotCap": {}
         }
       },
       "name": "dexto_project_update"
@@ -2114,6 +2296,16 @@
         }
       },
       "name": "dexto_projects_list"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "address": {},
+          "cursor": {},
+          "limit": {}
+        }
+      },
+      "name": "dexto_resolve"
     },
     {
       "inputSchema": {
@@ -2264,6 +2456,7 @@
       "inputSchema": {
         "properties": {
           "collection": {},
+          "expectedVersion": {},
           "recordId": {},
           "siteId": {},
           "value": {}
@@ -2313,6 +2506,7 @@
       "inputSchema": {
         "properties": {
           "collection": {},
+          "expectedVersion": {},
           "recordId": {},
           "site": {},
           "value": {}

@@ -20,6 +20,7 @@ import {
     YES_OPTION,
     type Command,
     type CommandContext,
+    type CommandInput,
 } from '../command.js';
 
 const ToolSchema = z.object({
@@ -245,6 +246,17 @@ function toolFailure(
     return new CommandFailure('failed', message, null);
 }
 
+/** The request ids the server keeps as sent; any other is replaced, losing the retry's id. */
+const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/u;
+
+/** A request id the person gave in `--<name>`, checked against what the server keeps. */
+export function requestIdOption(input: CommandInput, name: string): string | undefined {
+    const value = stringOption(input, name);
+    if (value !== undefined && !REQUEST_ID.test(value))
+        throw new UsageError(`--${name} takes 1 to 128 letters, digits, ".", "_" or "-".`);
+    return value;
+}
+
 /**
  * Calls a workspace tool for its value, without printing it; the tool's own error fails.
  * `requestId` names the request to the server, which keys a write's idempotency on it, so the same
@@ -254,10 +266,17 @@ export async function queryWorkspaceTool(
     context: CommandContext,
     name: string,
     input: unknown,
-    requestId: string | null = null
+    requestId: string | null = null,
+    options?: { includeUnauthorizedDetails: boolean }
 ): Promise<unknown> {
     const result = ToolResultSchema.parse(
-        await callMcp(context, 'tools/call', { arguments: input, name }, requestId)
+        await callMcp(
+            context,
+            'tools/call',
+            { arguments: input, name },
+            requestId,
+            options?.includeUnauthorizedDetails ?? false
+        )
     );
     if (result.isError === true) throw toolFailure(context, result);
     return toolValue(result);
@@ -283,6 +302,24 @@ export async function readWorkspaceTool(
     }
 }
 
+const ResourceReadSchema = z.object({
+    contents: z.array(z.object({ blob: z.string().optional(), uri: z.string() }).passthrough()),
+});
+
+/** Reads one private workspace resource (an `artifact://` URI a tool returned) as its bytes. */
+export async function readWorkspaceResourceBytes(
+    context: CommandContext,
+    uri: string
+): Promise<Buffer> {
+    const { contents } = ResourceReadSchema.parse(
+        await callMcp(context, 'resources/read', { uri })
+    );
+    const blob = contents.find((content) => content.uri === uri)?.blob;
+    if (blob === undefined)
+        throw new CommandFailure('failed', `The workspace sent no file for ${uri}.`, null);
+    return Buffer.from(blob, 'base64');
+}
+
 let nextRequestId = 1;
 
 /**
@@ -293,7 +330,8 @@ async function callMcp(
     context: CommandContext,
     method: string,
     params: unknown,
-    requestId: string | null = null
+    requestId: string | null = null,
+    includeUnauthorizedDetails = false
 ): Promise<unknown> {
     const connection = await context.connection();
     if (connection.kind !== 'oauth')
@@ -318,12 +356,40 @@ async function callMcp(
         method: 'POST',
         signal: context.runtime.signal,
     });
-    if (response.status === 401)
+    if (response.status === 401) {
+        let cause: unknown;
+        if (includeUnauthorizedDetails) {
+            const body: unknown = await response.json().catch(() => null);
+            const description =
+                isJsonObject(body) && typeof body.error_description === 'string'
+                    ? body.error_description
+                    : null;
+            const error =
+                isJsonObject(body) && typeof body.error === 'string'
+                    ? {
+                          error: {
+                              code: body.error,
+                              message: description ?? 'The workspace refused the sign-in.',
+                              ...(description === null
+                                  ? {}
+                                  : { details: { error_description: description } }),
+                          },
+                      }
+                    : body;
+            try {
+                await unwrap({ response, error });
+            } catch (failure) {
+                cause = failure;
+            }
+        }
         throw new CommandFailure(
             'needs_sign_in',
             "Your sign-in can't reach the workspace. Sign in again to grant it.",
-            signInCommand(context, [])
+            signInCommand(context, []),
+            null,
+            cause === undefined ? undefined : { cause }
         );
+    }
     if (!response.ok) {
         const error: unknown = await response.json().catch(() => null);
         return unwrap({ response, error });
