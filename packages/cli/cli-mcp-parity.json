@@ -12,8 +12,10 @@
     },
     "commands": {
         "apps list": ["dexto_apps_list"],
+        "apps records update": ["dexto_app_record_update"],
         "apps get": ["dexto_app_get"],
         "apps uninstalled": ["dexto_apps_uninstalled_list"],
+        "apps services": ["dexto_agent_services_list"],
         "apps deploy": ["dexto_upload_prepare", "dexto_app_deploy"],
         "apps verify": ["dexto_upload_prepare", "dexto_app_deployment_verify"],
         "applications list": ["dexto_applications_list"],
@@ -22,6 +24,7 @@
         "applications logs": ["dexto_application_logs"],
         "applications variables": ["dexto_application_variables_list"],
         "applications export-plugin": ["dexto_application_plugin_export"],
+        "applications source": ["dexto_application_source_get"],
         "applications operations": ["dexto_application_operations_list"],
         "applications history": ["dexto_application_history"],
         "applications insights": ["dexto_application_insights"],
@@ -54,6 +57,8 @@
         "marketplace get": ["dexto_marketplace_get"],
         "marketplace install": ["dexto_marketplace_install"],
         "marketplace uninstall": ["dexto_marketplace_uninstall"],
+        "messages list": ["dexto_direct_conversations_list"],
+        "messages read": ["dexto_direct_conversation_get"],
         "marketplace preview": ["dexto_marketplace_preview"],
         "marketplace publish": ["dexto_marketplace_publish"],
         "marketplace unpublish": ["dexto_marketplace_unpublish"],
@@ -249,6 +254,8 @@
         "projects tasks ask": ["dexto_project_task_ask"],
         "projects tasks file": ["dexto_project_task_file"],
         "projects tasks close": ["dexto_project_task_close"],
+        "projects tasks request-service": ["dexto_project_service_request"],
+        "projects tasks service-result": ["dexto_project_service_review"],
         "projects instructions set": ["dexto_project_get", "dexto_drive"]
     },
     "actionCommands": {
@@ -626,31 +633,6 @@
     ],
     "pendingCli": [
         {
-            "tool": "dexto_app_record_update",
-            "issue": "DEXTO-5273",
-            "reason": "Version-checked app record updates currently use the general workspace call."
-        },
-        {
-            "tool": "dexto_agent_services_list",
-            "issue": "DEXTO-4912",
-            "reason": "Service-provider listing currently uses the general workspace call."
-        },
-        {
-            "tool": "dexto_project_service_request",
-            "issue": "DEXTO-4912",
-            "reason": "Project task service requests currently use the general workspace call."
-        },
-        {
-            "tool": "dexto_project_service_review",
-            "issue": "DEXTO-4912",
-            "reason": "Project task service reviews currently use the general workspace call."
-        },
-        {
-            "tool": "dexto_application_source_get",
-            "issue": "DEXTO-1112",
-            "reason": "Cloud slice lands first; `dexto applications source` follows in truffle-ai/dexto."
-        },
-        {
             "tool": "dexto_automation_slack_destinations",
             "issue": "DEXTO-3692",
             "reason": "The Loops Slack destinations command follows upstream."
@@ -764,16 +746,6 @@
             "tool": "dexto_chat_computer",
             "issue": "DEXTO-3102",
             "reason": "The computer command group (start, exec, stop) follows upstream."
-        },
-        {
-            "tool": "dexto_direct_conversation_get",
-            "issue": "DEXTO-3777",
-            "reason": "The direct conversation list and read commands follow upstream."
-        },
-        {
-            "tool": "dexto_direct_conversations_list",
-            "issue": "DEXTO-3777",
-            "reason": "The direct conversation list and read commands follow upstream."
         },
         {
             "tool": "dexto_direct_message_send",

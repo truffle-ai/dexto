@@ -1,5 +1,24 @@
 # dexto
 
+## 2.16.2
+
+### Patch Changes
+
+- 46883c5: Publish every @dexto/\* package and dexto through npm trusted publishing only, with provenance and no npm token (DEXTO-5355).
+- Updated dependencies [46883c5]
+    - @dexto/core@1.22.8
+    - @dexto/agent-config@1.22.8
+    - @dexto/agent-management@1.22.8
+    - @dexto/analytics@1.22.8
+    - @dexto/client-sdk@1.22.8
+    - @dexto/image-local@1.22.8
+    - @dexto/image-logger-agent@1.22.8
+    - @dexto/storage@1.22.8
+    - @dexto/tui@1.22.8
+    - @dexto/llm@1.22.8
+    - @dexto/cloud-client@1.22.8
+    - @dexto/registry@1.22.8
+
 ## 2.16.1
 
 ### Patch Changes

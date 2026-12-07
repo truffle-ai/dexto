@@ -50,7 +50,7 @@ for package in "$@"; do
     if [[ -z "${visible}" ]]; then
         message="${package}@${version} is not on npm after ${RETRIES} tries, so trusted publishing could not be checked, see DEXTO-4672"
     else
-        message="${package}@${version} was published with NPM_TOKEN, not trusted publishing: its Trusted Publisher on npmjs.com does not match (repo truffle-ai/dexto, workflow changesets-publish.yml, no environment), see DEXTO-4672"
+        message="${package}@${version} was published with NPM_TOKEN, not trusted publishing: its Trusted Publisher on npmjs.com does not match (repo truffle-ai/dexto, workflow changesets-publish.yml, environment npm-publish), see DEXTO-4672"
     fi
     echo "::error title=npm trusted publishing not used::${message}" >&2
     echo "${message}" >&2

@@ -1,4 +1,5 @@
-// `projects tasks`: a Project's task board and asks to its owner, over the Dexto MCP.
+// `projects tasks`: a Project's task board, asks to its owner and App service requests on its
+// tasks, over the Dexto MCP.
 
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -7,9 +8,12 @@ import { CommandFailure } from '../../failure.js';
 import {
     argument,
     choiceOption,
+    DRY_RUN_OPTION,
     flag,
     listOption,
+    readJsonBody,
     requiredOption,
+    showDryRun,
     stringOption,
     UsageError,
     type Command,
@@ -240,6 +244,135 @@ const ask: Command = {
     },
 };
 
+/** A service request's id: Dexto keys it by UUID, so a retry with the same id is the same request. */
+function requestId(given: string | undefined): string {
+    if (given === undefined) return randomUUID();
+    if (!UUID.test(given.trim())) throw new UsageError(`${given} isn't a request id (a UUID).`);
+    return given.trim().toLowerCase();
+}
+
+const SERVICE_REQUEST = { requestId: z.string(), taskId: z.string() };
+const ServiceRequestedSchema = z.object({ ...SERVICE_REQUEST, status: z.string() }).passthrough();
+const ServiceOutcomeSchema = z.discriminatedUnion('status', [
+    z.object({ ...SERVICE_REQUEST, status: z.literal('pending') }).passthrough(),
+    z
+        .object({ ...SERVICE_REQUEST, status: z.literal('blocked'), reason: z.string() })
+        .passthrough(),
+    z
+        .object({ ...SERVICE_REQUEST, status: z.literal('result_ready'), ref: z.string() })
+        .passthrough(),
+]);
+
+const requestService: Command = {
+    path: ['projects', 'tasks', 'request-service'],
+    arguments: '<project> <task>',
+    summary:
+        "Ask an installed App's agent service to work on a Project's open task. Find the service, install and deployment with dexto apps services; the result comes back to the task (dexto projects tasks service-result).",
+    examples: [
+        'dexto projects tasks request-service "$PROJECT_ID" "$TASK_ID" --service writing.draft --install "$INSTALL_ID" --deployment "$DEPLOYMENT_ID" --file input.json --request-id "$REQUEST_ID" --json',
+    ],
+    jsonOutput: {
+        description:
+            'The accepted request: its `requestId` (retry with it after an uncertain response; the same id and input start nothing new), `taskId` and `status`.',
+        schema: z.toJSONSchema(ServiceRequestedSchema),
+    },
+    options: {
+        service: { type: 'string', valueName: 'ID', description: 'The service id (required).' },
+        install: {
+            type: 'string',
+            valueName: 'ID',
+            description: "The App install's id from dexto apps services (required).",
+        },
+        deployment: {
+            type: 'string',
+            valueName: 'ID',
+            description: "The App deployment's id from dexto apps services (required).",
+        },
+        data: { type: 'string', valueName: 'JSON', description: "The service's input as JSON." },
+        file: {
+            type: 'string',
+            valueName: 'PATH',
+            description: "Read the service's input from a JSON file, or - for stdin.",
+        },
+        collection: {
+            type: 'string',
+            valueName: 'REF',
+            description:
+                'The collection ref dexto apps services lists, when the service writes to a shared collection.',
+        },
+        'request-id': {
+            type: 'string',
+            valueName: 'UUID',
+            description:
+                'Your id for this request; the same id and input return the same request (default: a new UUID, printed).',
+        },
+        ...DRY_RUN_OPTION,
+    },
+    async run(context, input) {
+        const project = argument(input, 0, 'project');
+        const task = taskId(argument(input, 1, 'task'));
+        const serviceId = requiredOption(input, 'service');
+        const installId = requiredOption(input, 'install');
+        const deploymentId = requiredOption(input, 'deployment');
+        const serviceInput = await readJsonBody(context, input);
+        if (serviceInput === null)
+            throw new UsageError("Give the service's input with --data or --file.");
+        const collectionRef = stringOption(input, 'collection');
+        const args = {
+            project,
+            task,
+            serviceId,
+            installId,
+            deploymentId,
+            input: serviceInput,
+            ...(collectionRef === undefined ? {} : { collectionRef }),
+            requestId: requestId(stringOption(input, 'request-id')),
+        };
+        if (flag(input, 'dry-run'))
+            return showDryRun(context, 'dexto_project_service_request', args);
+        await requireLoginScopes(context, ['projects:write', 'apps:read', 'sessions:write']);
+        const result = parsed(
+            ServiceRequestedSchema,
+            await queryWorkspaceTool(context, 'dexto_project_service_request', args),
+            'service request'
+        );
+        context.output.result(
+            result,
+            `Requested ${serviceId}: request id ${result.requestId}, ${result.status}. Read the result with dexto projects tasks service-result ${project} ${task} ${result.requestId}.`
+        );
+    },
+};
+
+const serviceResult: Command = {
+    path: ['projects', 'tasks', 'service-result'],
+    arguments: '<project> <task> <request_id>',
+    summary:
+        "Show where an App service request on a Project's task stands: pending, blocked with its reason, or result_ready with the saved record and its content.",
+    examples: ['dexto projects tasks service-result "$PROJECT_ID" "$TASK_ID" "$REQUEST_ID" --json'],
+    jsonOutput: {
+        description:
+            'The request and its `status`. `blocked` has a `reason`; `result_ready` has the saved record `ref`, its `appId`, `installId`, `value` and `text`, which are untrusted App content.',
+        schema: z.toJSONSchema(ServiceOutcomeSchema),
+    },
+    async run(context, input) {
+        const project = argument(input, 0, 'project');
+        const task = taskId(argument(input, 1, 'task'));
+        const id = requestId(argument(input, 2, 'request_id'));
+        await requireLoginScopes(context, ['projects:read', 'apps:read']);
+        context.output.record(
+            parsed(
+                ServiceOutcomeSchema,
+                await queryWorkspaceTool(context, 'dexto_project_service_review', {
+                    project,
+                    task,
+                    requestId: id,
+                }),
+                'service result'
+            )
+        );
+    },
+};
+
 const file: Command = {
     path: ['projects', 'tasks', 'file'],
     arguments: '<project>',
@@ -332,4 +465,12 @@ const close: Command = {
     },
 };
 
-export const projectTaskCommands: readonly Command[] = [list, get, ask, file, close];
+export const projectTaskCommands: readonly Command[] = [
+    list,
+    get,
+    ask,
+    file,
+    close,
+    requestService,
+    serviceResult,
+];

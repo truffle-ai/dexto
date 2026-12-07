@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { dextoAccounts } from '@dexto/agent-management';
@@ -10,6 +10,7 @@ import type { CloudRuntime } from '../runtime.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const PROJECT_ID = '3f0c9a52-1b7e-4c1a-9d55-0a4f7e2b8c11';
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 /** A reply the stubbed MCP sends as a JSON-RPC error instead of a result. */
 class RpcError {
     constructor(readonly error: { code: number; message: string; data?: unknown }) {}
@@ -258,6 +259,172 @@ describe('projects tasks over the Dexto MCP', () => {
         expect(preview.tool).toBe('dexto_project_task_ask');
         expect(preview.arguments.group).toBe('decision');
         expect(preview.arguments.requestId).toMatch(/^[0-9a-f-]{36}$/u);
+    });
+
+    describe('App service requests', () => {
+        const INSTALL_ID = 'a1a1a1a1-0000-4000-8000-000000000001';
+        const DEPLOYMENT_ID = 'd1d1d1d1-0000-4000-8000-000000000001';
+        const REQUEST_ID = '5e2b7c10-3d4a-4f8e-9b61-7a0c4b7e9f35';
+        const request = (...extra: string[]) => [
+            'projects',
+            'tasks',
+            'request-service',
+            PROJECT_ID,
+            TASK_ID,
+            '--service',
+            'writing.draft',
+            '--install',
+            INSTALL_ID,
+            '--deployment',
+            DEPLOYMENT_ID,
+            ...extra,
+        ];
+
+        beforeEach(async () => {
+            await signIn(['projects:read', 'projects:write', 'sessions:write', 'apps:read']);
+        });
+
+        it('requests a service with its input file, collection and request id', async () => {
+            const file = path.join(path.dirname(dir), 'input.json');
+            await writeFile(file, JSON.stringify({ topic: 'Launch' }));
+            const accepted = { requestId: REQUEST_ID, taskId: TASK_ID, status: 'accepted' };
+            replies = [accepted];
+            expect(
+                await cli(
+                    ...request(
+                        '--file',
+                        file,
+                        '--collection',
+                        'dexto://acme/collections/drafts',
+                        '--request-id',
+                        REQUEST_ID.toUpperCase()
+                    )
+                ),
+                stderr
+            ).toBe(0);
+            expect(calls).toEqual([
+                {
+                    name: 'dexto_project_service_request',
+                    arguments: {
+                        project: PROJECT_ID,
+                        task: TASK_ID,
+                        serviceId: 'writing.draft',
+                        installId: INSTALL_ID,
+                        deploymentId: DEPLOYMENT_ID,
+                        input: { topic: 'Launch' },
+                        collectionRef: 'dexto://acme/collections/drafts',
+                        requestId: REQUEST_ID,
+                    },
+                },
+            ]);
+            expect(output()).toEqual(accepted);
+        });
+
+        it('makes a request id when none is given and previews with --dry-run', async () => {
+            expect(await cli(...request('--data', '"Launch"', '--dry-run')), stderr).toBe(0);
+            expect(calls).toEqual([]);
+            const preview = output();
+            expect(preview.tool).toBe('dexto_project_service_request');
+            expect(preview.arguments.input).toBe('Launch');
+            expect(preview.arguments).not.toHaveProperty('collectionRef');
+            expect(preview.arguments.requestId).toMatch(UUID_PATTERN);
+        });
+
+        it('refuses a bad request before calling the server', async () => {
+            expect(await cli(...request())).toBe(2);
+            expect(stderr).toContain('--data or --file');
+            expect(await cli(...request('--data', '{'))).toBe(2);
+            expect(await cli(...request('--data', '{}', '--request-id', 'req-1'))).toBe(2);
+            expect(
+                await cli(
+                    'projects',
+                    'tasks',
+                    'request-service',
+                    PROJECT_ID,
+                    TASK_ID,
+                    '--data',
+                    '{}'
+                )
+            ).toBe(2);
+            await signIn(['projects:write', 'sessions:write']);
+            expect(await cli(...request('--data', '{}'))).toBe(3);
+            expect(stderr).toContain('apps:read');
+            expect(calls).toEqual([]);
+        });
+
+        it("passes the server's refusal through", async () => {
+            replies = [
+                new RpcError({
+                    code: -32602,
+                    message: 'This request ID was accepted with different input.',
+                    data: { kind: 'conflict' },
+                }),
+            ];
+            expect(await cli(...request('--data', '{}', '--request-id', REQUEST_ID))).not.toBe(0);
+            expect(stderr + stdout).toContain('accepted with different input');
+            expect(calls).toHaveLength(1);
+        });
+
+        it('shows a ready result, and a pending or blocked one', async () => {
+            const ready = {
+                requestId: REQUEST_ID,
+                taskId: TASK_ID,
+                status: 'result_ready',
+                appId: 'writer',
+                installId: INSTALL_ID,
+                ref: '/acme/apps/writer/records/drafts/1',
+                value: { title: 'Launch' },
+                text: 'Launch post',
+                untrustedContent: true,
+            };
+            const result = ['projects', 'tasks', 'service-result', PROJECT_ID, TASK_ID, REQUEST_ID];
+            replies = [ready];
+            expect(await cli(...result), stderr).toBe(0);
+            expect(calls).toEqual([
+                {
+                    name: 'dexto_project_service_review',
+                    arguments: { project: PROJECT_ID, task: TASK_ID, requestId: REQUEST_ID },
+                },
+            ]);
+            expect(output()).toEqual(ready);
+            for (const outcome of [
+                { requestId: REQUEST_ID, taskId: TASK_ID, status: 'pending' },
+                {
+                    requestId: REQUEST_ID,
+                    taskId: TASK_ID,
+                    status: 'blocked',
+                    reason: 'service_unavailable',
+                },
+            ]) {
+                stdout = '';
+                replies = [outcome];
+                expect(await cli(...result), stderr).toBe(0);
+                expect(output()).toEqual(outcome);
+            }
+        });
+
+        it('checks the request id and the read scopes before reading a result', async () => {
+            const result = ['projects', 'tasks', 'service-result', PROJECT_ID, TASK_ID];
+            expect(await cli(...result, 'req-1')).toBe(2);
+            await signIn(['projects:read']);
+            expect(await cli(...result, REQUEST_ID)).toBe(3);
+            expect(stderr).toContain('apps:read');
+            expect(calls).toEqual([]);
+        });
+
+        it('passes a request unknown on this task through as not found', async () => {
+            replies = [
+                new RpcError({
+                    code: -32602,
+                    message: 'Service request not found on this task.',
+                    data: { kind: 'not_found' },
+                }),
+            ];
+            expect(
+                await cli('projects', 'tasks', 'service-result', PROJECT_ID, TASK_ID, REQUEST_ID)
+            ).toBe(5);
+            expect(stderr + stdout).toContain('Service request not found on this task.');
+        });
     });
 
     it('refuses a bad ask before calling the server', async () => {
