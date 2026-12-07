@@ -1505,6 +1505,13 @@
     "examples": false
   },
   {
+    "command": "resolve",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "review",
     "json": true,
     "dryRun": false,
