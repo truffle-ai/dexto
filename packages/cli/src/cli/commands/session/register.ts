@@ -80,6 +80,7 @@ export function registerSessionCommand({
         computers: 'List your connected computers for a cloud chat',
         agents: 'List the agent profiles you can chat with in the cloud',
         'browser-profiles': 'List your browser profiles for a cloud chat',
+        queue: "List, edit or cancel a cloud chat's queued follow-ups",
         share: 'Set who in your organization can open one of your cloud chats',
         move: 'Move a synced chat and its working tree to cloud or local',
         watch: 'Stay attached to a chat on its cloud computer',
