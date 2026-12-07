@@ -2220,7 +2220,7 @@ describe('dexto workspace', () => {
             };
 
             expect(await runCloud(host, ['publish', file, '--table'])).not.toBe(0);
-            expect(stderr).toContain('changed during publishing');
+            expect(stderr).toContain('changed during the command');
             expect(uploads).toHaveLength(0);
             expect(calls.map((call) => call.params.name)).toEqual([
                 'POST /v1/sites/publish/preview',
@@ -2276,7 +2276,7 @@ describe('dexto workspace', () => {
             };
 
             expect(await runCloud(host, ['publish', file, '--table'])).not.toBe(0);
-            expect(stderr).toContain('changed during publishing');
+            expect(stderr).toContain('changed during the command');
             expect(uploads).toHaveLength(1);
             expect(calls.map((call) => call.params.name)).not.toContain('POST /v1/sites/publish');
         }
@@ -2387,7 +2387,7 @@ describe('dexto workspace', () => {
             };
 
             expect(await runCloud(host, ['publish', file, '--table'])).not.toBe(0);
-            expect(stderr).toContain('changed during publishing');
+            expect(stderr).toContain('changed during the command');
             expect(calls).toHaveLength(0);
             expect(uploads).toHaveLength(0);
         }
