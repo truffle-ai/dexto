@@ -286,7 +286,14 @@
         "workspace share unshare-person": { "tool": "dexto_share", "actions": ["unshare_person"] },
         "workspace gigs publish": { "tool": "dexto_gigs_posting", "actions": ["publish_gig"] },
         "workspace share public": { "tool": "dexto_share", "actions": ["public"] },
-        "workspace share unshare-public": { "tool": "dexto_share", "actions": ["unshare_public"] }
+        "workspace share unshare-public": { "tool": "dexto_share", "actions": ["unshare_public"] },
+        "workspace gigs search": { "tool": "dexto_gigs_finding", "actions": ["search_gigs"] },
+        "workspace gigs get": { "tool": "dexto_gigs_finding", "actions": ["get_gig"] },
+        "workspace gigs bids": { "tool": "dexto_gigs_finding", "actions": ["list_my_bids"] },
+        "workspace gigs match": { "tool": "dexto_gigs_finding", "actions": ["get_match"] },
+        "workspace gigs thread": { "tool": "dexto_gigs_finding", "actions": ["read_thread"] },
+        "workspace gigs posted": { "tool": "dexto_gigs_posting", "actions": ["list_posted_gigs"] },
+        "workspace gigs proposals": { "tool": "dexto_gigs_posting", "actions": ["list_gig_bids"] }
     },
     "compositeCommands": {
         "cloud deploy": [

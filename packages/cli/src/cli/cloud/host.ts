@@ -45,6 +45,7 @@ import { feedbackCommands } from './commands/feedback.js';
 import { findCommands } from './commands/find.js';
 import { resolveCommands } from './commands/resolve.js';
 import { gigPublishCommands } from './commands/gig-publish.js';
+import { gigCommands } from './commands/gigs.js';
 import { loopCommands } from './commands/loops.js';
 import { profileCommands } from './commands/profile.js';
 import { publishCommands } from './commands/publish.js';
@@ -129,6 +130,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...appRecordCommands,
         ...applicationCommands,
         ...artifactCommands,
+        ...gigCommands,
         ...autobotCommands,
         ...contactCommands,
         ...networkCommands,
