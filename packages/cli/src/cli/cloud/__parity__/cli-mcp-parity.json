@@ -50,6 +50,9 @@
         "notifications list": ["dexto_notifications_list"],
         "notifications mark-read": ["dexto_notifications_mark_read"],
         "chat share": ["dexto_chat_share"],
+        "chat approvals": ["dexto_chat_approvals_list"],
+        "chat approve": ["dexto_chat_approvals_list", "dexto_chat_approval_answer"],
+        "chat deny": ["dexto_chat_approvals_list", "dexto_chat_approval_answer"],
         "marketplace search": ["dexto_marketplace_search"],
         "marketplace get": ["dexto_marketplace_get"],
         "marketplace install": ["dexto_marketplace_install"],
@@ -652,16 +655,6 @@
             "tool": "dexto_automation_slack_destinations",
             "issue": "DEXTO-3692",
             "reason": "The Loops Slack destinations command follows upstream."
-        },
-        {
-            "tool": "dexto_chat_approval_answer",
-            "issue": "DEXTO-3690",
-            "reason": "The approvals commands follow upstream."
-        },
-        {
-            "tool": "dexto_chat_approvals_list",
-            "issue": "DEXTO-3690",
-            "reason": "The approvals commands follow upstream."
         },
         {
             "tool": "dexto_contract_verify",
