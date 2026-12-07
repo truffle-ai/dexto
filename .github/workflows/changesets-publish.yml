@@ -7,8 +7,11 @@
 # later) exchanges the job's OIDC token for a short-lived publish token; that works when the
 # package has a Trusted Publisher on npmjs.com (package → Settings → Trusted publishing → GitHub
 # Actions) with organization `truffle-ai`, repository `dexto`, workflow filename
-# `changesets-publish.yml` and no environment. All 22 published packages have one (7 Dec 2026),
-# and every package.json carries the matching `repository.url`. The publish step passes no
+# `changesets-publish.yml` and environment `npm-publish`. All 22 published packages have one
+# (7 Dec 2026; set with scripts/npm-trusted-publishers.sh), and every package.json carries the
+# matching `repository.url`. Every job that talks to npm through OIDC (release and the two dist-tag
+# jobs) runs in the `npm-publish` GitHub environment, which deploys from main only: the OIDC token
+# carries the environment, and npm refuses a token without it. The publish step passes no
 # NPM_TOKEN: when the exchange fails, npm has only setup-node's placeholder token, the publish
 # fails, and npm-publish-guard.sh (NPM_AUTH=oidc) points at the Trusted Publisher settings.
 # https://docs.npmjs.com/trusted-publishers
@@ -67,6 +70,7 @@ jobs:
       published: ${{ steps.changesets.outputs.published }}
       published_packages: ${{ steps.changesets.outputs.publishedPackages }}
     runs-on: ubuntu-latest
+    environment: npm-publish
     # The workflow permissions plus `id-token: write`, which trusted publishing needs. Only this job
     # can mint an OIDC token.
     permissions:
@@ -175,6 +179,7 @@ jobs:
     needs: release
     if: needs.release.outputs.published == 'true'
     runs-on: ubuntu-latest
+    environment: npm-publish
     permissions:
       id-token: write
     steps:
@@ -279,6 +284,7 @@ jobs:
   move-dist-tag:
     if: ${{ inputs.move_dist_tag }}
     runs-on: ubuntu-latest
+    environment: npm-publish
     permissions:
       id-token: write
     concurrency:
