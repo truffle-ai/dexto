@@ -28,7 +28,10 @@ PACKAGES=(
 failed=()
 
 # 1. The repo secret.
-if gh secret list -R "${REPO}" --json name --jq '.[].name' | grep -qx NPM_TOKEN; then
+if ! secrets="$(gh secret list -R "${REPO}" --json name --jq '.[].name')"; then
+    echo "NPM_TOKEN secret: FAILED to list repo secrets (needs gh signed in as a repo admin)"
+    failed+=("secret")
+elif grep -qx NPM_TOKEN <<<"${secrets}"; then
     if gh secret delete NPM_TOKEN -R "${REPO}"; then
         echo "NPM_TOKEN secret: deleted"
     else
@@ -68,7 +71,8 @@ if ! listed="$(npm_cli token list --parseable)"; then
     failed+=("token list")
 else
     keys="$(awk -F'\t' -v p="${TOKEN_NAME_PREFIX}" 'index($4, p) == 1 { print $1 }' <<<"${listed}")"
-    [[ -n "${keys}" ]] || echo "npm tokens: none named ${TOKEN_NAME_PREFIX}*"
+    # npm lists only the signed-in account's own tokens.
+    [[ -n "${keys}" ]] || echo "npm tokens: none named ${TOKEN_NAME_PREFIX}* on ${user} (one on another account is still blocked by step 2)"
     for key in ${keys}; do
         name="$(awk -F'\t' -v k="${key}" '$1 == k { print $4 }' <<<"${listed}")"
         if npm_cli token revoke "${key}"; then
@@ -81,7 +85,7 @@ else
 fi
 
 if [[ ${#failed[@]} -eq 0 ]]; then
-    echo "PASS: NPM_TOKEN gone, tokens disallowed on all ${#PACKAGES[@]} packages, old tokens revoked."
+    echo "PASS: NPM_TOKEN gone, tokens disallowed on all ${#PACKAGES[@]} packages, ${user}'s ${TOKEN_NAME_PREFIX}* tokens revoked."
 else
     echo "FAIL: ${failed[*]}. Run the script again."
     exit 1

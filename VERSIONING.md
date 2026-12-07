@@ -89,7 +89,7 @@ Since 7 Dec 2026 (DEXTO-5355), releases publish with no npm token:
 - **Trusted publishing (OIDC).** Each of the 22 published packages (`dexto` and every public `@dexto/*`) has one npm Trusted Publisher: repository `truffle-ai/dexto`, workflow `changesets-publish.yml`, environment `npm-publish`. The release job exchanges its GitHub OIDC token for a short-lived publish token per package. Every version carries npm provenance, and the `check-trusted-publishing` job fails the run if any package went out another way. First release this way: [run 47805984029](https://github.com/truffle-ai/dexto/actions/runs/47805984029) (1.22.8 / dexto 2.16.2).
 - **`npm-publish` GitHub environment.** The release job and both dist-tag jobs run in it, and it deploys from `main` only, so no other branch or workflow can publish or move a tag.
 - **dist-tags.** `dexto` and `@dexto/core` also have "Allow npm dist-tag" on their Trusted Publisher (npmjs.com only; `npm trust` has no flag for it), which `move-next-up-to-latest` and the hand `move_dist_tag` run need.
-- **No tokens.** There is no `NPM_TOKEN` secret, and every package is set to "Require two-factor authentication and disallow tokens". Trusted publishing is unaffected by that setting.
+- **No tokens.** The release reads no `NPM_TOKEN`. `scripts/npm-lockdown.sh` (below) deletes the secret and sets every package to "Require two-factor authentication and disallow tokens"; trusted publishing is unaffected by that setting. Until truffle-ai/dexto#1441 merges, the hand-run `publish-cli-1x.yml` and `publish-cli-beta.yml` still name the secret and stop working once it is gone.
 
 Owner scripts, run on an owner's own machine (gh and npm signed in, one npm 2FA approval):
 
