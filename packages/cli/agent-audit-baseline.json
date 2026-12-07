@@ -1295,6 +1295,13 @@
     "examples": false
   },
   {
+    "command": "projects handoff",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "projects install-recipe",
     "json": true,
     "dryRun": false,
