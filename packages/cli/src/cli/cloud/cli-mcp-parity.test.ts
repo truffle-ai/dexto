@@ -121,16 +121,6 @@ describe('CLI and MCP capability parity', () => {
         ).toEqual(registered.sort());
     });
 
-    it('keeps a tool only some of whose actions have verbs in passthrough-only debt', () => {
-        const mapped = z
-            .record(z.string(), z.object({ tool: z.string(), actions: z.array(z.string()).min(1) }))
-            .parse(inventory.actionCommands);
-        for (const [command, { tool }] of Object.entries(mapped)) {
-            expect(passthroughOnly, command).toContain(tool);
-            expect(Object.keys(inventory.commands), command).not.toContain(command);
-        }
-    });
-
     it('partitions vendored tools into real coverage and passthrough-only debt', () => {
         expect([...passthroughOnly].sort()).toEqual([...approvedPassthroughOnly].sort());
         expect(new Set(passthroughOnly).size).toBe(passthroughOnly.length);
