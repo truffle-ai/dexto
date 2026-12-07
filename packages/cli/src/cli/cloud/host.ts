@@ -28,6 +28,7 @@ import { adminAccessCommands } from './commands/admin-access.js';
 import { adminCreditCommands } from './commands/admin-credits.js';
 import { chatOutputsCommand } from './commands/chat-outputs.js';
 import { chatReadCommands } from './commands/chat-read.js';
+import { chatDeleteCommand } from './commands/chat-delete.js';
 import { chatQueueCommands } from './commands/chat-queue.js';
 import { chatShareCommand } from './commands/chat-share.js';
 import { chatProjectCommands } from './commands/chat-projects.js';
@@ -154,6 +155,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...chatReadCommands,
         ...importCommands,
         chatOutputsCommand,
+        chatDeleteCommand,
         ...chatQueueCommands,
         chatShareCommand,
         ...chatProjectCommands,
