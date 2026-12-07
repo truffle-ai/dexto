@@ -35,10 +35,115 @@
     "examples": false
   },
   {
+    "command": "admin access get",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin access grant",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin access list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin access revoke",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin credits grant",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin credits list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin login",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin logout",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "admin users find",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "applications create",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "applications deploy",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "applications export-plugin",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "applications get",
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "applications history",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "applications insights",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "applications install",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
     "examples": true
   },
   {
@@ -56,10 +161,87 @@
     "examples": true
   },
   {
+    "command": "applications operations",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "applications purge",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "applications release",
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "applications release delete",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "applications resume",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "applications retire",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "applications rollback",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "applications source",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "applications suspend",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "applications usage",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "applications variables",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "apps deploy",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
     "examples": true
   },
   {
@@ -77,6 +259,13 @@
     "examples": true
   },
   {
+    "command": "apps records update",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "apps remove-data",
     "json": true,
     "dryRun": true,
@@ -84,7 +273,21 @@
     "examples": true
   },
   {
+    "command": "apps services",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "apps uninstalled",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "apps verify",
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": false,
@@ -115,50 +318,29 @@
     "command": "autobots chat",
     "json": true,
     "dryRun": false,
-    "nonInteractiveFlag": false,
-    "examples": false
+    "nonInteractiveFlag": true,
+    "examples": true
   },
   {
     "command": "autobots get",
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": false,
-    "examples": false
+    "examples": true
   },
   {
-    "command": "autobots input",
+    "command": "autobots hire",
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": true,
-    "examples": false
+    "examples": true
   },
   {
     "command": "autobots list",
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": false,
-    "examples": false
-  },
-  {
-    "command": "autobots publish",
-    "json": true,
-    "dryRun": false,
-    "nonInteractiveFlag": true,
-    "examples": false
-  },
-  {
-    "command": "autobots save",
-    "json": true,
-    "dryRun": false,
-    "nonInteractiveFlag": true,
-    "examples": false
-  },
-  {
-    "command": "autobots status",
-    "json": true,
-    "dryRun": false,
-    "nonInteractiveFlag": false,
-    "examples": false
+    "examples": true
   },
   {
     "command": "billing",
@@ -215,6 +397,13 @@
     "dryRun": false,
     "nonInteractiveFlag": false,
     "examples": false
+  },
+  {
+    "command": "chat continue",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
   },
   {
     "command": "chat delete",
@@ -525,6 +714,55 @@
     "examples": false
   },
   {
+    "command": "cloud environments builds get",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": false
+  },
+  {
+    "command": "cloud environments builds list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": false
+  },
+  {
+    "command": "cloud environments create",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": false
+  },
+  {
+    "command": "cloud environments get",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": false
+  },
+  {
+    "command": "cloud environments list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": false
+  },
+  {
+    "command": "cloud environments rebuild",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": false
+  },
+  {
+    "command": "cloud environments update",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "cloud fetch",
     "json": true,
     "dryRun": false,
@@ -798,6 +1036,13 @@
     "examples": false
   },
   {
+    "command": "connect",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": false
+  },
+  {
     "command": "connect claude",
     "json": true,
     "dryRun": false,
@@ -817,6 +1062,20 @@
     "dryRun": false,
     "nonInteractiveFlag": true,
     "examples": false
+  },
+  {
+    "command": "connections github-settings get",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "connections github-settings set",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
   },
   {
     "command": "connections list",
@@ -903,6 +1162,20 @@
     "examples": false
   },
   {
+    "command": "loops create",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "loops delete",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "loops get",
     "json": true,
     "dryRun": false,
@@ -914,6 +1187,20 @@
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "loops run",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "loops update",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
     "examples": true
   },
   {
@@ -966,6 +1253,27 @@
     "examples": true
   },
   {
+    "command": "messages list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": false
+  },
+  {
+    "command": "messages read",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": false
+  },
+  {
+    "command": "messages send",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": false
+  },
+  {
     "command": "models list",
     "json": true,
     "dryRun": false,
@@ -1008,6 +1316,13 @@
     "examples": false
   },
   {
+    "command": "projects archive",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "projects create",
     "json": true,
     "dryRun": false,
@@ -1036,11 +1351,18 @@
     "examples": false
   },
   {
+    "command": "projects instructions set",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "projects list",
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": false,
-    "examples": false
+    "examples": true
   },
   {
     "command": "projects move",
@@ -1057,6 +1379,13 @@
     "examples": false
   },
   {
+    "command": "projects restore",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "projects run",
     "json": true,
     "dryRun": false,
@@ -1071,16 +1400,51 @@
     "examples": false
   },
   {
+    "command": "projects tasks ask",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "projects tasks get",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "projects tasks list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "projects tasks request-service",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "projects tasks service-result",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "projects update",
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": true,
-    "examples": false
+    "examples": true
   },
   {
     "command": "publish",
     "json": true,
-    "dryRun": false,
+    "dryRun": true,
     "nonInteractiveFlag": true,
     "examples": false
   },
@@ -1195,6 +1559,55 @@
     "dryRun": false,
     "nonInteractiveFlag": false,
     "examples": false
+  },
+  {
+    "command": "subscriptions add",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "subscriptions list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "subscriptions off",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "subscriptions on",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "subscriptions remove",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "subscriptions rename",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "subscriptions sign-in",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
   },
   {
     "command": "trace list",
@@ -1379,6 +1792,76 @@
     "examples": false
   },
   {
+    "command": "workspace functions credential configure",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace functions deploy",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace functions get",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": false
+  },
+  {
+    "command": "workspace functions invoke",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": false
+  },
+  {
+    "command": "workspace functions list",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": false
+  },
+  {
+    "command": "workspace functions plan",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "workspace functions promote",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace functions secret delete",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace gigs publish",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace mcp-servers import",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "workspace network list",
     "json": true,
     "dryRun": false,
@@ -1414,9 +1897,51 @@
     "examples": true
   },
   {
+    "command": "workspace share organization",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace share people",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace share public",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "workspace share received",
     "json": true,
     "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "workspace share unshare-organization",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace share unshare-person",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace share unshare-public",
+    "json": true,
+    "dryRun": true,
     "nonInteractiveFlag": false,
     "examples": true
   },

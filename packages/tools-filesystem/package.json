@@ -1,6 +1,11 @@
 {
     "name": "@dexto/tools-filesystem",
-    "version": "1.19.8",
+    "version": "1.22.8",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/truffle-ai/dexto.git",
+        "directory": "packages/tools-filesystem"
+    },
     "description": "FileSystem tools factory for Dexto agents",
     "type": "module",
     "main": "./dist/index.js",
