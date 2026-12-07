@@ -1,6 +1,11 @@
 {
     "name": "@dexto/tui",
-    "version": "1.22.5",
+    "version": "1.22.8",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/truffle-ai/dexto.git",
+        "directory": "packages/tui"
+    },
     "description": "Interactive terminal UI for Dexto CLI",
     "type": "module",
     "main": "./dist/index.js",

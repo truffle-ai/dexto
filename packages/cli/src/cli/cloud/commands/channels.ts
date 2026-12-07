@@ -2,17 +2,14 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { safeJson } from '@dexto/tui/signal-text';
 import { z } from 'zod';
 
-import { requireConsent, rerunWith } from '../../interaction.js';
-import { CommandFailure } from '../../failure.js';
+import { requireConsent } from '../../interaction.js';
 import {
     argument,
     choiceOption,
     flag,
     integerOption,
-    signInCommand,
     stringOption,
     UsageError,
     YES_OPTION,
@@ -153,136 +150,62 @@ const read: Command = {
     },
 };
 
-/** What sending to a conversation takes: a reply thread, a sender, a request key, a dry run. */
-export const SEND_OPTIONS = {
-    ...THREAD_OPTION,
-    as: {
-        description:
-            'origin (the default: your verified Project identity where there is one, else you) or user (you, with Dexto attribution).',
-        type: 'string',
-    },
-    'request-key': {
-        description:
-            'A key for this exact send. Reuse it for retries. If an older server handled the send, check the destination before retrying after a new sign-in. One is made when omitted, and printed.',
-        type: 'string',
-        valueName: 'KEY',
-    },
-    'dry-run': { description: 'Show the call without sending it.', type: 'boolean' },
-    ...YES_OPTION,
-} as const;
-
-/**
- * Sends the text argument (`-` reads stdin) to a channel or direct conversation (`target` holds
- * its id, `named` says which for people) with `tool`, once the person agrees to `question`.
- */
-export async function sendConversationMessage(
-    context: CommandContext,
-    input: CommandInput,
-    tool: string,
-    target: Record<string, string>,
-    named: string,
-    question: string
-): Promise<void> {
-    const given = argument(input, 1, 'text');
-    const inputText = given === '-' ? await context.runtime.readStdin() : given;
-    const text = tool === 'dexto_channel_send' ? inputText.trim() : inputText;
-    if (text.trim().length === 0) throw new UsageError('The message is empty.');
-    const sendAs = choiceOption(input, 'as', SEND_AS);
-    const thread = stringOption(input, 'thread');
-    const requestKey = stringOption(input, 'request-key');
-    const call = {
-        ...target,
-        text,
-        requestKey: requestKey ?? randomUUID(),
-        ...(sendAs === undefined ? {} : { sendAs }),
-        ...(thread === undefined ? {} : { threadRootMessageId: thread }),
-    };
-    const sender =
-        tool === 'dexto_direct_message_send' ? 'you, with Dexto attribution' : (sendAs ?? 'origin');
-    if (flag(input, 'dry-run'))
-        return context.output.result(
-            { dryRun: true, tool, arguments: call },
-            [
-                `Would send to ${safeJson(named, 0)}.`,
-                `Message: ${safeJson(text, 0)}`,
-                `Thread: ${thread === undefined ? 'none' : safeJson(thread, 0)}`,
-                `Sender: ${sender}`,
-                `Request key: ${safeJson(call.requestKey, 0)}`,
-                ...(requestKey === undefined
-                    ? ['Pass this key with --request-key when sending or retrying.']
-                    : []),
-            ].join('\n')
-        );
-    await requireLoginScopes(context, ['messages:write']);
-    const connection = await context.connection({ pin: true });
-    if (tool === 'dexto_direct_message_send' && connection.kind !== 'oauth')
-        throw new CommandFailure(
-            'needs_sign_in',
-            'Direct messages need your personal sign-in; a developer key cannot send them.',
-            signInCommand(context, ['messages:write'])
-        );
-    await requireConsent(
-        context.output.json ? { ...context, runtime: { prompt: null } } : context,
-        flag(input, 'yes'),
-        `${question}\nMessage: ${safeJson(text, 0)}\nThread: ${thread ?? 'none'}\nSender: ${sender}`
-    );
-    if (tool === 'dexto_direct_message_send' && context.output.json && requestKey === undefined)
-        throw new CommandFailure(
-            'invalid_input',
-            'Pass --request-key with a unique key for this send so a retry can reuse it.',
-            rerunWith(context, '--request-key', call.requestKey),
-            { requestKey: call.requestKey }
-        );
-    // Said before the call, so the key and any retry caveat survive a lost response.
-    if (!context.output.json || (tool === 'dexto_channel_send' && requestKey === undefined))
-        context.output.note(`Request key: ${call.requestKey}`);
-    if (!context.output.json) {
-        context.output.note(
-            tool === 'dexto_direct_message_send'
-                ? 'If an older server handled the send, check the conversation before retrying after a new sign-in. Never reuse the key for another destination.'
-                : 'If an older server handled the send, check the destination before retrying after a new sign-in.'
-        );
-    }
-    let sent: z.output<typeof SentSchema>;
-    try {
-        sent = SentSchema.parse(
-            await queryWorkspaceTool(context, tool, { ...call, confirm: true })
-        );
-    } catch (error) {
-        if (!context.output.json) throw error;
-        if (error instanceof CommandFailure)
-            throw new CommandFailure(error.kind, error.message, error.fix, {
-                requestKey: call.requestKey,
-                ...(error.details === null ? {} : { cause: error.details }),
-            });
-        throw new CommandFailure(
-            'failed',
-            error instanceof Error ? error.message : 'The command failed.',
-            null,
-            { requestKey: call.requestKey }
-        );
-    }
-    context.output.result(
-        { ...sent, requestKey: call.requestKey },
-        `Sent message ${sent.messageId}. To retry, use --request-key ${call.requestKey}`
-    );
-}
-
 const send: Command = {
     arguments: '<channel_id> <text>',
-    options: SEND_OPTIONS,
+    options: {
+        ...THREAD_OPTION,
+        as: {
+            description:
+                'origin (the default: your verified Project identity where there is one, else you) or user (you, with Dexto attribution).',
+            type: 'string',
+        },
+        'request-key': {
+            description:
+                'A key for this exact send. Running again with the same key after a lost response never sends twice. One is made when you leave it out, and printed.',
+            type: 'string',
+            valueName: 'KEY',
+        },
+        'dry-run': { description: 'Show the call without sending it.', type: 'boolean' },
+        ...YES_OPTION,
+    },
     path: ['channels', 'send'],
     summary:
-        'Send text (or - for stdin) to a channel you are in. Leading and trailing whitespace is trimmed. Everyone in it sees it. Example: dexto channels send "$CHANNEL_ID" "Shipped." --yes',
+        'Send this exact text (or - for stdin) to a channel you are in. Everyone in it sees it. Example: dexto channels send "$CHANNEL_ID" "Shipped." --yes',
     async run(context, input) {
         const channelId = argument(input, 0, 'channel_id');
-        await sendConversationMessage(
+        const given = argument(input, 1, 'text');
+        const text = given === '-' ? await context.runtime.readStdin() : given;
+        if (text.trim().length === 0) throw new UsageError('The message is empty.');
+        const sendAs = choiceOption(input, 'as', SEND_AS);
+        const thread = stringOption(input, 'thread');
+        const call = {
+            channelId,
+            text,
+            requestKey: stringOption(input, 'request-key') ?? randomUUID(),
+            ...(sendAs === undefined ? {} : { sendAs }),
+            ...(thread === undefined ? {} : { threadRootMessageId: thread }),
+        };
+        if (flag(input, 'dry-run'))
+            return context.output.result(
+                { dryRun: true, tool: 'dexto_channel_send', arguments: call },
+                `Would send ${text.length} characters to channel ${channelId}.`
+            );
+        await requireLoginScopes(context, ['messages:write']);
+        await requireConsent(
             context,
-            input,
-            'dexto_channel_send',
-            { channelId },
-            `channel ${channelId}`,
+            flag(input, 'yes'),
             `Send this message to channel ${channelId}? Everyone in it sees it.`
+        );
+        // Said before the call, so a lost response can still be retried without sending twice.
+        context.output.note(`Request key: ${call.requestKey}`);
+        const value = await queryWorkspaceTool(context, 'dexto_channel_send', {
+            ...call,
+            confirm: true,
+        });
+        const sent = SentSchema.parse(value);
+        context.output.result(
+            { ...sent, requestKey: call.requestKey },
+            `Sent message ${sent.messageId}. To retry without sending twice: --request-key ${call.requestKey}`
         );
     },
 };

@@ -507,6 +507,64 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(calls).toEqual([]);
     });
 
+    it('reports both JSON send requirements before consent', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let prompted = false;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async () => {
+                    prompted = true;
+                    return 'yes';
+                },
+            },
+        };
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'Hello', '--json')).not.toBe(0);
+        expect(stderr).toContain('--yes');
+        expect(stderr).toContain('--request-key');
+        expect(prompted).toBe(false);
+    });
+
+    it('rejects a message over 20,000 characters before consent', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let prompted = false;
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async () => {
+                    prompted = true;
+                    return 'yes';
+                },
+            },
+        };
+        expect(await cli('messages', 'send', CONVERSATION_ID, 'x'.repeat(20_001))).not.toBe(0);
+        expect(prompted).toBe(false);
+        expect(stderr).toContain('20,000');
+    });
+
+    it('escapes untrusted thread IDs in the consent question', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        let question = '';
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async (value) => {
+                    question = value;
+                    return 'no';
+                },
+            },
+        };
+        await cli('messages', 'send', CONVERSATION_ID, 'Hello', '--thread', 'root\nspoof');
+        expect(question).toContain('root\\nspoof');
+        expect(question).not.toContain('root\nspoof');
+    });
+
     it('requires a caller-known retry key before a JSON send', async () => {
         await signIn(['messages:write']);
         expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--yes')).toBe(2);

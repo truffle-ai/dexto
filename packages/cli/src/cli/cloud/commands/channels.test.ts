@@ -231,10 +231,9 @@ describe('dexto channels over the Dexto MCP', () => {
         });
     });
 
-    it('asks before sending, then sends the trimmed text once agreed with one request key', async () => {
+    it('asks before sending, then sends the exact text once agreed with one request key', async () => {
         expect(await cli('channels', 'send', CHANNEL_ID, 'Shipped.')).toBe(4);
         expect(calls).toEqual([]);
-        stderr = '';
         replies = [{ value: { accepted: true, channelId: CHANNEL_ID, messageId: 'm1' } }];
         expect(
             await cli(
@@ -257,7 +256,7 @@ describe('dexto channels over the Dexto MCP', () => {
             name: 'dexto_channel_send',
             arguments: {
                 channelId: CHANNEL_ID,
-                text: 'Shipped.',
+                text: '  Shipped.  ',
                 requestKey,
                 sendAs: 'user',
                 threadRootMessageId: ROOT_ID,
@@ -273,91 +272,11 @@ describe('dexto channels over the Dexto MCP', () => {
         expect(stderr).toContain(`Request key: ${String(requestKey)}`);
     });
 
-    it('explains the older-server retry limit for channel sends', async () => {
-        terminal = true;
-        expect(await cli('channels', 'send', '--help'), stderr).toBe(0);
-        expect(stdout).toContain('older server');
-        stdout = '';
-        await signIn(['messages:write']);
-        replies = [{ value: { accepted: true, channelId: CHANNEL_ID, messageId: 'm1' } }];
-        expect(
-            await cli('channels', 'send', CHANNEL_ID, 'Hi', '--request-key', 'known', '--yes'),
-            stderr
-        ).toBe(0);
-        expect(stderr).toContain('older server');
-        expect(stderr).toContain('check the destination');
-        expect(stdout).not.toContain('without sending twice');
-    });
-
-    it('previews and sends the trimmed text that Cloud delivers to a channel', async () => {
-        terminal = true;
-        let question = '';
-        host = {
-            ...host,
-            runtime: {
-                ...host.runtime,
-                prompt: async (value) => {
-                    question = value;
-                    return 'yes';
-                },
-            },
-        };
-        replies = [{ value: { accepted: true, channelId: CHANNEL_ID, messageId: 'm1' } }];
-
-        expect(await cli('channels', 'send', CHANNEL_ID, '  Hi\n', '--request-key', 'known')).toBe(
-            0
-        );
-        expect(question).toContain('Message: "Hi"');
-        expect(calls[0]?.arguments.text).toBe('Hi');
-    });
-
-    it('shows the trimmed channel text in a JSON dry run', async () => {
-        expect(
-            await cli(
-                'channels',
-                'send',
-                CHANNEL_ID,
-                '  Hi\n',
-                '--request-key',
-                'known',
-                '--dry-run'
-            )
-        ).toBe(0);
-        expect(output().arguments.text).toBe('Hi');
-        expect(calls).toEqual([]);
-    });
-
-    it('prints an automatically generated JSON send key before the request starts', async () => {
-        let beforeSend = '';
-        const originalFetch = host.runtime.fetch;
-        host = {
-            ...host,
-            runtime: {
-                ...host.runtime,
-                fetch: async (input, init) => {
-                    const request = new globalThis.Request(input, init);
-                    if (request.url === MCP) beforeSend = stderr;
-                    return await originalFetch(input, init);
-                },
-            },
-        };
-        replies = [{ value: { accepted: true, channelId: CHANNEL_ID, messageId: 'm1' } }];
-
-        expect(await cli('channels', 'send', CHANNEL_ID, 'Shipped.', '--yes')).toBe(0);
-        const requestKey = calls[0]?.arguments.requestKey;
-        expect(typeof requestKey).toBe('string');
-        expect(beforeSend).toContain(`Request key: ${String(requestKey)}`);
-        expect(output().requestKey).toBe(requestKey);
-    });
-
-    it('includes the request key in the error when a send response is lost', async () => {
+    it('prints the request key before a send whose response is lost', async () => {
         expect(await cli('channels', 'send', CHANNEL_ID, 'Shipped.', '--yes')).not.toBe(0);
         const requestKey = calls[0]?.arguments.requestKey;
         expect(typeof requestKey).toBe('string');
         expect(stderr).toContain(`Request key: ${String(requestKey)}`);
-        expect(JSON.parse(stderr.slice(stderr.indexOf('{'))).error.details.requestKey).toBe(
-            requestKey
-        );
     });
 
     it('retries a lost send with the same request key, so Dexto returns the first message', async () => {
@@ -380,35 +299,8 @@ describe('dexto channels over the Dexto MCP', () => {
         expect(output()).toEqual({
             dryRun: true,
             tool: 'dexto_channel_send',
-            arguments: { channelId: CHANNEL_ID, text: 'From a pipe', requestKey: 'k2' },
+            arguments: { channelId: CHANNEL_ID, text: 'From a pipe\n', requestKey: 'k2' },
         });
-    });
-
-    it('previews a channel send with the chosen sender and retry key for a person', async () => {
-        terminal = true;
-        stdin = 'From a pipe\n';
-
-        expect(
-            await cli(
-                'channels',
-                'send',
-                CHANNEL_ID,
-                '-',
-                '--thread',
-                ROOT_ID,
-                '--as',
-                'user',
-                '--request-key',
-                'preview\u200bkey',
-                '--dry-run'
-            )
-        ).toBe(0);
-        expect(stdout).toContain(CHANNEL_ID);
-        expect(stdout).toContain('Message: "From a pipe"');
-        expect(stdout).toContain(`Thread: "${ROOT_ID}"`);
-        expect(stdout).toContain('Sender: user');
-        expect(stdout).toContain('Request key: "preview\\u200Bkey"');
-        expect(calls).toEqual([]);
     });
 
     it('checks the text, sender and permission before calling', async () => {

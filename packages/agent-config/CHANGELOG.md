@@ -1,5 +1,30 @@
 # @dexto/agent-config
 
+## 1.22.8
+
+### Patch Changes
+
+- Updated dependencies [46883c5]
+    - @dexto/core@1.22.8
+    - @dexto/storage@1.22.8
+
+## 1.22.7
+
+### Patch Changes
+
+- Updated dependencies [dd1c029]
+    - @dexto/core@1.22.7
+    - @dexto/storage@1.22.7
+
+## 1.22.6
+
+### Patch Changes
+
+- Updated dependencies [b2423a4]
+- Updated dependencies [2f79955]
+    - @dexto/core@1.22.6
+    - @dexto/storage@1.22.6
+
 ## 1.22.5
 
 ### Patch Changes

@@ -517,6 +517,7 @@
     {
       "inputSchema": {
         "properties": {
+          "id": {},
           "input": {},
           "path": {}
         }
@@ -2179,6 +2180,7 @@
     {
       "inputSchema": {
         "properties": {
+          "collectionRef": {},
           "deploymentId": {},
           "input": {},
           "installId": {},
@@ -2221,6 +2223,27 @@
         }
       },
       "name": "dexto_project_task_ask"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "project": {},
+          "reason": {},
+          "task": {}
+        }
+      },
+      "name": "dexto_project_task_close"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "description": {},
+          "externalRef": {},
+          "project": {},
+          "title": {}
+        }
+      },
+      "name": "dexto_project_task_file"
     },
     {
       "inputSchema": {
