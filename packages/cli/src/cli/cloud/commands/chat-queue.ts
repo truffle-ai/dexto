@@ -4,7 +4,14 @@ import { z } from 'zod';
 
 import { CommandFailure } from '../../failure.js';
 import { requireConsent, shellWord } from '../../interaction.js';
-import { argument, flag, YES_OPTION, type Command, type CommandContext } from '../command.js';
+import {
+    argument,
+    flag,
+    UsageError,
+    YES_OPTION,
+    type Command,
+    type CommandContext,
+} from '../command.js';
 import { requireLoginScopes } from './deploys.js';
 import { queryWorkspaceTool, WorkspaceToolFailure } from './workspace.js';
 
@@ -49,8 +56,8 @@ function showDryRun(context: CommandContext, { tool, call }: QueueWrite): void {
 }
 
 /**
- * Calls a queue write, saying a follow-up a turn already took in CLI terms: it is now the chat's
- * running turn, which `dexto chat cancel` stops.
+ * Calls a queue write, saying a follow-up a turn already took in CLI terms. The fix lists what
+ * still waits; it never suggests `dexto chat cancel`, which could stop a newer turn.
  */
 async function callQueueTool(
     context: CommandContext,
@@ -61,7 +68,7 @@ async function callQueueTool(
             throw new CommandFailure(
                 'conflict',
                 `Follow-up ${call.inputId} has already started: a turn took it from the queue, so it can no longer be edited or cancelled.`,
-                `dexto chat cancel ${shellWord(call.sessionId)} --yes`
+                `dexto chat queue list ${shellWord(call.sessionId)}`
             );
         throw error;
     });
@@ -110,12 +117,15 @@ const edit: Command = {
         schema: z.toJSONSchema(EditedSchema),
     },
     async run(context, input) {
+        const message = argument(input, 2, 'message');
+        // Dexto refuses blank words; say so before --dry-run shows a call that would fail.
+        if (message.trim() === '') throw new UsageError('The message must not be blank.');
         const write: QueueWrite = {
             tool: 'dexto_chat_queue_edit',
             call: {
                 sessionId: argument(input, 0, 'chat_id'),
                 inputId: argument(input, 1, 'follow_up_id'),
-                message: argument(input, 2, 'message'),
+                message,
             },
         };
         if (flag(input, 'dry-run')) return showDryRun(context, write);

@@ -221,7 +221,7 @@ describe('dexto chat queue', () => {
         expect(error.message).toBe(
             'Follow-up taken has already started: a turn took it from the queue, so it can no longer be edited or cancelled.'
         );
-        expect(error.fix).toBe('dexto chat cancel chat-1 --yes');
+        expect(error.fix).toBe('dexto chat queue list chat-1');
         expect(stdout).toBe('');
     });
 
@@ -246,6 +246,18 @@ describe('dexto chat queue', () => {
         expect(await runCloud(host, ['chat', 'queue', 'list', 'missing', '--json'])).toBe(5);
         expect(JSON.parse(stderr).error.code).toBe('not_found');
     });
+
+    it.each([[[]], [['--dry-run']], [['--dry-run', '--json']]])(
+        'refuses a blank edit message %j before showing or making the call',
+        async (flags) => {
+            expect(
+                await runCloud(host, ['chat', 'queue', 'edit', 'chat-1', 'in-1', '  ', ...flags])
+            ).toBe(2);
+            expect(stdout).toBe('');
+            expect(stderr).toContain('must not be blank');
+            expect(calls).toEqual([]);
+        }
+    );
 
     it('refuses missing arguments without calling Dexto', async () => {
         expect(await runCloud(host, ['chat', 'queue', 'edit', 'chat-1', 'in-1'])).toBe(2);
