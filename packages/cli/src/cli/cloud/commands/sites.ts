@@ -43,6 +43,7 @@ const DEPLOYMENT_COLUMNS: readonly Column<z.output<typeof DeploymentSchema>>[] =
 
 const getSite: Command = {
     arguments: '<site-id>',
+    examples: ['dexto cloud sites get "$SITE_ID" --limit 5 --json'],
     options: {
         limit: {
             description: 'How many of its newest deployments to show, 1 to 50 (default 20).',
@@ -71,6 +72,7 @@ const getSite: Command = {
 
 const promoteSite: Command = {
     arguments: '<site-id> <deployment-id>',
+    examples: ['dexto cloud sites promote "$SITE_ID" "$DEPLOYMENT_ID" --yes --json'],
     options: YES_OPTION,
     path: ['cloud', 'sites', 'promote'],
     summary:
