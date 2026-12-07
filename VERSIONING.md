@@ -82,7 +82,25 @@ When your PR with changesets is merged to `main`:
 - **[`build-docs.yml`](.github/workflows/build-docs.yml)** - Builds documentation
 - **[`deploy-docs.yml`](.github/workflows/deploy-docs.yml)** - Deploys documentation site
 
+## npm Publishing Access
+
+Since 7 Dec 2026 (DEXTO-5355), releases publish with no npm token:
+
+- **Trusted publishing (OIDC).** Each of the 22 published packages (`dexto` and every public `@dexto/*`) has one npm Trusted Publisher: repository `truffle-ai/dexto`, workflow `changesets-publish.yml`, environment `npm-publish`. The release job exchanges its GitHub OIDC token for a short-lived publish token per package. Every version carries npm provenance, and the `check-trusted-publishing` job fails the run if any package went out another way. First release this way: [run 47805984029](https://github.com/truffle-ai/dexto/actions/runs/47805984029) (1.22.8 / dexto 2.16.2).
+- **`npm-publish` GitHub environment.** The release job and both dist-tag jobs run in it, and it deploys from `main` only, so no other branch or workflow can publish or move a tag.
+- **dist-tags.** `dexto` and `@dexto/core` also have "Allow npm dist-tag" on their Trusted Publisher (npmjs.com only; `npm trust` has no flag for it), which `move-next-up-to-latest` and the hand `move_dist_tag` run need.
+- **No tokens.** There is no `NPM_TOKEN` secret, and every package is set to "Require two-factor authentication and disallow tokens". Trusted publishing is unaffected by that setting.
+
+Owner scripts, run on an owner's own machine (gh and npm signed in, one npm 2FA approval):
+
+- `scripts/npm-trusted-publishers.sh`: creates the environment and (re)sets every package's Trusted Publisher. Re-run it after adding a package or changing the workflow file or environment, then re-tick "Allow npm dist-tag" on `dexto` and `@dexto/core`. A new entry stays "Pending validation" until a release publishes through it, and npm drops one that no release validates, so release soon after.
+- `scripts/npm-lockdown.sh`: deletes `NPM_TOKEN`, disallows tokens on every package and revokes old `dexto-auto-publish-*` tokens.
+
+A brand-new package has no Trusted Publisher until it exists on npm: an owner publishes its first version by hand with 2FA, then runs `scripts/npm-trusted-publishers.sh` with the package added to its list (and to the `check-trusted-publishing` list in the workflow).
+
 ## Manual Release Process (Emergency Only)
+
+With tokens disallowed, a manual `pnpm changeset publish` works only from an npm owner's own login with two-factor authentication. Prefer re-running the release workflow.
 
 If automated release fails or for emergency patches:
 
