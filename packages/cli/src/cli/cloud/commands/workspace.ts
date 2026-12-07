@@ -245,14 +245,19 @@ function toolFailure(
     return new CommandFailure('failed', message, null);
 }
 
-/** Calls a workspace tool for its value, without printing it; the tool's own error fails. */
+/**
+ * Calls a workspace tool for its value, without printing it; the tool's own error fails.
+ * `requestId` names the request to the server, which keys a write's idempotency on it, so the same
+ * id sent again repeats the first call's effect instead of acting twice; null lets the server pick.
+ */
 export async function queryWorkspaceTool(
     context: CommandContext,
     name: string,
-    input: unknown
+    input: unknown,
+    requestId: string | null = null
 ): Promise<unknown> {
     const result = ToolResultSchema.parse(
-        await callMcp(context, 'tools/call', { arguments: input, name })
+        await callMcp(context, 'tools/call', { arguments: input, name }, requestId)
     );
     if (result.isError === true) throw toolFailure(context, result);
     return toolValue(result);
@@ -278,13 +283,36 @@ export async function readWorkspaceTool(
     }
 }
 
+const ResourceReadSchema = z.object({
+    contents: z.array(z.object({ blob: z.string().optional(), uri: z.string() }).passthrough()),
+});
+
+/** Reads one private workspace resource (an `artifact://` URI a tool returned) as its bytes. */
+export async function readWorkspaceResourceBytes(
+    context: CommandContext,
+    uri: string
+): Promise<Buffer> {
+    const { contents } = ResourceReadSchema.parse(
+        await callMcp(context, 'resources/read', { uri })
+    );
+    const blob = contents.find((content) => content.uri === uri)?.blob;
+    if (blob === undefined)
+        throw new CommandFailure('failed', `The workspace sent no file for ${uri}.`, null);
+    return Buffer.from(blob, 'base64');
+}
+
 let nextRequestId = 1;
 
 /**
  * One JSON-RPC request to the Dexto MCP with the person's token. It takes only a person's sign-in:
  * the workspace acts as a person, never as a project key.
  */
-async function callMcp(context: CommandContext, method: string, params: unknown): Promise<unknown> {
+async function callMcp(
+    context: CommandContext,
+    method: string,
+    params: unknown,
+    requestId: string | null = null
+): Promise<unknown> {
     const connection = await context.connection();
     if (connection.kind !== 'oauth')
         throw new CommandFailure(
@@ -303,6 +331,7 @@ async function callMcp(context: CommandContext, method: string, params: unknown)
             accept: 'application/json, text/event-stream',
             authorization: `Bearer ${connection.token}`,
             'content-type': 'application/json',
+            ...(requestId === null ? {} : { 'x-request-id': requestId }),
         },
         method: 'POST',
         signal: context.runtime.signal,
@@ -360,6 +389,8 @@ function refusalFailure(
         (data.kind === undefined && /\bnot found\b/iu.test(error.message))
     )
         return new CommandFailure('not_found', error.message, null);
+    if (data.kind === 'not_available')
+        return new CommandFailure('not_available', error.message, null);
     if (data.kind === 'forbidden' || (data.kind === undefined && error.code === -32003))
         return new CommandFailure('needs_permission', error.message, null);
     if (

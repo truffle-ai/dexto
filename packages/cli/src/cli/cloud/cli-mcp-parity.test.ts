@@ -50,138 +50,40 @@ cloud-sites-deploy`.split('\n')
 );
 
 // Tools with only generic passthrough reachability are debt, not coverage.
-const approvedPassthroughOnly = `dexto_agents_list
-dexto_app_data_remove
-dexto_app_deploy
-dexto_app_deployment_verify
-dexto_app_get
-dexto_app_open
+const approvedPassthroughOnly = `dexto_app_open
 dexto_app_request_access
 dexto_app_runtime
-dexto_application_create
-dexto_application_deploy
-dexto_application_get
-dexto_application_history
-dexto_application_insights
-dexto_application_install
-dexto_application_logs
-dexto_application_operations_list
-dexto_application_plugin_export
-dexto_application_purge
-dexto_application_release_delete
-dexto_application_release_get
-dexto_application_resume
-dexto_application_retire
-dexto_application_rollback
-dexto_application_suspend
-dexto_application_usage
-dexto_application_variables_list
-dexto_applications_list
-dexto_apps_list
-dexto_apps_uninstalled_list
-dexto_autobot_chat_start
-dexto_autobot_get
-dexto_autobot_input_submit
-dexto_autobot_publish
-dexto_autobot_save
-dexto_autobot_status
-dexto_autobots_list
-dexto_automation_create
-dexto_automation_delete
-dexto_automation_get
-dexto_automation_recipe_install
-dexto_automation_recipes_list
-dexto_automation_trigger
-dexto_automation_update
-dexto_automations_list
-dexto_capabilities_search
-dexto_channel_get
-dexto_channel_send
-dexto_channels_list
-dexto_chat_cancel
-dexto_chat_computer
-dexto_chat_continue
-dexto_chat_get
-dexto_chat_list
-dexto_chat_models
-dexto_contacts_block
-dexto_contacts_connect
-dexto_contacts_invite_link
-dexto_contacts_people_list
-dexto_contacts_people_search
-dexto_contacts_remove
-dexto_contacts_request_answer
-dexto_contacts_requests_list
-dexto_contacts_unblock
 dexto_cos_report
-dexto_direct_conversation_get
-dexto_direct_conversations_list
-dexto_direct_message_send
-dexto_docs_read
-dexto_docs_search
-dexto_feedback_submit
-dexto_function_credential_configure
-dexto_function_deploy
-dexto_function_get
-dexto_function_invoke
-dexto_function_plan
-dexto_function_promote
-dexto_function_secret_delete
-dexto_functions_list
 dexto_gigs_finding
 dexto_gigs_posting
-dexto_gpu_process_get
-dexto_gpu_process_logs
-dexto_gpu_process_start
-dexto_gpu_process_stop
-dexto_gpu_profiles_list
-dexto_gpu_sandbox_delete
-dexto_gpu_sandbox_get
-dexto_gpu_sandbox_provision
-dexto_gpu_sandbox_start
-dexto_gpu_sandbox_stop
-dexto_gpu_sandboxes_list
-dexto_marketplace_get
-dexto_marketplace_install
-dexto_marketplace_preview
-dexto_marketplace_publish
-dexto_marketplace_search
-dexto_marketplace_uninstall
-dexto_marketplace_unpublish
-dexto_mcp_server_import
-dexto_network_send
-dexto_network_thread_get
-dexto_network_thread_mark_read
-dexto_network_threads_list
-dexto_notification_get
-dexto_notifications_list
-dexto_notifications_mark_read
 dexto_open
-dexto_share
-dexto_share_access
-dexto_share_received
-dexto_site_collections_list
-dexto_site_record_create
-dexto_site_record_delete
-dexto_site_record_get
-dexto_site_record_update
-dexto_site_records_list
-dexto_skill_create
-dexto_skill_delete
-dexto_skill_file_get
-dexto_skill_get
-dexto_skill_install
-dexto_skill_publish
-dexto_skill_restore
-dexto_skill_uninstall
-dexto_skill_update
-dexto_skill_validate
-dexto_skill_versions`.split('\n');
+dexto_share`.split('\n');
+
+/** A passthrough-only tool says why it has no command; one waiting for a command is pendingCli. */
+const passthroughOnlySchema = z.array(
+    z.object({ tool: z.string(), reason: z.string().trim().min(1) }).strict()
+);
+const pendingCliSchema = z.array(
+    z
+        .object({
+            tool: z.string(),
+            issue: z.string().regex(/^DEXTO-\d+$/),
+            reason: z.string().trim().min(1),
+        })
+        .strict()
+);
+const passthroughOnly = passthroughOnlySchema
+    .parse(inventory.passthroughOnly)
+    .map(({ tool }) => tool);
 
 const approvedLocalOnly = [
     'accounts list',
     'accounts remove',
     'accounts use',
+    'admin credits grant',
+    'admin credits list',
+    'admin login',
+    'admin logout',
     'chat local',
     'chat move',
     'chat watch',
@@ -204,6 +106,9 @@ describe('CLI and MCP capability parity', () => {
         }).map((command) => command.path.join(' '));
         const inventoried = [
             ...Object.keys(inventory.commands),
+            ...Object.keys(inventory.actionCommands),
+            // Admin MCP tools, not the Dexto MCP catalog: Cloud checks them against the admin MCP.
+            ...Object.keys(inventory.adminCommands),
             ...inventory.localOnly
                 .filter((entry) => entry.registry === 'cloud')
                 .map((entry) => entry.command),
@@ -212,17 +117,17 @@ describe('CLI and MCP capability parity', () => {
         expect(new Set(inventoried).size).toBe(inventoried.length);
         expect(
             inventoried.sort(),
-            'add the verb to commands/localOnly/exceptions in cli-mcp-parity.json and vendor it to dexto-cloudflare'
+            'add the verb to commands/actionCommands/localOnly/exceptions in cli-mcp-parity.json and vendor it to dexto-cloudflare'
         ).toEqual(registered.sort());
     });
 
     it('partitions vendored tools into real coverage and passthrough-only debt', () => {
-        expect([...inventory.passthroughOnly].sort()).toEqual([...approvedPassthroughOnly].sort());
-        expect(new Set(inventory.passthroughOnly).size).toBe(inventory.passthroughOnly.length);
+        expect([...passthroughOnly].sort()).toEqual([...approvedPassthroughOnly].sort());
+        expect(new Set(passthroughOnly).size).toBe(passthroughOnly.length);
         const direct = Object.entries(inventory.commands)
             .filter(([command]) => command !== 'workspace call')
             .flatMap(([, tools]) => tools);
-        expect(inventory.passthroughOnly.filter((tool) => direct.includes(tool))).toEqual([]);
+        expect(passthroughOnly.filter((tool) => direct.includes(tool))).toEqual([]);
         // Discovery inspects tools/list; generic workspace call is not coverage.
         expect(
             Object.entries(inventory.commands)
@@ -231,18 +136,45 @@ describe('CLI and MCP capability parity', () => {
                 .sort()
         ).toEqual(['workspace call', 'workspace describe', 'workspace tools']);
         expect(inventory.commands['chat outputs']).toEqual(['dexto_chat_outputs_list']);
-        const pending = z
-            .array(z.object({ tool: z.string() }))
-            .parse(inventory.pendingCli)
-            .map((entry) => entry.tool);
+        const pending = pendingCliSchema.parse(inventory.pendingCli).map((entry) => entry.tool);
+        expect(new Set(pending).size).toBe(pending.length);
         expect(
-            pending.filter(
-                (tool) => direct.includes(tool) || inventory.passthroughOnly.includes(tool)
-            )
+            pending.filter((tool) => direct.includes(tool) || passthroughOnly.includes(tool))
         ).toEqual([]);
-        expect([...new Set(direct.concat(inventory.passthroughOnly, pending))].sort()).toEqual(
+        expect([...new Set(direct.concat(passthroughOnly, pending))].sort()).toEqual(
             catalog.tools.map((tool) => tool.name).sort()
         );
+    });
+
+    it('maps action commands to passthrough-only tools in the catalog', () => {
+        const mapped = z
+            .record(z.string(), z.object({ tool: z.string(), actions: z.array(z.string()).min(1) }))
+            .parse(inventory.actionCommands);
+        for (const [command, { tool }] of Object.entries(mapped)) {
+            // A tool every action of which has a command moves to commands, not here. The catalog
+            // keeps only top-level input keys: dexto-cloudflare's parity test checks the actions.
+            expect(passthroughOnly, command).toContain(tool);
+            expect(Object.keys(inventory.commands), command).not.toContain(command);
+            expect(
+                catalog.tools.map((each) => each.name),
+                command
+            ).toContain(tool);
+        }
+    });
+
+    it('refuses a passthrough-only or pending tool without a reason', () => {
+        expect(passthroughOnlySchema.safeParse(['dexto_open']).success).toBe(false);
+        expect(passthroughOnlySchema.safeParse([{ tool: 'dexto_open' }]).success).toBe(false);
+        expect(passthroughOnlySchema.safeParse([{ tool: 'dexto_open', reason: ' ' }]).success).toBe(
+            false
+        );
+        expect(pendingCliSchema.safeParse([{ tool: 'dexto_open', issue: 'DEXTO-1' }]).success).toBe(
+            false
+        );
+        expect(
+            pendingCliSchema.safeParse([{ tool: 'dexto_open', reason: 'Follows upstream.' }])
+                .success
+        ).toBe(false);
     });
 
     it('rejects stale or untracked exceptions', () => {
