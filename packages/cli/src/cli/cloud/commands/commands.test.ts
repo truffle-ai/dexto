@@ -149,6 +149,50 @@ describe('cloud secrets, web and data-deletions', () => {
         expect(requests).toHaveLength(0);
     });
 
+    it.each(['sites', 'functions', 'agents'])(
+        'rejects container Applications before the %s packer runs',
+        async (kind) => {
+            const folder = path.dirname(dir);
+            const containerFolder = kind === 'agents' ? path.join(folder, 'site') : folder;
+            if (kind === 'agents') {
+                await mkdir(containerFolder);
+                await writeFile(
+                    path.join(folder, 'dexto.json'),
+                    JSON.stringify({
+                        slug: 'example',
+                        agent: { name: 'Example', instructions: 'Help.' },
+                    })
+                );
+            }
+            await writeFile(
+                path.join(containerFolder, 'dexto.json'),
+                JSON.stringify({ slug: 'example', title: 'Example', container: {} })
+            );
+            await writeFile(path.join(containerFolder, 'Dockerfile'), 'FROM scratch');
+            await writeFile(
+                path.join(containerFolder, 'package.json'),
+                JSON.stringify({
+                    scripts: {
+                        check: `node -e "require('node:fs').writeFileSync('check-ran', '')"`,
+                    },
+                })
+            );
+            for (const flags of [[], ['--dry-run']]) {
+                stderr = '';
+                expect(
+                    await runCloud(host, ['cloud', kind, 'deploy', folder, '--json', ...flags])
+                ).toBe(2);
+                expect(stderr).toContain('use dexto applications deploy');
+                await expect(
+                    readFile(path.join(containerFolder, 'check-ran'))
+                ).rejects.toMatchObject({
+                    code: 'ENOENT',
+                });
+            }
+            expect(requests).toHaveLength(0);
+        }
+    );
+
     it.each(['Site', 'Function'])(
         'previews a %s without running the project packer or writing legacy key settings',
         async (kind) => {

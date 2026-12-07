@@ -29,6 +29,7 @@ export interface AgentBundleDeployment {
 
 export function pack(directory: string): Promise<PackedAgentBundle>;
 export function packProject(input: {
+    expectedKind?: "site" | "function";
     projectDir: string;
     outputPath: string;
     writeProjectFiles?: boolean;

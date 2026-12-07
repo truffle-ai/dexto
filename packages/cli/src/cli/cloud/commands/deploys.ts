@@ -415,17 +415,14 @@ async function pack(
     try {
         if (packer === null) {
             const { packProject } = await import('../../assets/cloud-deploy/agent-bundle.mjs');
-            const packed = await packProject({
+            await packProject({
+                expectedKind: kind,
                 projectDir,
                 outputPath,
                 writeProjectFiles: false,
             }).catch((error: unknown) => {
                 throw new UsageError(error instanceof Error ? error.message : String(error));
             });
-            if (packed.kind === 'application')
-                throw new UsageError(
-                    'Package this container Application and use dexto applications deploy.'
-                );
         } else {
             const result = await context.runtime.runProcess(
                 packer.command,
