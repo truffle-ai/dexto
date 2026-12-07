@@ -59,6 +59,11 @@
         "marketplace uninstall": ["dexto_marketplace_uninstall"],
         "messages list": ["dexto_direct_conversations_list"],
         "messages read": ["dexto_direct_conversation_get"],
+        "issues projects": ["dexto_issue_projects"],
+        "issues list": ["dexto_issue_list"],
+        "issues read": ["dexto_issue_read"],
+        "issues create": ["dexto_issue_create"],
+        "issues comment": ["dexto_issue_comment"],
         "messages send": ["dexto_direct_message_send"],
         "marketplace preview": ["dexto_marketplace_preview"],
         "marketplace publish": ["dexto_marketplace_publish"],
@@ -831,31 +836,6 @@
             "tool": "dexto_accounts_status",
             "issue": "DEXTO-4396",
             "reason": "A dedicated account status command follows upstream."
-        },
-        {
-            "tool": "dexto_issue_comment",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_create",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_list",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_projects",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_read",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
         },
         {
             "tool": "dexto_project_task_close",
