@@ -181,6 +181,25 @@ describe('dexto resolve over the Dexto MCP', () => {
         expect(stderr).toContain('--after c2');
     });
 
+    it('names an App and lists what it holds at a terminal', async () => {
+        terminal = true;
+        replies = [
+            {
+                value: {
+                    kind: 'app',
+                    address: 'truffle/apps/crm',
+                    title: 'CRM',
+                    link: 'https://app.dexto.ai/truffle/apps/crm',
+                    children: [{ id: 'leads', name: 'Leads' }],
+                    pagination: { limit: 50, nextCursor: null },
+                },
+            },
+        ];
+        expect(await cli('resolve', 'truffle/apps/crm'), stderr).toBe(0);
+        expect(stdout).toContain('app truffle/apps/crm · CRM');
+        expect(stdout).toContain('Leads');
+    });
+
     it('rejects an out-of-range limit before calling', async () => {
         expect(await cli('resolve', 'truffle', '--limit', '101')).toBe(2);
         expect(await cli('resolve', 'truffle', '--limit', '0')).toBe(2);

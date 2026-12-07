@@ -52,13 +52,15 @@ const resolve: Command = {
         });
         if (context.output.json) return context.output.record(value);
         const item = ItemSchema.safeParse(value);
+        const directory = DirectorySchema.safeParse(value);
+        if (!item.success && !directory.success) return context.output.record(value);
         if (item.success) {
             const { kind, address, title, link } = item.data;
             const name = title === undefined || title === null ? '' : ` · ${title}`;
-            return context.output.result(value, `${kind} ${address}${name}\n${link}`);
+            context.output.result(value, `${kind} ${address}${name}\n${link}`);
         }
-        const directory = DirectorySchema.safeParse(value);
-        if (!directory.success) return context.output.record(value);
+        // An App's page names the App and lists what it holds, so both are shown.
+        if (!directory.success) return;
         const { children, pagination } = directory.data;
         context.output.list(
             {
