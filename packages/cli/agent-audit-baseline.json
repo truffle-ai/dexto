@@ -1841,7 +1841,21 @@
     "examples": true
   },
   {
+    "command": "workspace gigs propose",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "workspace gigs publish",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace gigs withdraw",
     "json": true,
     "dryRun": true,
     "nonInteractiveFlag": true,

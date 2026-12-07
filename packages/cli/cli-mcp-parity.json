@@ -266,6 +266,8 @@
         },
         "workspace share unshare-person": { "tool": "dexto_share", "actions": ["unshare_person"] },
         "workspace gigs publish": { "tool": "dexto_gigs_posting", "actions": ["publish_gig"] },
+        "workspace gigs propose": { "tool": "dexto_gigs_finding", "actions": ["submit_bid"] },
+        "workspace gigs withdraw": { "tool": "dexto_gigs_finding", "actions": ["withdraw_bid"] },
         "workspace share public": { "tool": "dexto_share", "actions": ["public"] },
         "workspace share unshare-public": { "tool": "dexto_share", "actions": ["unshare_public"] }
     },
@@ -615,7 +617,7 @@
         },
         {
             "tool": "dexto_gigs_finding",
-            "reason": "DEXTO-3398 (in progress) adds commands for the read actions; the write actions have none yet, so the tool stays here until every action has one."
+            "reason": "workspace gigs propose and withdraw cover submit_bid and withdraw_bid (actionCommands); DEXTO-3398 (in progress) adds the read actions, and the other write actions have none yet, so the tool stays here until every action has one."
         },
         {
             "tool": "dexto_gigs_posting",
