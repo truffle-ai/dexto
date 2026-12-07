@@ -6,6 +6,8 @@ describe('CLI_LOGIN_SCOPES', () => {
         expect(dextoSignIn.CLI_LOGIN_SCOPES).toEqual([
             'applications:read',
             'applications:write',
+            'approvals:read',
+            'approvals:write',
             'apps:execute',
             'apps:read',
             'apps:write',
