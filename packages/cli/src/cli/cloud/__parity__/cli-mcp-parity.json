@@ -73,6 +73,7 @@
         "connections github-settings get": ["dexto_connection_get"],
         "connections github-settings set": ["dexto_github_settings_set"],
         "subscriptions list": ["dexto_subscriptions_list"],
+        "subscriptions status": ["dexto_accounts_status"],
         "subscriptions rename": ["dexto_subscription_update"],
         "subscriptions on": ["dexto_subscription_update"],
         "subscriptions off": ["dexto_subscription_update"],
@@ -852,11 +853,6 @@
             "tool": "dexto_site_promote",
             "issue": "DEXTO-3485",
             "reason": "The Site get and promote commands follow upstream."
-        },
-        {
-            "tool": "dexto_accounts_status",
-            "issue": "DEXTO-4396",
-            "reason": "A dedicated account status command follows upstream."
         },
         {
             "tool": "dexto_issue_comment",
