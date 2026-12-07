@@ -1841,21 +1841,14 @@
     "examples": true
   },
   {
-    "command": "workspace gigs publish",
+    "command": "workspace gigs propose",
     "json": true,
     "dryRun": true,
     "nonInteractiveFlag": true,
     "examples": true
   },
   {
-    "command": "workspace gigs propose",
-    "json": true,
-    "dryRun": false,
-    "nonInteractiveFlag": true,
-    "examples": true
-  },
-  {
-    "command": "workspace mcp-servers import",
+    "command": "workspace gigs publish",
     "json": true,
     "dryRun": true,
     "nonInteractiveFlag": true,
@@ -1864,7 +1857,14 @@
   {
     "command": "workspace gigs withdraw",
     "json": true,
-    "dryRun": false,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace mcp-servers import",
+    "json": true,
+    "dryRun": true,
     "nonInteractiveFlag": true,
     "examples": true
   },

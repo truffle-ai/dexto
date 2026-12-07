@@ -163,6 +163,35 @@ describe('dexto workspace gigs propose and withdraw', () => {
         expect(calls).toEqual([]);
     });
 
+    it('shows a dry run of either write without signing in or sending anything', async () => {
+        await rm(dir, { recursive: true, force: true });
+
+        expect(
+            await run(...propose, '--price', '50000', '--currency', 'USD', '--dry-run', '--json')
+        ).toBe(0);
+        expect(JSON.parse(stdout)).toEqual({
+            dryRun: true,
+            checkedByDexto: false,
+            tool: 'dexto_gigs_finding',
+            arguments: {
+                action: 'submit_bid',
+                approach: 'Audit, then fix',
+                deliveryEstimate: '3 days',
+                gigId: GIG,
+                price: { amountMinor: 50000, currency: 'USD' },
+            },
+            message: 'Nothing was sent, so Dexto checked nothing.',
+        });
+        stdout = '';
+        expect(await run('withdraw', BID, '--dry-run', '--json')).toBe(0);
+        expect(JSON.parse(stdout)).toMatchObject({
+            dryRun: true,
+            arguments: { action: 'withdraw_bid', bidId: BID },
+        });
+
+        expect(calls).toEqual([]);
+    });
+
     it('submits a proposal with --yes, mapping its options to submit_bid', async () => {
         await signIn();
 
