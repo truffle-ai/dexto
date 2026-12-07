@@ -1,7 +1,13 @@
 // Runs `dexto cloud …` and the other ported cloud commands: global options, help, the agent
 // contract's JSON output and exit codes, and signing in again for a permission a command lacked.
 
-import { CommandFailure, EXIT_CODE_MEANINGS, EXIT_CODES, type FailureKind } from '../failure.js';
+import {
+    CommandFailure,
+    EXIT_CODE_MEANINGS,
+    EXIT_CODES,
+    FailureWithDetails,
+    type FailureKind,
+} from '../failure.js';
 
 import { hostname } from 'node:os';
 import { parseArgs } from 'node:util';
@@ -437,7 +443,26 @@ export function reportError(
     fixOverride?: string
 ): number {
     const { runtime } = context;
-    const described = describeFailure(context, asMissingScope(context, error));
+    const original = error instanceof FailureWithDetails ? error.failure : error;
+    const base = describeFailure(context, asMissingScope(context, original));
+    const apiFailure =
+        original instanceof CloudApiError
+            ? original
+            : original instanceof CommandFailure && original.cause instanceof CloudApiError
+              ? original.cause
+              : null;
+    const cause = apiFailure === null ? base.details : apiFailure.details;
+    const described =
+        error instanceof FailureWithDetails
+            ? {
+                  ...base,
+                  ...(apiFailure === null ? {} : { apiCode: apiFailure.code }),
+                  details: {
+                      ...error.details,
+                      ...(cause === null || cause === undefined ? {} : { cause }),
+                  },
+              }
+            : base;
     const failure = fixOverride === undefined ? described : { ...described, fix: fixOverride };
     if (json) {
         const error = {

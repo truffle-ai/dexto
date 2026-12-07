@@ -70,6 +70,11 @@
         "marketplace uninstall": ["dexto_marketplace_uninstall"],
         "messages list": ["dexto_direct_conversations_list"],
         "messages read": ["dexto_direct_conversation_get"],
+        "issues projects": ["dexto_issue_projects"],
+        "issues list": ["dexto_issue_list"],
+        "issues read": ["dexto_issue_read"],
+        "issues create": ["dexto_issue_create"],
+        "issues comment": ["dexto_issue_comment"],
         "messages send": ["dexto_direct_message_send"],
         "marketplace preview": ["dexto_marketplace_preview"],
         "marketplace publish": ["dexto_marketplace_publish"],
@@ -109,12 +114,14 @@
         "find": ["dexto_search", "dexto_route_get"],
         "docs search": ["dexto_docs_search"],
         "docs read": ["dexto_docs_read"],
+        "feedback submit": ["dexto_feedback_submit"],
         "loops list": ["dexto_automations_list"],
         "loops get": ["dexto_automation_get"],
         "loops create": ["dexto_automation_create"],
         "loops update": ["dexto_automation_update"],
         "loops run": ["dexto_automation_trigger"],
         "loops delete": ["dexto_automation_delete"],
+        "loops slack-destinations": ["dexto_automation_slack_destinations"],
         "profile get": ["dexto_profile_get"],
         "profile update": ["dexto_profile_update"],
         "publish": ["dexto_upload_prepare", "dexto_site_deploy", "dexto_site_publish"],
@@ -279,6 +286,20 @@
         "workspace gigs publish": { "tool": "dexto_gigs_posting", "actions": ["publish_gig"] },
         "workspace share public": { "tool": "dexto_share", "actions": ["public"] },
         "workspace share unshare-public": { "tool": "dexto_share", "actions": ["unshare_public"] }
+    },
+    "compositeCommands": {
+        "cloud deploy": [
+            "cloud agents create",
+            "cloud agents update",
+            "cloud functions deploy",
+            "cloud sites deploy"
+        ],
+        "cloud agents deploy": [
+            "cloud agents create",
+            "cloud agents update",
+            "cloud functions deploy",
+            "cloud sites deploy"
+        ]
     },
     "localOnly": [
         {
@@ -643,11 +664,6 @@
     ],
     "pendingCli": [
         {
-            "tool": "dexto_automation_slack_destinations",
-            "issue": "DEXTO-3692",
-            "reason": "The Loops Slack destinations command follows upstream."
-        },
-        {
             "tool": "dexto_chat_approval_answer",
             "issue": "DEXTO-3690",
             "reason": "The approvals commands follow upstream."
@@ -758,11 +774,6 @@
             "reason": "The computer command group (start, exec, stop) follows upstream."
         },
         {
-            "tool": "dexto_feedback_submit",
-            "issue": "DEXTO-3785",
-            "reason": "The feedback submit command follows upstream."
-        },
-        {
             "tool": "dexto_site_collections_list",
             "issue": "DEXTO-3778",
             "reason": "The Site collections list command follows upstream."
@@ -781,31 +792,6 @@
             "tool": "dexto_accounts_status",
             "issue": "DEXTO-4396",
             "reason": "A dedicated account status command follows upstream."
-        },
-        {
-            "tool": "dexto_issue_comment",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_create",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_list",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_projects",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_read",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
         },
         {
             "tool": "dexto_project_task_close",
