@@ -198,7 +198,9 @@ const deployAgent: Command = {
             stateDirectory: path.join(folder, '.dexto', 'agent-bundles'),
             apiKey: connection.token,
             origin: new URL(connection.apiBaseUrl).origin,
-            ...(connection.cloudProject === null ? {} : { cloudProject: connection.cloudProject }),
+            ...(connection.kind === 'oauth' && connection.cloudProject !== null
+                ? { cloudProject: connection.cloudProject }
+                : {}),
             ...(agentId === undefined ? {} : { agentId }),
             async fetch(url, init) {
                 const signal = context.runtime.signal;
@@ -402,7 +404,11 @@ async function pack(context: CommandContext, dir: string | undefined, kind: Kind
     try {
         if (packer === null) {
             const { packProject } = await import('../../assets/cloud-deploy/agent-bundle.mjs');
-            const packed = await packProject({ projectDir, outputPath }).catch((error: unknown) => {
+            const packed = await packProject({
+                projectDir,
+                outputPath,
+                persistMigrations: false,
+            }).catch((error: unknown) => {
                 throw new UsageError(error instanceof Error ? error.message : String(error));
             });
             if (packed.kind === 'application')

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { dextoAccounts } from '@dexto/agent-management';
@@ -19,6 +19,7 @@ describe('cloud secrets, web and data-deletions', () => {
     let stdout: string;
     let stderr: string;
     let stdin: string;
+    let environment: Record<string, string | undefined>;
     let bytes: Uint8Array[];
     let requests: { method: string; url: string; body: unknown; headers: globalThis.Headers }[];
     let reply: (url: string) => Response;
@@ -29,12 +30,13 @@ describe('cloud secrets, web and data-deletions', () => {
         stdout = '';
         stderr = '';
         stdin = '';
+        environment = { DEXTO_API_KEY: 'dxt_key' };
         bytes = [];
         requests = [];
         reply = () => Response.json({});
         const runtime: CloudRuntime = {
             color: false,
-            environment: { DEXTO_API_KEY: 'dxt_key' },
+            environment,
             homeDirectory: os.tmpdir(),
             fetch: async (input, init) => {
                 const request = new globalThis.Request(input, init);
@@ -84,6 +86,85 @@ describe('cloud secrets, web and data-deletions', () => {
     afterEach(async () => {
         await rm(path.dirname(dir), { recursive: true, force: true });
     });
+
+    it('deploys an Agent to the developer key’s project even with a default project set', async () => {
+        environment.DEXTO_CLOUD_PROJECT = 'another-project';
+        const folder = path.dirname(dir);
+        await writeFile(
+            path.join(folder, 'dexto.json'),
+            JSON.stringify({ slug: 'example', agent: { name: 'Example', instructions: 'Help.' } })
+        );
+        const id = '982c01ec-b549-413f-b5e2-3b9ddc4fa4f8';
+        reply = (url) =>
+            Response.json(
+                url.endsWith('/v1/projects')
+                    ? {
+                          object: 'list',
+                          data: [
+                              {
+                                  object: 'cloud_project',
+                                  id: 'key-project',
+                                  name: 'Key project',
+                                  is_default: true,
+                              },
+                          ],
+                      }
+                    : {
+                          id,
+                          version: 1,
+                          name: 'Example',
+                          instructions: 'Help.',
+                          object: 'agent',
+                          archived_at: null,
+                          tools: [],
+                      }
+            );
+        expect(await runCloud(host, ['cloud', 'deploy', folder, '--json']), stderr).toBe(0);
+        expect(
+            requests.map(({ method, url, headers }) => [
+                method,
+                new URL(url).pathname,
+                headers.get('dexto-cloud-project'),
+            ])
+        ).toEqual([
+            ['GET', '/v1/projects', null],
+            ['POST', '/v1/agents', null],
+        ]);
+    });
+
+    it.each(['Site', 'Function'])(
+        'previews a %s without writing its legacy key settings',
+        async (kind) => {
+            const folder = path.dirname(dir);
+            const manifestPath = path.join(folder, 'dexto.json');
+            const isSite = kind === 'Site';
+            const manifest = JSON.stringify({
+                slug: 'example',
+                title: 'Example',
+                ...(isSite ? { assets: 'public' } : {}),
+                function: {
+                    main: 'worker.ts',
+                    ...(isSite ? { routes: ['/api'] } : {}),
+                    dexto: { apiKeyScopes: ['sites:read'] },
+                },
+            });
+            if (isSite) {
+                await mkdir(path.join(folder, 'public'));
+                await writeFile(path.join(folder, 'public', 'index.html'), '<p>Example</p>');
+            }
+            await writeFile(manifestPath, manifest);
+            await writeFile(
+                path.join(folder, 'worker.ts'),
+                "export default { fetch: () => new Response('example') };"
+            );
+            expect(
+                await runCloud(host, ['cloud', 'deploy', folder, '--dry-run', '--json']),
+                stderr
+            ).toBe(0);
+            expect(await readFile(manifestPath, 'utf8')).toBe(manifest);
+            expect(requests).toHaveLength(0);
+        }
+    );
 
     it('uses a separate operator login for dry runs, grants, retries and history', async () => {
         await dextoAccounts.writeLogin(path.join(dir, 'operator'), 'default', {
