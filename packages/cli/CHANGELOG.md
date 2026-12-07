@@ -1,5 +1,43 @@
 # dexto
 
+## 2.17.0
+
+### Minor Changes
+
+- f9ceadd: Add `dexto apps services [--service <id>]` to list the agent services your installed Apps offer, and `dexto projects tasks request-service` / `dexto projects tasks service-result` to request one on a Project's open task and read its result. `request-service` takes the service input with `--data` or `--file`, makes and prints a request id when `--request-id` is not given, and supports `--dry-run`. They call `dexto_agent_services_list`, `dexto_project_service_request` and `dexto_project_service_review` and need `apps:read`; `projects:write` and `sessions:write` to request; `projects:read` to read a result.
+- 430950c: Add `dexto applications source <deployment-id> [--out <file>]` to download a release's exact retained source as a ZIP, checked against its archive digest before it is saved.
+- bb2723c: Add `dexto apps records update <ref>` to replace one shared App record you can edit, checked against `--expected-version` (a newer record fails as a conflict). It asks first (`--yes` when nobody can be asked) and picks and prints a `requestId` when `--request-id` isn't given, so a retry never edits twice.
+- 38097bc: Add `dexto chat queue list|edit|cancel` to see a cloud chat's queued follow-ups, change one's words, or cancel one before it runs. A follow-up a turn already took is refused, pointing at `dexto chat cancel`.
+- faff83d: Deploy an Agent bundle, Site, or Function with `dexto cloud deploy ./folder`. A bundle can publish private Function tools and an optional Site bound to the Agent version. Inspect the deploy with `--dry-run` and use `--json` in CI.
+- 4facd0d: Add `dexto issues projects`, `list`, `read`, `create` and `comment` to file bugs and requests to the Projects in your organization that take issues, and follow them.
+- f7eb1e0: Add `dexto messages list` and `read` to list your Dexto direct conversations and read their messages and reply threads. Reading marks nothing read.
+- ce33993: Add `dexto messages send` to send exact text to one of your Dexto direct conversations. It asks first (`--yes` once you agree), keeps Dexto's block and membership checks, and retries reuse the same `--request-key`. If an older server handled the original send, check the conversation before retrying after a new sign-in: it may not deduplicate.
+- 0854e81: Add `dexto resolve` to find what a Dexto link, readable path or short reference names, as you may reach it, or browse your organization's directory.
+- cf21e1a: Add `dexto feedback submit` to send Dexto a structured bug report as you, from a JSON file, stdin or `--data`, and print its receipt with `--json`. The CLI now names the `feedback:write` sign-in scope.
+
+### Patch Changes
+
+- 8b2fa0a: `dexto chat queue edit` refuses a blank message before it calls Dexto or shows a `--dry-run` call, and a follow-up a turn already took now points at `dexto chat queue list` instead of `dexto chat cancel`, which could stop a newer turn.
+- 6b3b012: Preserve HTTP error classifications and API details in `dexto messages send --json` while returning the retry key.
+- 85808af: `dexto gpus profiles|list|get|process|logs` inspect your Dexto-managed GPU profiles, sandboxes, processes and one bounded page of a process's stdout or stderr, with `--json`. They need the `gpu:read` permission, which the CLI can now ask for at sign-in.
+- dcb4db1: Add `dexto loops slack-destinations <channel>` to find a Slack channel's `installationId` and `channelId` for a Loop's Slack reporting, over `dexto_automation_slack_destinations`, with `--json` (DEXTO-5433). It needs `automations:read` and `connections:read`, and prints the tool's own guidance when the Dexto bot and you share no public channel of that name. `dexto loops create --help` points to it.
+- 7a1339c: `dexto projects tasks file` files a task on a Project by where your own tools track it (`--ref`, such as a Linear issue key) with `--title` and optional `--description`; filing the same ref again updates its open task instead of adding one. `dexto projects tasks close` cancels an open task with a `--reason` posted on it; a shipped task is refused. Both need the `projects:write` permission, and `--dry-run` shows the call without making it.
+- Updated dependencies [faff83d]
+- Updated dependencies [cf21e1a]
+- Updated dependencies [85808af]
+    - @dexto/agent-management@1.23.0
+    - @dexto/analytics@1.23.0
+    - @dexto/image-local@1.23.0
+    - @dexto/image-logger-agent@1.23.0
+    - @dexto/tui@1.23.0
+    - @dexto/client-sdk@1.23.0
+    - @dexto/core@1.23.0
+    - @dexto/storage@1.23.0
+    - @dexto/llm@1.23.0
+    - @dexto/agent-config@1.23.0
+    - @dexto/cloud-client@1.23.0
+    - @dexto/registry@1.23.0
+
 ## 2.16.2
 
 ### Patch Changes
