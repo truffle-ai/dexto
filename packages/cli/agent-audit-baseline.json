@@ -1519,6 +1519,20 @@
     "examples": true
   },
   {
+    "command": "projects tasks close",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "projects tasks file",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "projects tasks get",
     "json": true,
     "dryRun": false,

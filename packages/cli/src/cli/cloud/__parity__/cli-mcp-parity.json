@@ -269,6 +269,8 @@
         "projects tasks list": ["dexto_project_tasks_list"],
         "projects tasks get": ["dexto_project_task_get"],
         "projects tasks ask": ["dexto_project_task_ask"],
+        "projects tasks file": ["dexto_project_task_file"],
+        "projects tasks close": ["dexto_project_task_close"],
         "projects tasks request-service": ["dexto_project_service_request"],
         "projects tasks service-result": ["dexto_project_service_review"],
         "projects instructions set": ["dexto_project_get", "dexto_drive"]
@@ -805,16 +807,6 @@
             "tool": "dexto_accounts_status",
             "issue": "DEXTO-4396",
             "reason": "A dedicated account status command follows upstream."
-        },
-        {
-            "tool": "dexto_project_task_close",
-            "issue": "DEXTO-4375",
-            "reason": "Cloud slice lands first; `dexto projects tasks close` follows in truffle-ai/dexto."
-        },
-        {
-            "tool": "dexto_project_task_file",
-            "issue": "DEXTO-4375",
-            "reason": "Cloud slice lands first; `dexto projects tasks file` follows in truffle-ai/dexto."
         }
     ]
 }
