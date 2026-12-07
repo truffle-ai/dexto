@@ -283,6 +283,24 @@ export async function readWorkspaceTool(
     }
 }
 
+const ResourceReadSchema = z.object({
+    contents: z.array(z.object({ blob: z.string().optional(), uri: z.string() }).passthrough()),
+});
+
+/** Reads one private workspace resource (an `artifact://` URI a tool returned) as its bytes. */
+export async function readWorkspaceResourceBytes(
+    context: CommandContext,
+    uri: string
+): Promise<Buffer> {
+    const { contents } = ResourceReadSchema.parse(
+        await callMcp(context, 'resources/read', { uri })
+    );
+    const blob = contents.find((content) => content.uri === uri)?.blob;
+    if (blob === undefined)
+        throw new CommandFailure('failed', `The workspace sent no file for ${uri}.`, null);
+    return Buffer.from(blob, 'base64');
+}
+
 let nextRequestId = 1;
 
 /**
@@ -371,6 +389,8 @@ function refusalFailure(
         (data.kind === undefined && /\bnot found\b/iu.test(error.message))
     )
         return new CommandFailure('not_found', error.message, null);
+    if (data.kind === 'not_available')
+        return new CommandFailure('not_available', error.message, null);
     if (data.kind === 'forbidden' || (data.kind === undefined && error.code === -32003))
         return new CommandFailure('needs_permission', error.message, null);
     if (
