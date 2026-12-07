@@ -727,16 +727,6 @@
             "reason": "The chat queue commands follow upstream."
         },
         {
-            "tool": "dexto_cloud_site_file_read",
-            "issue": "DEXTO-3216",
-            "reason": "The Sites pull command follows upstream."
-        },
-        {
-            "tool": "dexto_cloud_site_files_list",
-            "issue": "DEXTO-3216",
-            "reason": "The Sites pull command follows upstream."
-        },
-        {
             "tool": "dexto_app_data_remove",
             "issue": "DEXTO-3779",
             "reason": "The apps remove-data command follows upstream."
