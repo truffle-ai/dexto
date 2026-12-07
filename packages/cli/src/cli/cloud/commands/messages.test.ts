@@ -49,7 +49,8 @@ const page = {
 type Reply =
     | { value: unknown }
     | { error: { code: number; message: string; data?: unknown } }
-    | { http: { status: number; code: string; details: unknown } };
+    | { http: { status: number; code: string; details: unknown } }
+    | { oauth: { error: string; errorDescription: string } };
 
 describe('dexto messages over the Dexto MCP', () => {
     let dir: string;
@@ -107,6 +108,16 @@ describe('dexto messages over the Dexto MCP', () => {
                 const message = await request.json();
                 calls.push(message.params);
                 const reply = replies.shift();
+                if (reply !== undefined && 'oauth' in reply) {
+                    lastHttpResponse = Response.json(
+                        {
+                            error: reply.oauth.error,
+                            error_description: reply.oauth.errorDescription,
+                        },
+                        { status: 401 }
+                    );
+                    return lastHttpResponse;
+                }
                 if (reply !== undefined && 'http' in reply) {
                     lastHttpResponse = Response.json(
                         {
@@ -867,6 +878,34 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(JSON.parse(stderr).error.fix).toContain('login');
         expect(lastHttpResponse?.bodyUsed).toBe(true);
     });
+
+    it.each([
+        { error: 'invalid_token', description: 'The access grant has expired.' },
+        { error: 'authorization_required', description: 'The workspace requires authorization.' },
+    ])(
+        'preserves the OAuth 401 $error and description for JSON sends',
+        async ({ error, description }) => {
+            await signIn(['messages:write']);
+            replies = [{ oauth: { error, errorDescription: description } }];
+            expect(
+                await cli(
+                    'messages',
+                    'send',
+                    CONVERSATION_ID,
+                    'hello',
+                    '--yes',
+                    '--request-key',
+                    'retry-key'
+                )
+            ).toBe(3);
+            expect(JSON.parse(stderr).error).toMatchObject({
+                code: 'needs_sign_in',
+                api_code: error,
+                details: { requestKey: 'retry-key', cause: { error_description: description } },
+            });
+            expect(JSON.parse(stderr).error.fix).toContain('login');
+        }
+    );
 
     it('leaves a read command’s HTTP 401 output unchanged', async () => {
         replies = [{ http: { status: 401, code: 'unauthorized', details: { reason: 'expired' } } }];

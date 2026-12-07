@@ -347,7 +347,23 @@ async function callMcp(
     if (response.status === 401) {
         let cause: unknown;
         if (includeUnauthorizedDetails) {
-            const error: unknown = await response.json().catch(() => null);
+            const body: unknown = await response.json().catch(() => null);
+            const description =
+                isJsonObject(body) && typeof body.error_description === 'string'
+                    ? body.error_description
+                    : null;
+            const error =
+                isJsonObject(body) && typeof body.error === 'string'
+                    ? {
+                          error: {
+                              code: body.error,
+                              message: description ?? 'The workspace refused the sign-in.',
+                              ...(description === null
+                                  ? {}
+                                  : { details: { error_description: description } }),
+                          },
+                      }
+                    : body;
             try {
                 await unwrap({ response, error });
             } catch (failure) {
