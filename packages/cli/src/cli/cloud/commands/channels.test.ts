@@ -192,6 +192,22 @@ describe('dexto channels over the Dexto MCP', () => {
         expect(stderr).toContain('--before 7');
     });
 
+    it('shows the root of a channel thread with no replies', async () => {
+        terminal = true;
+        replies = [
+            {
+                value: {
+                    ...page,
+                    threadRoot: { id: ROOT_ID, text: 'Original post.' },
+                    messages: [],
+                },
+            },
+        ];
+        expect(await cli('channels', 'read', CHANNEL_ID, '--thread', ROOT_ID), stderr).toBe(0);
+        expect(stdout).toContain(`Thread root (${ROOT_ID}):\nOriginal post.`);
+        expect(stdout).toContain('No replies.');
+    });
+
     it('refuses --before with --after, and a cursor that is not a number, without calling', async () => {
         expect(await cli('channels', 'read', CHANNEL_ID, '--before', '3', '--after', '1')).toBe(2);
         expect(await cli('channels', 'read', CHANNEL_ID, '--after', 'next')).toBe(2);

@@ -299,7 +299,11 @@ describe('dexto workspace', () => {
             signInForScopes: grant,
         };
         expect(await runCloud(host, ['workspace', 'describe', 'dexto_project_chat_move'])).toBe(3);
-        expect(grant).toHaveBeenCalledWith(expect.anything(), ['projects:write', 'sessions:write']);
+        expect(grant).toHaveBeenCalledWith(
+            expect.anything(),
+            ['projects:write', 'sessions:write'],
+            expect.any(Function)
+        );
     });
 
     it('shows a concise workspace app help list and leaves schemas to operation help', async () => {
@@ -1508,6 +1512,47 @@ describe('dexto workspace', () => {
         expect(error.fix).toContain('--scope agents:read');
     });
 
+    it('reports a feature the account does not have as not_available, without a retry hint', async () => {
+        const login = await dextoAccounts.readLogin(dir, 'default');
+        if (login?.kind !== 'oauth') throw new Error('Expected OAuth login.');
+        await dextoAccounts.writeLogin(dir, 'default', {
+            ...login,
+            scopes: ['applications:write'],
+        });
+        const message =
+            'Applications are in early access. Ask Dexto at support@dexto.ai to turn them on.';
+        const refusingHost: CloudHost = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                fetch: async () =>
+                    Response.json({
+                        jsonrpc: '2.0',
+                        id: 1,
+                        error: {
+                            code: -32003,
+                            message,
+                            data: { kind: 'not_available', retryable: false, resume: null },
+                        },
+                    }),
+            },
+        };
+        expect(
+            await runCloud(refusingHost, [
+                'applications',
+                'create',
+                'orders',
+                'Orders',
+                '--yes',
+                '--json',
+            ])
+        ).toBe(3);
+        expect(stderr).toMatch(/New application id: [0-9a-f-]{36}\./);
+        expect(stderr).not.toContain('To retry');
+        const error = JSON.parse(stderr.slice(stderr.indexOf('{'))).error;
+        expect(error).toEqual({ code: 'not_available', message });
+    });
+
     it("lists the workspace's apps, from the tools the Dexto MCP lists", async () => {
         expect(await runCloud(host, ['workspace'])).toBe(0);
 
@@ -1634,6 +1679,8 @@ describe('dexto workspace', () => {
     });
 
     it('acts as a person only: an API key is told to sign in', async () => {
+        // A saved sign-in comes before DEXTO_API_KEY, so only the key is left here.
+        await dextoAccounts.forgetLogin(dir, 'default');
         environment.DEXTO_API_KEY = 'dxt_key';
 
         expect(await runCloud(host, ['workspace', 'tools'])).toBe(3);
@@ -2173,7 +2220,7 @@ describe('dexto workspace', () => {
             };
 
             expect(await runCloud(host, ['publish', file, '--table'])).not.toBe(0);
-            expect(stderr).toContain('changed during publishing');
+            expect(stderr).toContain('changed during the command');
             expect(uploads).toHaveLength(0);
             expect(calls.map((call) => call.params.name)).toEqual([
                 'POST /v1/sites/publish/preview',
@@ -2229,7 +2276,7 @@ describe('dexto workspace', () => {
             };
 
             expect(await runCloud(host, ['publish', file, '--table'])).not.toBe(0);
-            expect(stderr).toContain('changed during publishing');
+            expect(stderr).toContain('changed during the command');
             expect(uploads).toHaveLength(1);
             expect(calls.map((call) => call.params.name)).not.toContain('POST /v1/sites/publish');
         }
@@ -2340,7 +2387,7 @@ describe('dexto workspace', () => {
             };
 
             expect(await runCloud(host, ['publish', file, '--table'])).not.toBe(0);
-            expect(stderr).toContain('changed during publishing');
+            expect(stderr).toContain('changed during the command');
             expect(calls).toHaveLength(0);
             expect(uploads).toHaveLength(0);
         }
