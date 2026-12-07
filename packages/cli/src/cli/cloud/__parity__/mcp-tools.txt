@@ -2180,6 +2180,7 @@
     {
       "inputSchema": {
         "properties": {
+          "collectionRef": {},
           "deploymentId": {},
           "input": {},
           "installId": {},
