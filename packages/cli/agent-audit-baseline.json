@@ -1521,14 +1521,14 @@
   {
     "command": "projects tasks close",
     "json": true,
-    "dryRun": false,
+    "dryRun": true,
     "nonInteractiveFlag": false,
     "examples": true
   },
   {
     "command": "projects tasks file",
     "json": true,
-    "dryRun": false,
+    "dryRun": true,
     "nonInteractiveFlag": false,
     "examples": true
   },

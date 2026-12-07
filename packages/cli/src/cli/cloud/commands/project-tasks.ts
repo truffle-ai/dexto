@@ -399,21 +399,24 @@ const file: Command = {
             valueName: 'TEXT',
             description: "The task's description.",
         },
+        ...DRY_RUN_OPTION,
     },
     async run(context, input) {
         const project = argument(input, 0, 'project');
         const externalRef = requiredOption(input, 'ref');
         const title = requiredOption(input, 'title');
         const description = stringOption(input, 'description');
+        const args = {
+            project,
+            externalRef,
+            title,
+            ...(description === undefined ? {} : { description }),
+        };
+        if (flag(input, 'dry-run')) return showDryRun(context, 'dexto_project_task_file', args);
         await requireLoginScopes(context, ['projects:write']);
         const result = parsed(
             FileResultSchema,
-            await queryWorkspaceTool(context, 'dexto_project_task_file', {
-                project,
-                externalRef,
-                title,
-                ...(description === undefined ? {} : { description }),
-            }),
+            await queryWorkspaceTool(context, 'dexto_project_task_file', args),
             'filed task'
         );
         context.output.result(
@@ -443,19 +446,18 @@ const close: Command = {
             description:
                 'Why it closes, posted on the task, such as "replaced by TASK-9" (required).',
         },
+        ...DRY_RUN_OPTION,
     },
     async run(context, input) {
         const project = argument(input, 0, 'project');
         const task = taskId(argument(input, 1, 'task'));
         const reason = requiredOption(input, 'reason');
+        const args = { project, task, reason };
+        if (flag(input, 'dry-run')) return showDryRun(context, 'dexto_project_task_close', args);
         await requireLoginScopes(context, ['projects:write']);
         const result = parsed(
             CloseResultSchema,
-            await queryWorkspaceTool(context, 'dexto_project_task_close', {
-                project,
-                task,
-                reason,
-            }),
+            await queryWorkspaceTool(context, 'dexto_project_task_close', args),
             'closed task'
         );
         context.output.result(

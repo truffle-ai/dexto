@@ -525,6 +525,49 @@ describe('projects tasks over the Dexto MCP', () => {
         expect(output()).toEqual({ task: cancelled });
     });
 
+    it('previews file and close with --dry-run without calling the server', async () => {
+        await signIn(['projects:read']);
+        expect(
+            await cli(
+                'projects',
+                'tasks',
+                'file',
+                PROJECT_ID,
+                '--ref',
+                'DEXTO-4375',
+                '--title',
+                'Ship the bridge',
+                '--dry-run'
+            ),
+            stderr
+        ).toBe(0);
+        expect(output()).toEqual({
+            dryRun: true,
+            tool: 'dexto_project_task_file',
+            arguments: { project: PROJECT_ID, externalRef: 'DEXTO-4375', title: 'Ship the bridge' },
+        });
+        stdout = '';
+        expect(
+            await cli(
+                'projects',
+                'tasks',
+                'close',
+                PROJECT_ID,
+                TASK_ID,
+                '--reason',
+                'replaced by TASK-9',
+                '--dry-run'
+            ),
+            stderr
+        ).toBe(0);
+        expect(output()).toEqual({
+            dryRun: true,
+            tool: 'dexto_project_task_close',
+            arguments: { project: PROJECT_ID, task: TASK_ID, reason: 'replaced by TASK-9' },
+        });
+        expect(calls).toEqual([]);
+    });
+
     it("passes the server's refusal of a shipped task through", async () => {
         replies = [
             new RpcError({
