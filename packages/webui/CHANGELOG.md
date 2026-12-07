@@ -1,5 +1,18 @@
 # @dexto/webui
 
+## 1.22.8
+
+### Patch Changes
+
+- Updated dependencies [46883c5]
+    - @dexto/core@1.22.8
+    - @dexto/agent-config@1.22.8
+    - @dexto/analytics@1.22.8
+    - @dexto/client-sdk@1.22.8
+    - @dexto/storage@1.22.8
+    - @dexto/llm@1.22.8
+    - @dexto/registry@1.22.8
+
 ## 1.22.7
 
 ### Patch Changes
