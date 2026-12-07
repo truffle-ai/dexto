@@ -4,7 +4,7 @@ import { CommandFailure } from '../../failure.js';
 import { requireConsent, rerunWith } from '../../interaction.js';
 
 import { z } from 'zod';
-import { unwrap } from '@dexto/cloud-client';
+import { CloudApiError, unwrap } from '@dexto/cloud-client';
 import { readAppScopes } from '../app-scopes.js';
 
 import {
@@ -267,19 +267,78 @@ export async function queryWorkspaceTool(
     name: string,
     input: unknown,
     requestId: string | null = null,
-    options?: { includeUnauthorizedDetails: boolean }
+    options?: { includeUnauthorizedDetails?: boolean; timeoutMs?: number }
 ): Promise<unknown> {
-    const result = ToolResultSchema.parse(
-        await callMcp(
+    let status: number | undefined;
+    const call = (signal?: AbortSignal) =>
+        callMcp(
             context,
             'tools/call',
             { arguments: input, name },
             requestId,
-            options?.includeUnauthorizedDetails ?? false
-        )
+            options?.includeUnauthorizedDetails ?? false,
+            signal,
+            (responseStatus) => {
+                status = responseStatus;
+            }
+        );
+    const timeoutError = () => {
+        if (status === 401)
+            return new CommandFailure(
+                'needs_sign_in',
+                "Your sign-in can't reach the workspace. The 401 response timed out; sign in again to grant it.",
+                signInCommand(context, [])
+            );
+        if (status !== undefined && status >= 400)
+            return new CloudApiError({
+                status,
+                code: `http_${status}`,
+                message: `The workspace response timed out after HTTP ${status}. The outcome may be unknown; check before retrying a write.`,
+                requestId: null,
+                retryable: status >= 500,
+                details: null,
+                retryAfterSeconds: null,
+            });
+        return new CommandFailure(
+            'failed',
+            'The workspace request timed out. Its outcome may be unknown; check before retrying a write.',
+            null
+        );
+    };
+    const result = ToolResultSchema.parse(
+        options?.timeoutMs === undefined
+            ? await call()
+            : await withMcpDeadline(context.runtime.signal, options.timeoutMs, call, timeoutError)
     );
     if (result.isError === true) throw toolFailure(context, result);
     return toolValue(result);
+}
+
+/** Bound both the request and response body, while preserving interruption. */
+async function withMcpDeadline<T>(
+    signal: AbortSignal,
+    timeoutMs: number,
+    call: (signal: AbortSignal) => Promise<T>,
+    timeoutError: () => Error
+): Promise<T> {
+    if (signal.aborted) throw signal.reason;
+    const deadline = new AbortController();
+    const forwardAbort = () => deadline.abort(signal.reason);
+    signal.addEventListener('abort', forwardAbort, { once: true });
+    let rejectAbort: (reason: unknown) => void = () => {};
+    const aborted = new Promise<never>((_resolve, reject) => {
+        rejectAbort = reject;
+    });
+    const onAbort = () => rejectAbort(deadline.signal.reason);
+    deadline.signal.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => deadline.abort(timeoutError()), timeoutMs);
+    try {
+        return await Promise.race([call(deadline.signal), aborted]);
+    } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', forwardAbort);
+        deadline.signal.removeEventListener('abort', onAbort);
+    }
 }
 
 /** Calls a workspace tool for its structured result, without printing it. */
@@ -331,9 +390,14 @@ async function callMcp(
     method: string,
     params: unknown,
     requestId: string | null = null,
-    includeUnauthorizedDetails = false
+    includeUnauthorizedDetails = false,
+    signal?: AbortSignal,
+    observeStatus?: (status: number) => void
 ): Promise<unknown> {
     const connection = await context.connection();
+    // A deadline can finish while connection resolution is still in flight. Do not start that
+    // request later.
+    signal?.throwIfAborted();
     if (connection.kind !== 'oauth')
         throw new CommandFailure(
             'needs_sign_in',
@@ -354,8 +418,9 @@ async function callMcp(
             ...(requestId === null ? {} : { 'x-request-id': requestId }),
         },
         method: 'POST',
-        signal: context.runtime.signal,
+        signal: signal ?? context.runtime.signal,
     });
+    observeStatus?.(response.status);
     if (response.status === 401) {
         let cause: unknown;
         if (includeUnauthorizedDetails) {
