@@ -190,14 +190,20 @@ describe('dexto resolve over the Dexto MCP', () => {
                     address: 'truffle/apps/crm',
                     title: 'CRM',
                     link: 'https://app.dexto.ai/truffle/apps/crm',
-                    children: [{ id: 'leads', name: 'Leads' }],
-                    pagination: { limit: 50, nextCursor: null },
+                    children: [
+                        {
+                            id: 'data',
+                            title: 'Data collections',
+                            address: '/truffle/apps/crm/data',
+                        },
+                    ],
                 },
             },
         ];
         expect(await cli('resolve', 'truffle/apps/crm'), stderr).toBe(0);
         expect(stdout).toContain('app truffle/apps/crm · CRM');
-        expect(stdout).toContain('Leads');
+        expect(stdout).toContain('Data collections');
+        expect(stderr).not.toContain('--after');
     });
 
     it('rejects an out-of-range limit before calling', async () => {

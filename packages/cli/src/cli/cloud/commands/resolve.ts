@@ -27,7 +27,8 @@ const ChildSchema = z
 const DirectorySchema = z
     .object({
         children: z.array(ChildSchema),
-        pagination: z.object({ nextCursor: z.string().nullable() }).passthrough(),
+        // An App's own page lists everything it holds, unpaged.
+        pagination: z.object({ nextCursor: z.string().nullable() }).passthrough().optional(),
     })
     .passthrough();
 
@@ -62,17 +63,11 @@ const resolve: Command = {
         // An App's page names the App and lists what it holds, so both are shown.
         if (!directory.success) return;
         const { children, pagination } = directory.data;
-        context.output.list(
-            {
-                data: children,
-                has_more: pagination.nextCursor !== null,
-                next_after: pagination.nextCursor,
-            },
-            [
-                { header: 'id', value: (child) => child.id },
-                { header: 'name', value: (child) => child.name ?? child.title ?? '' },
-            ]
-        );
+        const next = pagination?.nextCursor ?? null;
+        context.output.list({ data: children, has_more: next !== null, next_after: next }, [
+            { header: 'id', value: (child) => child.id },
+            { header: 'name', value: (child) => child.name ?? child.title ?? '' },
+        ]);
     },
 };
 
