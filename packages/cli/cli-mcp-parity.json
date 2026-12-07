@@ -178,6 +178,9 @@
         "chat send": ["dexto_chat_send", "dexto_chat_follow"],
         "chat continue": ["dexto_chat_continue"],
         "chat cancel": ["dexto_chat_cancel"],
+        "chat queue list": ["dexto_chat_queue_list"],
+        "chat queue edit": ["dexto_chat_queue_edit"],
+        "chat queue cancel": ["dexto_chat_queue_cancel"],
         "chat fork": ["dexto_chat_fork"],
         "chat list": ["dexto_chat_list"],
         "chat get": ["dexto_chat_get"],
@@ -722,21 +725,6 @@
             "tool": "dexto_chat_delete",
             "issue": "DEXTO-3182",
             "reason": "The computer command group follows upstream."
-        },
-        {
-            "tool": "dexto_chat_queue_cancel",
-            "issue": "DEXTO-3232",
-            "reason": "The chat queue commands follow upstream."
-        },
-        {
-            "tool": "dexto_chat_queue_edit",
-            "issue": "DEXTO-3232",
-            "reason": "The chat queue commands follow upstream."
-        },
-        {
-            "tool": "dexto_chat_queue_list",
-            "issue": "DEXTO-3232",
-            "reason": "The chat queue commands follow upstream."
         },
         {
             "tool": "dexto_cloud_site_file_read",
