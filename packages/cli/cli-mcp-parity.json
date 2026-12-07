@@ -22,6 +22,7 @@
         "applications logs": ["dexto_application_logs"],
         "applications variables": ["dexto_application_variables_list"],
         "applications export-plugin": ["dexto_application_plugin_export"],
+        "applications source": ["dexto_application_source_get"],
         "applications operations": ["dexto_application_operations_list"],
         "applications history": ["dexto_application_history"],
         "applications insights": ["dexto_application_insights"],
@@ -642,11 +643,6 @@
             "tool": "dexto_project_service_review",
             "issue": "DEXTO-4912",
             "reason": "Project task service reviews currently use the general workspace call."
-        },
-        {
-            "tool": "dexto_application_source_get",
-            "issue": "DEXTO-1112",
-            "reason": "Cloud slice lands first; `dexto applications source` follows in truffle-ai/dexto."
         },
         {
             "tool": "dexto_automation_slack_destinations",
