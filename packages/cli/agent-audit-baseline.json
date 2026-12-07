@@ -252,6 +252,13 @@
     "examples": true
   },
   {
+    "command": "apps records update",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "apps uninstalled",
     "json": true,
     "dryRun": false,

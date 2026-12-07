@@ -12,6 +12,7 @@
     },
     "commands": {
         "apps list": ["dexto_apps_list"],
+        "apps records update": ["dexto_app_record_update"],
         "apps get": ["dexto_app_get"],
         "apps uninstalled": ["dexto_apps_uninstalled_list"],
         "apps deploy": ["dexto_upload_prepare", "dexto_app_deploy"],
@@ -623,11 +624,6 @@
         }
     ],
     "pendingCli": [
-        {
-            "tool": "dexto_app_record_update",
-            "issue": "DEXTO-5273",
-            "reason": "Version-checked app record updates currently use the general workspace call."
-        },
         {
             "tool": "dexto_agent_services_list",
             "issue": "DEXTO-4912",
