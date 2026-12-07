@@ -29,6 +29,7 @@ describe('CLI_LOGIN_SCOPES', () => {
             'contacts:write',
             'drive:read',
             'drive:write',
+            'feedback:write',
             'functions:invoke',
             'functions:read',
             'functions:write',

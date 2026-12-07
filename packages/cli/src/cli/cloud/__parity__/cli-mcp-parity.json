@@ -98,6 +98,7 @@
         "find": ["dexto_search", "dexto_route_get"],
         "docs search": ["dexto_docs_search"],
         "docs read": ["dexto_docs_read"],
+        "feedback submit": ["dexto_feedback_submit"],
         "loops list": ["dexto_automations_list"],
         "loops get": ["dexto_automation_get"],
         "loops create": ["dexto_automation_create"],
@@ -755,11 +756,6 @@
             "tool": "dexto_chat_computer",
             "issue": "DEXTO-3102",
             "reason": "The computer command group (start, exec, stop) follows upstream."
-        },
-        {
-            "tool": "dexto_feedback_submit",
-            "issue": "DEXTO-3785",
-            "reason": "The feedback submit command follows upstream."
         },
         {
             "tool": "dexto_gpu_process_get",

@@ -38,6 +38,7 @@ import { deployCommands } from './commands/deploys.js';
 import { docsCommands } from './commands/docs.js';
 import { environmentCommands } from './commands/environments.js';
 import { driveCommands } from './commands/drive.js';
+import { feedbackCommands } from './commands/feedback.js';
 import { findCommands } from './commands/find.js';
 import { gigPublishCommands } from './commands/gig-publish.js';
 import { loopCommands } from './commands/loops.js';
@@ -118,6 +119,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...computerKeyCommands,
         ...shareCommands,
         ...driveCommands,
+        ...feedbackCommands,
         ...appCommands,
         ...appRecordCommands,
         ...applicationCommands,
