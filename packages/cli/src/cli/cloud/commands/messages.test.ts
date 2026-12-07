@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { dextoAccounts } from '@dexto/agent-management';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
@@ -802,6 +802,261 @@ describe('dexto messages over the Dexto MCP', () => {
             tool: 'dexto_direct_message_send',
             arguments: { conversationId: CONVERSATION_ID, text: 'From a pipe\n', requestKey: 'k2' },
         });
+    });
+
+    it.each([
+        { stall: 'request', status: 0, exit: 1, code: 'failed' },
+        { stall: 'ignored abort', status: 0, exit: 1, code: 'failed' },
+        { stall: 'body', status: 400, exit: 2, code: 'invalid_input' },
+        { stall: 'body', status: 401, exit: 3, code: 'needs_sign_in' },
+        { stall: 'body', status: 403, exit: 3, code: 'needs_permission' },
+        { stall: 'body', status: 404, exit: 5, code: 'not_found' },
+        { stall: 'body', status: 503, exit: 1, code: 'failed' },
+    ] as const)(
+        'bounds a stalled MCP $stall $status for a JSON send and keeps the request key',
+        async ({ stall, status, exit, code }) => {
+            await signIn(['messages:write']);
+            vi.useFakeTimers();
+            const originalFetch = host.runtime.fetch;
+            let started = () => {};
+            let release = () => {};
+            let aborted = false;
+            let requests = 0;
+            const entered = new Promise<void>((resolve) => {
+                started = resolve;
+            });
+            host = {
+                ...host,
+                runtime: {
+                    ...host.runtime,
+                    fetch: async (input, init) => {
+                        const request = new globalThis.Request(input, init);
+                        if (request.url !== MCP) return await originalFetch(input, init);
+                        requests += 1;
+                        request.signal.addEventListener(
+                            'abort',
+                            () => {
+                                aborted = true;
+                            },
+                            { once: true }
+                        );
+                        if (stall !== 'body') {
+                            return await new Promise<Response>((_resolve, reject) => {
+                                release = () => reject(new Error('test cleanup'));
+                                if (stall === 'request')
+                                    request.signal.addEventListener('abort', release, {
+                                        once: true,
+                                    });
+                                started();
+                            });
+                        }
+                        const body = new globalThis.ReadableStream({
+                            start(controller) {
+                                release = () => controller.error(new Error('test cleanup'));
+                                request.signal.addEventListener('abort', release, { once: true });
+                                started();
+                            },
+                        });
+                        return new Response(body, { status });
+                    },
+                },
+            };
+            const pending = cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'hello',
+                '--yes',
+                '--request-key',
+                'retry-key'
+            );
+            try {
+                await entered;
+                await vi.advanceTimersByTimeAsync(30_001);
+                expect(aborted).toBe(true);
+                expect(await pending).toBe(exit);
+                expect(JSON.parse(stderr).error).toMatchObject({
+                    code,
+                    message: expect.stringContaining(status === 401 ? 'sign-in' : 'timed out'),
+                    ...(status >= 400 && status !== 401 ? { api_code: `http_${status}` } : {}),
+                    details: { requestKey: 'retry-key' },
+                });
+                expect(requests).toBe(1);
+            } finally {
+                if (!aborted || stall === 'ignored abort') release();
+                await pending;
+                vi.useRealTimers();
+            }
+        }
+    );
+
+    it.each(['list', 'read'] as const)(
+        'bounds a stalled MCP request for messages %s',
+        async (command) => {
+            await signIn(['messages:read']);
+            vi.useFakeTimers();
+            const originalFetch = host.runtime.fetch;
+            let started = () => {};
+            let release = () => {};
+            let aborted = false;
+            let requests = 0;
+            const entered = new Promise<void>((resolve) => {
+                started = resolve;
+            });
+            host = {
+                ...host,
+                runtime: {
+                    ...host.runtime,
+                    fetch: async (input, init) => {
+                        const request = new globalThis.Request(input, init);
+                        if (request.url !== MCP) return await originalFetch(input, init);
+                        requests += 1;
+                        return await new Promise<Response>((_resolve, reject) => {
+                            release = () => reject(new Error('test cleanup'));
+                            request.signal.addEventListener(
+                                'abort',
+                                () => {
+                                    aborted = true;
+                                    release();
+                                },
+                                { once: true }
+                            );
+                            started();
+                        });
+                    },
+                },
+            };
+            const pending =
+                command === 'list'
+                    ? cli('messages', 'list')
+                    : cli('messages', 'read', CONVERSATION_ID);
+            try {
+                await entered;
+                await vi.advanceTimersByTimeAsync(30_001);
+                expect(aborted).toBe(true);
+                expect(await pending).toBe(1);
+                expect(JSON.parse(stderr).error.code).toBe('failed');
+                expect(requests).toBe(1);
+            } finally {
+                if (!aborted) release();
+                await pending;
+                vi.useRealTimers();
+            }
+        }
+    );
+
+    it('does not send after connection resolution finishes past the deadline', async () => {
+        await signIn(['messages:write']);
+        vi.useFakeTimers();
+        const originalConnection = host.resolveConnection;
+        const originalFetch = host.runtime.fetch;
+        let resolutions = 0;
+        let requests = 0;
+        let started = () => {};
+        let release = () => {};
+        const entered = new Promise<void>((resolve) => {
+            started = resolve;
+        });
+        const blocked = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        host = {
+            ...host,
+            resolveConnection: async (overrides) => {
+                const resolved = await originalConnection(overrides);
+                resolutions += 1;
+                if (resolutions === 3) {
+                    started();
+                    await blocked;
+                }
+                return resolved;
+            },
+            runtime: {
+                ...host.runtime,
+                fetch: async (input, init) => {
+                    if (new globalThis.Request(input, init).url === MCP) requests += 1;
+                    return await originalFetch(input, init);
+                },
+            },
+        };
+        const pending = cli(
+            'messages',
+            'send',
+            CONVERSATION_ID,
+            'hello',
+            '--yes',
+            '--request-key',
+            'retry-key'
+        );
+        try {
+            await entered;
+            await vi.advanceTimersByTimeAsync(30_001);
+            expect(await pending).toBe(1);
+            release();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(requests).toBe(0);
+            expect(JSON.parse(stderr).error.details.requestKey).toBe('retry-key');
+        } finally {
+            release();
+            await pending;
+            vi.useRealTimers();
+        }
+    });
+
+    it('forwards interruption to a stalled send without retrying it', async () => {
+        await signIn(['messages:write']);
+        const controller = new AbortController();
+        const originalFetch = host.runtime.fetch;
+        let started = () => {};
+        let release = () => {};
+        let aborted = false;
+        let requests = 0;
+        const entered = new Promise<void>((resolve) => {
+            started = resolve;
+        });
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                signal: controller.signal,
+                fetch: async (input, init) => {
+                    const request = new globalThis.Request(input, init);
+                    if (request.url !== MCP) return await originalFetch(input, init);
+                    requests += 1;
+                    request.signal.addEventListener(
+                        'abort',
+                        () => {
+                            aborted = true;
+                        },
+                        { once: true }
+                    );
+                    return await new Promise<Response>((_resolve, reject) => {
+                        release = () => reject(new Error('test cleanup'));
+                        started();
+                    });
+                },
+            },
+        };
+        const pending = cli(
+            'messages',
+            'send',
+            CONVERSATION_ID,
+            'hello',
+            '--yes',
+            '--request-key',
+            'retry-key'
+        );
+        try {
+            await entered;
+            controller.abort(new Error('interrupted'));
+            expect(await pending).toBe(1);
+            expect(aborted).toBe(true);
+            expect(JSON.parse(stderr).error.details.requestKey).toBe('retry-key');
+            expect(requests).toBe(1);
+        } finally {
+            release();
+            await pending;
+        }
     });
 
     it('preserves the HTTP failure classification and request key for a JSON send', async () => {
