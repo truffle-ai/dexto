@@ -98,6 +98,7 @@
         "loops update": ["dexto_automation_update"],
         "loops run": ["dexto_automation_trigger"],
         "loops delete": ["dexto_automation_delete"],
+        "loops slack-destinations": ["dexto_automation_slack_destinations"],
         "profile get": ["dexto_profile_get"],
         "profile update": ["dexto_profile_update"],
         "publish": ["dexto_upload_prepare", "dexto_site_deploy", "dexto_site_publish"],
@@ -647,11 +648,6 @@
             "tool": "dexto_application_source_get",
             "issue": "DEXTO-1112",
             "reason": "Cloud slice lands first; `dexto applications source` follows in truffle-ai/dexto."
-        },
-        {
-            "tool": "dexto_automation_slack_destinations",
-            "issue": "DEXTO-3692",
-            "reason": "The Loops Slack destinations command follows upstream."
         },
         {
             "tool": "dexto_chat_approval_answer",
