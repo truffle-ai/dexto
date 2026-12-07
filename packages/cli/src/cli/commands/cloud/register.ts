@@ -33,6 +33,7 @@ export const ENGINE_WORDS = {
         'Your Dexto Projects: list and change them, message their coordinators, start their chats',
     workspace: 'Use your Dexto workspace as yourself: its apps and tools, over the Dexto MCP',
     find: 'Find the command for something you want to do in Dexto',
+    resolve: 'Open a Dexto address or link: what it names, as you may reach it',
     docs: "Search Dexto's public documentation and read a page as Markdown",
     feedback:
         'Report a Dexto bug as you, with what happened, what you expected and how to reproduce it',

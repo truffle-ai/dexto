@@ -112,6 +112,7 @@
             "dexto_connection_finish"
         ],
         "find": ["dexto_search", "dexto_route_get"],
+        "resolve": ["dexto_resolve"],
         "docs search": ["dexto_docs_search"],
         "docs read": ["dexto_docs_read"],
         "feedback submit": ["dexto_feedback_submit"],
@@ -802,11 +803,6 @@
             "tool": "dexto_project_task_file",
             "issue": "DEXTO-4375",
             "reason": "Cloud slice lands first; `dexto projects tasks file` follows in truffle-ai/dexto."
-        },
-        {
-            "tool": "dexto_resolve",
-            "issue": "DEXTO-4061",
-            "reason": "The CLI resolve command follows with the issues commands."
         }
     ]
 }
