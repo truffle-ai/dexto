@@ -16,6 +16,12 @@ const BaseContributorSchema = z
             .optional()
             .default(true)
             .describe('Whether this contributor is currently active'),
+        placement: z
+            .enum(['system', 'after-history'])
+            .optional()
+            .describe(
+                'Where the content goes: the system prompt (default), or a message after the conversation history. Content that changes on every call, such as the current time, belongs after the history so the cached prompt prefix (system prompt and history) stays the same.'
+            ),
     })
     .strict();
 // Schema for 'static' contributors - only includes relevant fields

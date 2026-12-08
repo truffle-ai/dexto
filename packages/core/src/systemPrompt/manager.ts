@@ -15,6 +15,8 @@ import { SystemPromptError } from './errors.js';
  */
 export class SystemPromptManager {
     private contributors: SystemPromptContributor[];
+    /** Rendered into a message after the history, not the system prompt (see `placement`). */
+    private afterHistoryContributors: SystemPromptContributor[];
     private memoryManager: MemoryManager;
     private logger: Logger;
 
@@ -28,11 +30,16 @@ export class SystemPromptManager {
         this.logger = logger.createChild(DextoLogComponent.SYSTEM_PROMPT);
 
         // Filter enabled contributors and create contributor instances
-        const enabledContributors = config.contributors.filter((c) => c.enabled !== false);
+        const configured: readonly ValidatedContributorConfig[] = config.contributors;
+        const enabledContributors = configured.filter((c) => c.enabled !== false);
 
-        const contributors: SystemPromptContributor[] = enabledContributors.map((config) =>
-            this.createContributor(config)
-        );
+        const contributors: SystemPromptContributor[] = enabledContributors
+            .filter((config) => config.placement !== 'after-history')
+            .map((config) => this.createContributor(config));
+        this.afterHistoryContributors = enabledContributors
+            .filter((config) => config.placement === 'after-history')
+            .map((config) => this.createContributor(config))
+            .sort((a, b) => a.priority - b.priority);
 
         // Add memory contributor if enabled via top-level memories config
         if (memoriesConfig?.enabled) {
@@ -104,6 +111,21 @@ export class SystemPromptManager {
         const contributors = [...this.contributors, ...sessionContributors].sort(
             (a, b) => a.priority - b.priority
         );
+        return this.render(contributors, ctx);
+    }
+
+    /**
+     * Build the content that goes in a message after the conversation history: contributors with
+     * `placement: 'after-history'`, in priority order. Empty when there are none.
+     */
+    async buildAfterHistory(ctx: DynamicContributorContext): Promise<string> {
+        return this.render(this.afterHistoryContributors, ctx);
+    }
+
+    private async render(
+        contributors: SystemPromptContributor[],
+        ctx: DynamicContributorContext
+    ): Promise<string> {
         const parts = await Promise.all(
             contributors.map(async (contributor) => {
                 const content = await contributor.getContent(ctx);

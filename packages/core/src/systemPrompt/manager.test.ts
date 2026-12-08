@@ -180,6 +180,55 @@ describe('SystemPromptManager', () => {
         });
     });
 
+    describe('After-history placement', () => {
+        it('keeps after-history contributors out of the system prompt', async () => {
+            const config = SystemPromptConfigSchema.parse({
+                contributors: [
+                    {
+                        id: 'later',
+                        type: 'static',
+                        priority: 9,
+                        content: 'Second',
+                        placement: 'after-history',
+                    },
+                    { id: 'persona', type: 'static', priority: 5, content: 'You are Dexto.' },
+                    {
+                        id: 'now',
+                        type: 'static',
+                        priority: 0,
+                        content: 'Now: 10:01',
+                        placement: 'after-history',
+                    },
+                ],
+            });
+
+            const manager = new SystemPromptManager(
+                config,
+                mockMemoryManager,
+                undefined,
+                mockLogger
+            );
+
+            expect(await manager.build(mockContext)).toBe('You are Dexto.');
+            expect(await manager.buildAfterHistory(mockContext)).toBe('Now: 10:01\nSecond');
+        });
+
+        it('builds nothing after the history when no contributor asks for it', async () => {
+            const config = SystemPromptConfigSchema.parse({
+                contributors: [{ id: 'persona', type: 'static', priority: 0, content: 'Hi' }],
+            });
+
+            const manager = new SystemPromptManager(
+                config,
+                mockMemoryManager,
+                undefined,
+                mockLogger
+            );
+
+            expect(await manager.buildAfterHistory(mockContext)).toBe('');
+        });
+    });
+
     describe('Static Contributors', () => {
         it('should create static contributors with correct content', async () => {
             const config = SystemPromptConfigSchema.parse({

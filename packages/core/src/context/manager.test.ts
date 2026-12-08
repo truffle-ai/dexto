@@ -44,6 +44,7 @@ function createMockFormatter(): VercelMessageFormatter {
 function createMockSystemPromptManager(): SystemPromptManager {
     return {
         build: vi.fn().mockResolvedValue('You are a helpful assistant.'),
+        buildAfterHistory: vi.fn().mockResolvedValue(''),
     } as unknown as SystemPromptManager;
 }
 
@@ -392,6 +393,33 @@ describe('ContextManager', () => {
     });
 
     describe('getFormattedMessages', () => {
+        it('puts after-history content in a trailing user message and leaves history alone', async () => {
+            const formatter = createMockFormatter();
+            const systemPromptManager = {
+                build: vi.fn().mockResolvedValue('Stable system prompt'),
+                buildAfterHistory: vi.fn().mockResolvedValue('Now: Monday 10:01 UTC.'),
+            } as unknown as SystemPromptManager;
+            const contextManager = createContextManager({ formatter, systemPromptManager });
+            const history: InternalMessage[] = [
+                { role: 'user', content: [{ type: 'text', text: 'Remind me in 10 minutes' }] },
+            ];
+
+            await contextManager.getFormattedMessages(
+                createMockContributorContext(),
+                { provider: 'openai', model: 'gpt-4' },
+                'Stable system prompt',
+                history
+            );
+
+            const [formattedHistory, , prompt] = vi.mocked(formatter.format).mock.calls[0]!;
+            expect(prompt).toBe('Stable system prompt');
+            expect(formattedHistory).toEqual([
+                history[0],
+                { role: 'user', content: [{ type: 'text', text: 'Now: Monday 10:01 UTC.' }] },
+            ]);
+            expect(history).toHaveLength(1);
+        });
+
         it('should only rehydrate the most recent binary media messages for the LLM', async () => {
             const formatter = createMockFormatter();
             const stores = new InMemoryDextoStores();
