@@ -15,8 +15,8 @@ import { SystemPromptError } from './errors.js';
  */
 export class SystemPromptManager {
     private contributors: SystemPromptContributor[];
-    /** Rendered into a message after the history, not the system prompt (see `placement`). */
-    private afterHistoryContributors: SystemPromptContributor[];
+    /** Ids of contributors rendered in a message after the history (see `placement`). */
+    private afterHistoryIds: Set<string>;
     private memoryManager: MemoryManager;
     private logger: Logger;
 
@@ -33,13 +33,14 @@ export class SystemPromptManager {
         const configured = config.contributors;
         const enabledContributors = configured.filter((c) => c.enabled !== false);
 
-        const contributors: SystemPromptContributor[] = enabledContributors
-            .filter((config) => config.placement !== 'after-history')
-            .map((config) => this.createContributor(config));
-        this.afterHistoryContributors = enabledContributors
-            .filter((config) => config.placement === 'after-history')
-            .map((config) => this.createContributor(config))
-            .sort((a, b) => a.priority - b.priority);
+        const contributors: SystemPromptContributor[] = enabledContributors.map((config) =>
+            this.createContributor(config)
+        );
+        this.afterHistoryIds = new Set(
+            enabledContributors
+                .filter((config) => config.placement === 'after-history')
+                .map((config) => config.id)
+        );
 
         // Add memory contributor if enabled via top-level memories config
         if (memoriesConfig?.enabled) {
@@ -108,9 +109,10 @@ export class SystemPromptManager {
                 (contributor) =>
                     new StaticContributor(contributor.id, contributor.priority, contributor.content)
             ) ?? [];
-        const contributors = [...this.contributors, ...sessionContributors].sort(
-            (a, b) => a.priority - b.priority
-        );
+        const contributors = [
+            ...this.contributors.filter((contributor) => !this.afterHistoryIds.has(contributor.id)),
+            ...sessionContributors,
+        ].sort((a, b) => a.priority - b.priority);
         return this.render(contributors, ctx);
     }
 
@@ -119,7 +121,10 @@ export class SystemPromptManager {
      * `placement: 'after-history'`, in priority order. Empty when there are none.
      */
     async buildAfterHistory(ctx: DynamicContributorContext): Promise<string> {
-        return this.render(this.afterHistoryContributors, ctx);
+        return this.render(
+            this.contributors.filter((contributor) => this.afterHistoryIds.has(contributor.id)),
+            ctx
+        );
     }
 
     private async render(
@@ -165,6 +170,8 @@ export class SystemPromptManager {
         const index = this.contributors.findIndex((c) => c.id === id);
         if (index === -1) return false;
         this.contributors.splice(index, 1);
+        // A contributor added later under this id goes in the system prompt.
+        this.afterHistoryIds.delete(id);
         this.logger.debug(`Removed contributor: ${id}`);
         return true;
     }
