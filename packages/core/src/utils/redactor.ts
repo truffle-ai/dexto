@@ -139,7 +139,7 @@ function isLargeBase64Data(value: string): boolean {
  * @param parent - The parent object for context checking
  * @returns Truncated value with metadata or original value
  */
-function truncateFileData(value: unknown, key: string, parent?: Record<string, unknown>): unknown {
+function truncateFileData(value: unknown, key: string, parent?: object): unknown {
     if (typeof value !== 'string') return value;
     const lowerKey = key.toLowerCase();
     // Gate "data" by presence of file-ish sibling metadata to avoid false positives
@@ -253,14 +253,40 @@ function redactString(input: string): string {
  * also masks by broader key names and by "name=value" text, which would corrupt API payloads
  * (for example a `nextPageToken` or a public `posthogKey`).
  */
-type Mode = 'response' | 'log';
+type Mode = 'response' | 'stringify' | 'stringify-error' | 'log';
 
 const MAX_LOG_DEPTH = 20;
+const MAX_STRINGIFY_DEPTH = 512;
 // A log entry is read for at most this many objects, so a densely linked graph (every node
 // pointing at every other) cannot be walked once per path.
 const MAX_LOG_NODES = 5000;
 const TRUNCATED = '[Truncated]';
+const TOO_DEEP = '[Too deep]';
 const SHARED = '[Shared]';
+// A string longer than the characters left is read only this far past them, so a secret that
+// runs past the limit is still recognised and redacted; that context is then dropped.
+const STRING_CONTEXT = 1024;
+// A token (JWT, API key, ...) that runs across where a string is cut is read to its end, up to
+// this far, so it is redacted whole. A longer run of token characters is dropped from its start.
+const MAX_TOKEN_RUN = 64 * 1024;
+const TOKEN_CHAR = /[A-Za-z0-9._~+/=@%-]/;
+
+/**
+ * Where to stop reading a string that is cut at `read`: never inside a run of token characters,
+ * which could be a credential whose pattern only matches once it is whole. The run is read to its
+ * end, or, when that is more than MAX_TOKEN_RUN away, left out from its start.
+ */
+function tokenSafeEnd(input: string, read: number): number {
+    const isTokenChar = (index: number) => TOKEN_CHAR.test(input.charAt(index));
+    if (!isTokenChar(read - 1) || !isTokenChar(read)) return read;
+    const limit = Math.min(input.length, read + MAX_TOKEN_RUN);
+    let end = read;
+    while (end < limit && isTokenChar(end)) end += 1;
+    if (end === input.length || !isTokenChar(end)) return end;
+    let start = read - 1;
+    while (start > 0 && isTokenChar(start - 1)) start -= 1;
+    return start;
+}
 
 /** The text a logger writes when it could not redact an entry, never the entry itself. */
 export const UNREDACTABLE_LOG_DATA = '[unredactable log data]';
@@ -269,12 +295,41 @@ export const UNREDACTABLE_LOG_DATA = '[unredactable log data]';
 interface Walk {
     /** Objects on the path being read, to mark a real cycle. */
     ancestors: WeakSet<object>;
-    /** Results already made, so a value reached twice is read once (API responses). */
-    memo: WeakMap<object, unknown> | undefined;
+    /** Results already made at each depth (API responses). */
+    memo: WeakMap<object, Map<number, unknown>> | undefined;
     /** Objects already written out once; a later reference is marked, not written again (logs). */
     shared: WeakSet<object> | undefined;
     /** Objects this call may still read (logs). */
     remaining: number;
+    /** About how many characters of JSON this call may still produce (safeStringify). */
+    budget: number;
+    /** A stringify value exceeded the safe depth. */
+    tooDeep: boolean;
+}
+
+/**
+ * About how many characters of JSON a value just read adds, besides a container's contents. It
+ * never counts more than JSON writes, so a walk that stopped early is always cut by its caller.
+ */
+function jsonLength(value: unknown): number {
+    if (typeof value === 'string') return value.length + 2;
+    if (typeof value === 'object') return value === null ? 4 : 2;
+    if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
+        return String(value).length;
+    }
+    return 0;
+}
+
+/** Counts a value read inside a container against the walk's budget. */
+function spend(walk: Walk, value: unknown, extra = 0): unknown {
+    walk.budget -= jsonLength(value) + extra;
+    return value;
+}
+
+/** JSON writes otherwise omitted array values as null. */
+function spendArrayItem(walk: Walk, value: unknown, hasPrevious: boolean): unknown {
+    const nullSlot = value === undefined || typeof value === 'symbol';
+    return spend(walk, value, (nullSlot ? 4 : 0) + (hasPrevious ? 1 : 0));
 }
 
 /** Values that hold no keys to look at: how many bytes, not the bytes. */
@@ -290,9 +345,18 @@ function redactValue(
     insideSecret: boolean,
     depth = 0
 ): unknown {
+    // JSON.stringify can invoke toJSON on functions as well as on objects.
+    if (typeof input === 'function') return undefined;
     if (typeof input === 'string') {
         if (insideSecret) return REDACTED;
-        return mode === 'log' ? redactLogString(input) : redactString(input);
+        const redact =
+            mode === 'log' || mode === 'stringify-error' ? redactLogString : redactString;
+        const keep = Math.max(0, walk.budget);
+        const read = keep + STRING_CONTEXT;
+        if (input.length <= read) return redact(input);
+        // The read never ends inside a token, so every secret in it is whole and redacted, and
+        // keeping only the first `keep` characters of the result cannot keep part of one.
+        return `${redact(input.slice(0, tokenSafeEnd(input, read))).slice(0, keep)}…`;
     }
     if (typeof input !== 'object' || input === null) return input;
 
@@ -310,16 +374,28 @@ function redactValue(
 
     if (walk.ancestors.has(input)) return REDACTED_CIRCULAR;
     if (walk.shared?.has(input)) return insideSecret ? REDACTED : SHARED;
-    const memoized = walk.memo?.get(input);
-    if (memoized !== undefined) return memoized;
     if (mode === 'log' && depth >= MAX_LOG_DEPTH) return TRUNCATED;
+    if ((mode === 'stringify' || mode === 'stringify-error') && depth >= MAX_STRINGIFY_DEPTH) {
+        walk.tooDeep = true;
+        return TOO_DEEP;
+    }
+    const memoDepth = mode === 'response' ? 0 : depth;
+    const memoized = walk.memo?.get(input)?.get(memoDepth);
+    if (memoized !== undefined) return memoized;
     if (walk.remaining <= 0) return TRUNCATED;
     walk.remaining -= 1;
 
     walk.ancestors.add(input);
     try {
         const result = redactContainer(input, walk, mode, insideSecret, depth + 1);
-        walk.memo?.set(input, result);
+        if (walk.memo) {
+            let results = walk.memo.get(input);
+            if (!results) {
+                results = new Map();
+                walk.memo.set(input, results);
+            }
+            results.set(memoDepth, result);
+        }
         walk.shared?.add(input);
         return result;
     } finally {
@@ -350,28 +426,94 @@ function redactContainer(
     insideSecret: boolean,
     depth: number
 ): unknown {
+    // Each loop stops once the walk's budget is spent, leaving a TRUNCATED mark.
     if (Array.isArray(input) || input instanceof Set) {
-        return [...input].map((item) => redactValue(item, walk, mode, insideSecret, depth));
+        const items: unknown[] = [];
+        for (const item of input) {
+            if (walk.budget <= 0) {
+                items.push(TRUNCATED);
+                break;
+            }
+            items.push(
+                spendArrayItem(
+                    walk,
+                    redactValue(item, walk, mode, insideSecret, depth),
+                    items.length > 0
+                )
+            );
+        }
+        return items;
     }
     if (input instanceof Map) {
-        return [...input].map(([key, value]) => [
-            redactValue(key, walk, mode, insideSecret, depth),
-            redactEntry(String(key), value, walk, mode, insideSecret, depth),
-        ]);
-    }
-    const fields =
-        mode === 'log' && input instanceof Error
-            ? errorFields(input)
-            : Object.fromEntries(Object.entries(input));
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(fields)) {
-        if (SENSITIVE_FIELDS.includes(key.toLowerCase())) {
-            result[key] = REDACTED;
-            continue;
+        const entries: unknown[] = [];
+        for (const [key, value] of input) {
+            if (walk.budget <= 0) {
+                entries.push(TRUNCATED);
+                break;
+            }
+            entries.push([
+                spend(walk, redactValue(key, walk, mode, insideSecret, depth), 2),
+                spend(walk, redactEntry(String(key), value, walk, mode, insideSecret, depth)),
+            ]);
         }
-        // First truncate file data (with parent context), then recursively redact
-        const truncatedValue = truncateFileData(value, key, fields);
-        result[key] = redactEntry(key, truncatedValue, walk, mode, insideSecret, depth);
+        return entries;
+    }
+    // Keys are read one at a time (no copy of the object), so a wide object costs the budget,
+    // not its width: only enumerating its keys is proportional to how many there are.
+    const details =
+        (mode === 'stringify' || mode === 'stringify-error') && input instanceof Error
+            ? {
+                  name: input.name,
+                  message: input.message,
+                  stack: input.stack,
+                  ...(input.cause !== undefined && { cause: input.cause }),
+              }
+            : undefined;
+    const sources = details
+        ? [details, input]
+        : [mode === 'log' && input instanceof Error ? errorFields(input) : input];
+    const result: Record<string, unknown> = {};
+    for (const fields of sources) {
+        for (const key in fields) {
+            if (!Object.hasOwn(fields, key)) continue;
+            if (fields === input && details && Object.hasOwn(details, key)) continue;
+            if (walk.budget <= 0) {
+                result[TRUNCATED] = TRUNCATED;
+                return result;
+            }
+            walk.budget -= key.length + 3;
+            if (SENSITIVE_FIELDS.includes(key.toLowerCase())) {
+                result[key] = REDACTED;
+                continue;
+            }
+            const value: unknown = Reflect.get(fields, key);
+            // A copied toJSON function would be called later by JSON.stringify on the redacted copy,
+            // bypassing the walk entirely.
+            if (key === 'toJSON' && typeof value === 'function') continue;
+            // First truncate file data (with parent context), then recursively redact
+            const truncatedValue = truncateFileData(value, key, fields);
+            const redacted = spend(
+                walk,
+                redactEntry(
+                    key,
+                    truncatedValue,
+                    walk,
+                    details ? 'stringify-error' : mode,
+                    insideSecret,
+                    depth
+                )
+            );
+            if (key === '__proto__') {
+                Object.defineProperty(result, key, {
+                    value: redacted,
+                    enumerable: true,
+                    configurable: true,
+                    writable: true,
+                });
+            } else {
+                result[key] = redacted;
+            }
+        }
     }
     return result;
 }
@@ -389,18 +531,30 @@ function redactEntry(
     insideSecret: boolean,
     depth: number
 ): unknown {
-    if (mode === 'log' && !insideSecret) {
+    if ((mode === 'log' || mode === 'stringify-error') && !insideSecret) {
         if (isSecretMapKey(key) && isPlainObject(value)) {
             return redactValue(value, walk, mode, true, depth);
         }
         if (isSensitiveLogKey(key)) {
             if (typeof value === 'string') return REDACTED;
             if (Array.isArray(value)) {
-                return value.map((item) =>
-                    typeof item === 'string'
-                        ? REDACTED
-                        : redactValue(item, walk, mode, false, depth)
-                );
+                const items: unknown[] = [];
+                for (const item of value) {
+                    if (walk.budget <= 0) {
+                        items.push(TRUNCATED);
+                        break;
+                    }
+                    items.push(
+                        spendArrayItem(
+                            walk,
+                            typeof item === 'string'
+                                ? REDACTED
+                                : redactValue(item, walk, mode, false, depth),
+                            items.length > 0
+                        )
+                    );
+                }
+                return items;
             }
         }
     }
@@ -414,10 +568,39 @@ function isPlainObject(value: unknown): boolean {
 export function redactSensitiveData(input: unknown, seen = new WeakSet<object>()): unknown {
     return redactValue(
         input,
-        { ancestors: seen, memo: new WeakMap(), shared: undefined, remaining: Infinity },
+        {
+            ancestors: seen,
+            memo: new WeakMap(),
+            shared: undefined,
+            remaining: Infinity,
+            budget: Infinity,
+            tooDeep: false,
+        },
         'response',
         false
     );
+}
+
+/**
+ * Redacts a value for safeStringify. With a finite `maxChars`, reading stops after about that
+ * many characters of JSON and an object reached again is written once and then marked [Shared],
+ * so a large or densely linked value costs about the cap: each array item, Map entry and object
+ * key is read only while budget is left, and a string only up to the budget plus its read-ahead.
+ * Enumerating a plain object's keys still takes time proportional to how many it has. Without a
+ * cap the whole value is read, and a shared object is written out in full at every reference.
+ */
+export function redactForStringify(input: unknown, maxChars: number): unknown {
+    const capped = Number.isFinite(maxChars);
+    const walk: Walk = {
+        ancestors: new WeakSet(),
+        memo: capped ? undefined : new WeakMap(),
+        shared: capped ? new WeakSet() : undefined,
+        remaining: Infinity,
+        budget: maxChars,
+        tooDeep: false,
+    };
+    const result = redactValue(input, walk, 'stringify', false);
+    return walk.tooDeep ? TOO_DEEP : result;
 }
 
 // ---- Logs ----
@@ -593,6 +776,8 @@ export function redactLogRecord(
                 memo: undefined,
                 shared: new WeakSet(),
                 remaining: MAX_LOG_NODES,
+                budget: Infinity,
+                tooDeep: false,
             },
             'log',
             false
