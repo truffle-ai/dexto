@@ -1,13 +1,32 @@
+import { createHash } from 'node:crypto';
+import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MissingScopeFailure, type CommandContext } from '../command.js';
 import type { Column } from '../output.js';
 import { applicationCommands } from './applications.js';
 
 const query = vi.hoisted(() => vi.fn());
-vi.mock('./workspace.js', () => ({ queryWorkspaceTool: query }));
+const readResource = vi.hoisted(() => vi.fn());
+const writeFile = vi.hoisted(() => vi.fn());
+vi.mock('./workspace.js', () => ({
+    queryWorkspaceTool: query,
+    readWorkspaceResourceBytes: readResource,
+}));
+vi.mock('node:fs/promises', () => ({ writeFile }));
 
-const [list, get, release, logs, variables, exportPlugin, operations, history, insights, usage] =
-    applicationCommands;
+const [
+    list,
+    get,
+    release,
+    logs,
+    variables,
+    exportPlugin,
+    source,
+    operations,
+    history,
+    insights,
+    usage,
+] = applicationCommands;
 const applicationId = '6f1f3c55-1e7a-4b8e-9d2b-3a1f5a6c7d80';
 const deploymentId = '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11';
 const application = {
@@ -38,7 +57,87 @@ function contextWith(scopes: readonly string[], json = true) {
     return { context, output };
 }
 
-beforeEach(() => query.mockReset());
+beforeEach(() => {
+    query.mockReset();
+    readResource.mockReset();
+    writeFile.mockReset();
+});
+
+const archive = Buffer.from('PK\u0003\u0004retained source');
+const recovered = {
+    applicationId,
+    deploymentId,
+    sourceReleaseId: deploymentId,
+    packageDigest: 'sha256:package',
+    archiveDigest: createHash('sha256').update(archive).digest('hex'),
+    sizeBytes: archive.byteLength,
+    filename: `application-${applicationId}-release-${deploymentId}.zip`,
+    artifactUri: 'artifact://session/account-org/artifact-1',
+    nextAction: 'Materialize this private ZIP into a dedicated workspace directory.',
+};
+const SOURCE_SCOPES = ['applications:read', 'artifacts:read'];
+
+describe('dexto applications source', () => {
+    it('downloads the release source to --out, checked, and prints the tool result with its path', async () => {
+        const { context, output } = contextWith(SOURCE_SCOPES);
+        query.mockResolvedValueOnce(recovered);
+        readResource.mockResolvedValueOnce(archive);
+        await source?.run(context, { positionals: [deploymentId], values: { out: 'orders.zip' } });
+        expect(query).toHaveBeenCalledWith(context, 'dexto_application_source_get', {
+            deploymentId,
+        });
+        expect(readResource).toHaveBeenCalledWith(context, recovered.artifactUri);
+        const out = path.resolve('orders.zip');
+        expect(writeFile).toHaveBeenCalledWith(out, archive, { mode: 0o600 });
+        expect(output.result).toHaveBeenCalledWith({ ...recovered, path: out }, expect.any(String));
+    });
+
+    it("saves to the tool's file name in this directory by default, and tells people where", async () => {
+        const { context, output } = contextWith(SOURCE_SCOPES, false);
+        query.mockResolvedValueOnce({ ...recovered, filename: `../${recovered.filename}` });
+        readResource.mockResolvedValueOnce(archive);
+        await source?.run(context, { positionals: [deploymentId], values: {} });
+        const out = path.resolve(recovered.filename);
+        expect(writeFile).toHaveBeenCalledWith(out, archive, { mode: 0o600 });
+        expect(output.result.mock.calls[0]?.[1]).toBe(
+            `Saved release ${deploymentId}'s source to ${out} (${archive.byteLength} bytes, sha256 ${recovered.archiveDigest}).`
+        );
+    });
+
+    it('saves nothing when the download does not match the archive digest or size', async () => {
+        const { context } = contextWith(SOURCE_SCOPES);
+        for (const bytes of [Buffer.from('PK tampered'), archive.subarray(1)]) {
+            query.mockResolvedValueOnce(recovered);
+            readResource.mockResolvedValueOnce(bytes);
+            await expect(
+                source?.run(context, { positionals: [deploymentId], values: {} })
+            ).rejects.toMatchObject({ kind: 'failed' });
+        }
+        expect(writeFile).not.toHaveBeenCalled();
+    });
+
+    it("passes the tool's refusal through, reading and saving nothing", async () => {
+        const { context } = contextWith(SOURCE_SCOPES);
+        const refusal = new Error('Retained Application source is unavailable.');
+        query.mockRejectedValueOnce(refusal);
+        await expect(
+            source?.run(context, { positionals: [deploymentId], values: {} })
+        ).rejects.toBe(refusal);
+        expect(readResource).not.toHaveBeenCalled();
+        expect(writeFile).not.toHaveBeenCalled();
+    });
+
+    it('asks for artifacts:read as well as applications:read before any call', async () => {
+        const { context } = contextWith(['applications:read']);
+        await expect(
+            source?.run(context, { positionals: [deploymentId], values: {} })
+        ).rejects.toMatchObject({ scopes: ['artifacts:read'] });
+        await expect(source?.run(context, { positionals: [], values: {} })).rejects.toThrow(
+            'deployment_id'
+        );
+        expect(query).not.toHaveBeenCalled();
+    });
+});
 
 describe('dexto applications', () => {
     it('registers the reads, then the writes', () => {
@@ -49,6 +148,7 @@ describe('dexto applications', () => {
             'applications logs',
             'applications variables',
             'applications export-plugin',
+            'applications source',
             'applications operations',
             'applications history',
             'applications insights',
@@ -132,21 +232,29 @@ describe('dexto applications', () => {
         );
     });
 
-    it('lists with the list tool and prints its whole response as JSON', async () => {
+    it('lists with the list tool and prints the releases beside the list as JSON', async () => {
         const { context, output } = contextWith(['applications:read']);
         const value = { applications: [application], deployments: [deployment] };
         query.mockResolvedValueOnce(value);
         await list?.run(context, { positionals: [], values: {} });
         expect(query).toHaveBeenCalledWith(context, 'dexto_applications_list', {});
-        expect(output.record).toHaveBeenCalledWith(value);
-        expect(output.list).not.toHaveBeenCalled();
+        expect(output.list).toHaveBeenCalledTimes(1);
+        expect(output.list).toHaveBeenCalledWith(
+            { data: [application], deployments: [deployment] },
+            expect.any(Array)
+        );
+        expect(output.record).not.toHaveBeenCalled();
     });
 
     it('shows people one table of Applications and one of releases', async () => {
         const { context, output } = contextWith(['applications:read'], false);
         query.mockResolvedValueOnce({ applications: [application], deployments: [deployment] });
         await list?.run(context, { positionals: [], values: {} });
-        expect(output.list).toHaveBeenNthCalledWith(1, { data: [application] }, expect.any(Array));
+        expect(output.list).toHaveBeenNthCalledWith(
+            1,
+            { data: [application], deployments: [deployment] },
+            expect.any(Array)
+        );
         expect(output.list).toHaveBeenNthCalledWith(2, { data: [deployment] }, expect.any(Array));
         query.mockResolvedValueOnce({ applications: [], deployments: [] });
         await list?.run(context, { positionals: [], values: {} });
@@ -229,7 +337,10 @@ describe('dexto applications', () => {
         expect(query).toHaveBeenCalledWith(json.context, 'dexto_application_operations_list', {
             applicationId,
         });
-        expect(json.output.record).toHaveBeenCalledWith(value);
+        expect(json.output.list).toHaveBeenCalledWith(
+            { data: value.operations },
+            expect.any(Array)
+        );
 
         const people = contextWith(['applications:read'], false);
         query.mockResolvedValueOnce(value);
@@ -253,7 +364,7 @@ describe('dexto applications', () => {
             resourceId: applicationId,
             resourceKind: 'project',
         });
-        expect(output.record).toHaveBeenCalledWith(value);
+        expect(output.list).toHaveBeenCalledWith({ data: value.events }, expect.any(Array));
 
         query.mockResolvedValueOnce({ events: [] });
         await history?.run(context, { positionals: [deploymentId], values: { kind: 'release' } });

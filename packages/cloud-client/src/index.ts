@@ -1,7 +1,16 @@
 // A typed client for Dexto's public /v1 API, from the OpenAPI document it serves (DEXTO-2033).
 
-import createClient from 'openapi-fetch';
+import createClient, { type Client } from 'openapi-fetch';
 import type { paths } from './generated/v1.js';
+import { resourceRoutes } from './resource-routes.js';
+import { bindResources, type CloudResources } from './resources.js';
+import { workflows } from './workflows.js';
+
+export { CloudApiError, unwrap } from './errors.js';
+export { CloudWaitTimeoutError, type CloudWaitOptions } from './wait.js';
+export type { CloudOutputSchema } from './workflows.js';
+export type { CloudStreamEvent } from './events.js';
+export type { CloudRequestOptions } from './resources.js';
 
 export type { paths } from './generated/v1.js';
 
@@ -17,7 +26,16 @@ export interface CloudClientOptions {
     readonly fetch?: typeof globalThis.fetch;
 }
 
-export type CloudClient = ReturnType<typeof createClient<paths>>;
+export interface CloudApiKeyOptions {
+    readonly apiKey: string;
+    readonly apiBaseUrl?: string;
+    readonly fetch?: typeof globalThis.fetch;
+}
+
+type Workflows = ReturnType<typeof workflows>;
+export type CloudClient = Client<paths> &
+    Omit<CloudResources<typeof resourceRoutes>, keyof Workflows> &
+    Workflows;
 
 /** `url` without trailing slashes; a loop, not /\/+$/, which is slow on long runs of '/'. */
 function withoutTrailingSlashes(url: string): string {
@@ -26,115 +44,24 @@ function withoutTrailingSlashes(url: string): string {
     return url.slice(0, end);
 }
 
-export function createCloudClient(options: CloudClientOptions): CloudClient {
+export function createCloudClient(options: CloudClientOptions | CloudApiKeyOptions): CloudClient {
+    const apiKeyOptions = 'apiKey' in options;
+    const credential = apiKeyOptions ? options.apiKey : options.token;
+    const project = apiKeyOptions ? null : options.cloudProject;
     const client = createClient<paths>({
-        baseUrl: withoutTrailingSlashes(options.apiBaseUrl),
+        baseUrl: withoutTrailingSlashes(options.apiBaseUrl ?? 'https://api.dexto.ai'),
         ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     });
     client.use({
         async onRequest({ request }) {
-            const token = typeof options.token === 'string' ? options.token : await options.token();
+            const token = typeof credential === 'string' ? credential : await credential();
             request.headers.set('authorization', `Bearer ${token}`);
-            if (options.cloudProject !== null)
-                request.headers.set(DEXTO_CLOUD_PROJECT_HEADER, options.cloudProject);
+            if (project !== null) request.headers.set(DEXTO_CLOUD_PROJECT_HEADER, project);
             return request;
         },
     });
-    return client;
-}
-
-/** A refusal from Dexto, from its `{ error: { code, message, requestId, retryable } }` envelope. */
-export class CloudApiError extends Error {
-    readonly status: number;
-    readonly code: string;
-    readonly requestId: string | null;
-    readonly retryable: boolean;
-    readonly details: unknown;
-    /** How long the response's `Retry-After` asks to wait; null when it names no wait. */
-    readonly retryAfterSeconds: number | null;
-
-    constructor(input: {
-        status: number;
-        code: string;
-        message: string;
-        requestId: string | null;
-        retryable: boolean;
-        details: unknown;
-        retryAfterSeconds: number | null;
-    }) {
-        super(input.message);
-        this.name = 'CloudApiError';
-        this.status = input.status;
-        this.code = input.code;
-        this.requestId = input.requestId;
-        this.retryable = input.retryable;
-        this.details = input.details;
-        this.retryAfterSeconds = input.retryAfterSeconds;
-    }
-}
-
-/** The response's data, or a CloudApiError for Dexto's error envelope. */
-export async function unwrap<Data>(result: {
-    data?: Data;
-    error?: unknown;
-    response: Response;
-}): Promise<Data> {
-    if (result.error === undefined) {
-        if (result.data === undefined) throw errorFor(result.response, null);
-        return result.data;
-    }
-    throw errorFor(result.response, result.error);
-}
-
-function errorFor(response: Response, body: unknown): CloudApiError {
-    const status = response.status;
-    const envelope = readEnvelope(body);
-    return new CloudApiError({
-        status,
-        code: envelope?.code ?? `http_${status}`,
-        message: envelope?.message ?? `Dexto answered HTTP ${status}.`,
-        requestId: envelope?.requestId ?? null,
-        retryable: envelope?.retryable ?? status >= 500,
-        details: envelope?.details,
-        retryAfterSeconds: retryAfterSeconds(response.headers.get('retry-after')),
-    });
-}
-
-/** `Retry-After` as delay-seconds or an HTTP date, in whole seconds from now. */
-function retryAfterSeconds(header: string | null): number | null {
-    if (header === null) return null;
-    const value = header.trim();
-    if (/^\d+$/u.test(value)) return Number(value);
-    // An HTTP date, such as `Wed, 21 Oct 2026 07:28:00 GMT`.
-    if (!/^[A-Za-z]{3}, /u.test(value)) return null;
-    const at = Date.parse(value);
-    if (Number.isNaN(at)) return null;
-    return Math.max(0, Math.ceil((at - Date.now()) / 1000));
-}
-
-function readEnvelope(body: unknown): {
-    code: string;
-    message: string;
-    requestId: string | null;
-    retryable: boolean;
-    details: unknown;
-} | null {
-    if (typeof body !== 'object' || body === null || !('error' in body)) return null;
-    const error: unknown = body.error;
-    if (typeof error !== 'object' || error === null) return null;
-    const field = (name: string): unknown => (name in error ? Reflect.get(error, name) : undefined);
-    const code = field('code');
-    const message = field('message');
-    if (typeof code !== 'string' || typeof message !== 'string') return null;
-    const requestId = field('requestId');
-    const retryable = field('retryable');
-    return {
-        code,
-        message,
-        requestId: typeof requestId === 'string' ? requestId : null,
-        retryable: retryable === true,
-        details: field('details'),
-    };
+    const resources = bindResources(client, resourceRoutes);
+    return Object.assign(client, { ...resources, ...workflows(client, resources) });
 }
 
 type Method = 'get' | 'put' | 'post' | 'patch' | 'delete';
@@ -148,7 +75,7 @@ export type V1Response<
     Path extends keyof paths,
     M extends Method & keyof paths[Path],
 > = paths[Path][M] extends { responses: infer Responses }
-    ? JsonOf<Responses[200 & keyof Responses]> | JsonOf<Responses[201 & keyof Responses]>
+    ? JsonOf<Responses[Extract<keyof Responses, 200 | 201 | 202>]>
     : never;
 
 /** The JSON body a /v1 operation takes, such as `V1Body<'/v1/secrets', 'post'>`. */
