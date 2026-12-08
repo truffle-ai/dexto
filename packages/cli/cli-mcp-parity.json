@@ -57,6 +57,12 @@
         "gpus get": ["dexto_gpu_sandbox_get"],
         "gpus process": ["dexto_gpu_process_get"],
         "gpus logs": ["dexto_gpu_process_logs"],
+        "gpus provision": ["dexto_gpu_sandbox_provision"],
+        "gpus start": ["dexto_gpu_sandbox_start"],
+        "gpus stop": ["dexto_gpu_sandbox_stop"],
+        "gpus delete": ["dexto_gpu_sandbox_delete"],
+        "gpus process start": ["dexto_gpu_process_start"],
+        "gpus process stop": ["dexto_gpu_process_stop"],
         "chat share": ["dexto_chat_share"],
         "chat delete": ["dexto_chat_delete"],
         "marketplace search": ["dexto_marketplace_search"],
@@ -761,36 +767,6 @@
             "tool": "dexto_chat_computer",
             "issue": "DEXTO-3102",
             "reason": "The computer command group (start, exec, stop) follows upstream."
-        },
-        {
-            "tool": "dexto_gpu_process_start",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_process_stop",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_delete",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_provision",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_start",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_stop",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
         },
         {
             "tool": "dexto_site_collections_list",
