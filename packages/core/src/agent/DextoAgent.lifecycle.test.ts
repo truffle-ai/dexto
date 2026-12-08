@@ -233,15 +233,13 @@ describe('DextoAgent Lifecycle Management', () => {
     });
 
     describe('Manual Compaction', () => {
-        test('a manual re-compaction keeps exactly the turns it preserved', async () => {
-            // Manual compaction reads the full history, so its count indexes that history,
-            // while overflow compaction counts over the model history. Both record the first
-            // preserved message, and the model history cuts there.
+        const sessionId = 'test-session';
+
+        function setUpManualCompaction(summary: string) {
             const agent = createTestAgent(mockValidatedConfig);
-            const sessionId = 'test-session';
             const conversation = new InMemoryDextoStores().getStore('conversation');
             vi.mocked(generateText).mockResolvedValue({
-                text: '<session_compaction>Manual summary</session_compaction>',
+                text: `<session_compaction>${summary}</session_compaction>`,
             } as Awaited<ReturnType<typeof generateText>>);
             let nextId = 0;
             const contextManager = {
@@ -297,6 +295,15 @@ describe('DextoAgent Lifecycle Management', () => {
                 const { messages } = await conversation.loadModelHistory({ sessionId });
                 return messages.map((message) => message.id);
             }
+            return { agent, conversation, contextManager, addTurns, modelHistoryIds };
+        }
+
+        test('a manual re-compaction keeps exactly the turns it preserved', async () => {
+            // Manual compaction reads the full history, so its count indexes that history,
+            // while overflow compaction counts over the model history. Both record the first
+            // preserved message, and the model history cuts there.
+            const { agent, conversation, contextManager, addTurns, modelHistoryIds } =
+                setUpManualCompaction('Manual summary');
 
             await agent.start();
             await addTurns(0, 10);
@@ -326,6 +333,68 @@ describe('DextoAgent Lifecycle Management', () => {
                 'Question 19',
                 'Answer 19',
             ]);
+        });
+
+        test('keeps a short chat when its summary would not shrink the context', async () => {
+            // Three short turns: the summary of the first is longer than the turn it replaces.
+            const { agent, conversation, addTurns } = setUpManualCompaction(
+                'The user asked an opening question and got a short answer. '.repeat(5)
+            );
+
+            await agent.start();
+            await addTurns(0, 3);
+            const before = await conversation.listMessages({ sessionId });
+
+            expect(await agent.compactContext(sessionId)).toBeNull();
+            expect(await conversation.listMessages({ sessionId })).toEqual(before);
+        });
+
+        test('counts a pruned tool result as its placeholder when checking the summary shrinks the context', async () => {
+            // The stored tool result is large, but the model sees only its placeholder, so the
+            // summary would grow the model's context.
+            const { agent, conversation, addTurns } = setUpManualCompaction(
+                'The user asked to read a file and the assistant read it. '.repeat(5)
+            );
+            const messages: InternalMessage[] = [
+                { id: 'Question 0', role: 'user', content: [{ type: 'text', text: 'Read it' }] },
+                {
+                    id: 'Call 0',
+                    role: 'assistant',
+                    assistantOutput: { status: 'complete' },
+                    content: [],
+                    toolCalls: [
+                        {
+                            id: 'call-0',
+                            type: 'function',
+                            function: { name: 'read_file', arguments: '{}' },
+                        },
+                    ],
+                },
+                {
+                    id: 'Result 0',
+                    role: 'tool',
+                    toolCallId: 'call-0',
+                    name: 'read_file',
+                    content: [{ type: 'text', text: 'file contents '.repeat(500) }],
+                    compactedAt: 1,
+                },
+                {
+                    id: 'Answer 0',
+                    role: 'assistant',
+                    assistantOutput: { status: 'complete' },
+                    content: [{ type: 'text', text: 'Done' }],
+                },
+            ];
+
+            await agent.start();
+            for (const message of messages) {
+                await conversation.saveMessage({ sessionId, message });
+            }
+            await addTurns(1, 3);
+            const before = await conversation.listMessages({ sessionId });
+
+            expect(await agent.compactContext(sessionId)).toBeNull();
+            expect(await conversation.listMessages({ sessionId })).toEqual(before);
         });
     });
 
