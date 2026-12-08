@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { realpathSync } from 'node:fs';
 import type React from 'react';
 import { LLMErrorCode, type QueuedMessage, type StreamingEvent } from '@dexto/core';
 import type { Message, UIState, SessionState } from '../state/types.js';
@@ -88,9 +89,6 @@ function createSetters({
         promptAddWizard: null,
         autoApproveEdits: false,
         todoExpanded: true,
-        backgroundTasksRunning: 0,
-        backgroundTasksExpanded: false,
-        backgroundTasks: [],
         chatgptRateLimitStatus: null,
         insufficientCredits: null,
         planModeActive: false,
@@ -193,6 +191,70 @@ describe('processStream (reasoning)', () => {
         );
         expect(emit).not.toHaveBeenCalledWith('approval:response', expect.anything());
         expect(approval.get()?.approvalId).toBe('mandatory');
+    });
+
+    it('accepts workspace edits in accept-edits mode and keeps keyed edits outside it asking', async () => {
+        const { setters } = createSetters();
+        const approval = createState<ApprovalRequest | null>(null);
+        const emit = vi.fn();
+        await processStream(
+            eventStream([
+                {
+                    name: 'approval:request',
+                    approvalId: 'workspace-edit',
+                    type: 'tool_approval',
+                    sessionId: 'test-session',
+                    timestamp: new Date(),
+                    metadata: { toolName: 'edit_file', toolCallId: 'call-1', args: {} },
+                },
+                {
+                    name: 'approval:request',
+                    approvalId: 'workspace-keyed-edit',
+                    type: 'tool_approval',
+                    sessionId: 'test-session',
+                    timestamp: new Date(),
+                    metadata: {
+                        toolName: 'write_file',
+                        toolCallId: 'call-3',
+                        args: {},
+                        approvalKey: `directory:${realpathSync(process.cwd())}:operation:write`,
+                    },
+                },
+                {
+                    name: 'approval:request',
+                    approvalId: 'outside-edit',
+                    type: 'tool_approval',
+                    sessionId: 'test-session',
+                    timestamp: new Date(),
+                    metadata: {
+                        toolName: 'edit_file',
+                        toolCallId: 'call-2',
+                        args: {},
+                        approvalKey: 'directory:/outside-dexto-workspace:operation:edit',
+                    },
+                },
+            ]),
+            { ...setters, setApproval: approval.set },
+            {
+                useStreaming: true,
+                autoApproveEditsRef: { current: true },
+                bypassPermissionsRef: { current: false },
+                eventBus: { emit },
+            }
+        );
+        expect(emit).toHaveBeenCalledWith(
+            'approval:response',
+            expect.objectContaining({ approvalId: 'workspace-edit', status: 'approved' })
+        );
+        expect(emit).toHaveBeenCalledWith(
+            'approval:response',
+            expect.objectContaining({ approvalId: 'workspace-keyed-edit', status: 'approved' })
+        );
+        expect(emit).not.toHaveBeenCalledWith(
+            'approval:response',
+            expect.objectContaining({ approvalId: 'outside-edit' })
+        );
+        expect(approval.get()?.approvalId).toBe('outside-edit');
     });
 
     beforeEach(() => {
@@ -538,6 +600,69 @@ describe('processStream (reasoning)', () => {
         expect(assistantMessages[1]?.reasoning).toBeUndefined();
     });
 
+    it('reports a fatal error once when the stream rethrows it', async () => {
+        const { getMessages, setters } = createSetters();
+        const error = new Error('Provider error 500');
+        async function* failing(): AsyncGenerator<StreamingEvent> {
+            yield { name: 'llm:error', sessionId: 'test-session', error };
+            throw new Error('Provider error 500');
+        }
+
+        await processStream(failing(), setters, {
+            useStreaming: true,
+            autoApproveEditsRef: { current: false },
+            bypassPermissionsRef: { current: false },
+            eventBus: { emit: vi.fn() },
+        });
+
+        const faults = getMessages().filter((each) => each.content.includes('Provider error 500'));
+        expect(faults).toHaveLength(1);
+        expect(faults[0]?.systemKind).toBe('fault');
+    });
+
+    it('still reports a stream failure nothing has reported', async () => {
+        const { getMessages, setters } = createSetters();
+        async function* failing(): AsyncGenerator<StreamingEvent> {
+            yield* [];
+            throw new Error('socket closed');
+        }
+
+        await processStream(failing(), setters, {
+            useStreaming: true,
+            autoApproveEditsRef: { current: false },
+            bypassPermissionsRef: { current: false },
+            eventBus: { emit: vi.fn() },
+        });
+
+        expect(getMessages().at(-1)).toMatchObject({
+            content: 'Stream error: socket closed',
+            systemKind: 'fault',
+        });
+    });
+
+    it('clears the compacting indicator when a compaction ends the turn with a fatal error', async () => {
+        const { getUi, setters } = createSetters();
+        setters.setUi((prev) => ({ ...prev, isCompacting: true, isProcessing: true }));
+        const error = Object.assign(
+            new Error('This chat is too long for small-model, and summarizing it to fit failed.'),
+            { code: 'context_compaction_failed' }
+        );
+
+        await processStream(
+            eventStream([{ name: 'llm:error', sessionId: 'test-session', error }]),
+            setters,
+            {
+                useStreaming: true,
+                autoApproveEditsRef: { current: false },
+                bypassPermissionsRef: { current: false },
+                eventBus: { emit: vi.fn() },
+            }
+        );
+
+        expect(getUi().isCompacting).toBe(false);
+        expect(getUi().isProcessing).toBe(false);
+    });
+
     it('shows the billing recovery overlay for insufficient credits', async () => {
         const { getMessages, getUi, setters } = createSetters();
 
@@ -570,7 +695,7 @@ describe('processStream (reasoning)', () => {
         expect(ui.isProcessing).toBe(false);
 
         const latestMessage = getMessages().at(-1);
-        expect(latestMessage?.content).toContain('Out of Dexto Nova credits');
+        expect(latestMessage?.content).toContain('Out of Dexto credits');
         expect(latestMessage?.content).not.toContain('Error:');
     });
 
@@ -627,5 +752,26 @@ describe('processStream (reasoning)', () => {
                 cacheWriteCostUsd: 0,
             })
         );
+    });
+});
+
+describe('processStream (stop)', () => {
+    it('clears the stop state when a cancelled run ends its stream', async () => {
+        const { setters, getUi } = createSetters();
+        // What Escape leaves behind; agent.cancel() then ends the iterator without run:complete.
+        setters.setUi((prev) => ({ ...prev, isProcessing: false, isCancelling: true }));
+
+        await processStream(
+            eventStream([{ name: 'llm:thinking', sessionId: 'test-session' }]),
+            setters,
+            {
+                useStreaming: true,
+                autoApproveEditsRef: { current: false },
+                bypassPermissionsRef: { current: false },
+                eventBus: { emit: vi.fn() },
+            }
+        );
+
+        expect(getUi().isCancelling).toBe(false);
     });
 });

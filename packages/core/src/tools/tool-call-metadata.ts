@@ -3,9 +3,6 @@ import type { JSONSchema7Definition } from 'json-schema';
 import type { JSONSchema7Type } from 'json-schema';
 
 export type ToolCallMetadata = Record<string, unknown> & {
-    runInBackground?: boolean;
-    timeoutMs?: number;
-    notifyOnComplete?: boolean;
     callActivity?: {
         running: string;
         completed: string;
@@ -19,34 +16,18 @@ export type ToolCallMetaWrapper = {
 const META_SCHEMA: JSONSchema7 = {
     type: 'object',
     properties: {
-        runInBackground: {
-            type: 'boolean',
-            description: 'Run the tool in background and return a task ID immediately.',
-        },
-        timeoutMs: {
-            type: 'number',
-            description: 'Optional timeout in milliseconds for background tasks.',
-        },
-        notifyOnComplete: {
-            type: 'boolean',
-            description: 'Notify when the background task completes.',
-        },
         callActivity: {
             type: 'object',
-            description:
-                'Concise action-only descriptions for the tool call. Use present-progressive tense while running and past tense when complete. Write in sentence case without terminal punctuation; do not speculate about the outcome.',
             properties: {
                 running: {
                     type: 'string',
                     maxLength: 120,
-                    description:
-                        'Present-progressive description of the action currently being performed, in concise sentence case without terminal punctuation.',
+                    description: 'e.g. Reading config file',
                 },
                 completed: {
                     type: 'string',
                     maxLength: 120,
-                    description:
-                        'Past-tense description of the action that was performed, in concise sentence case without terminal punctuation.',
+                    description: 'e.g. Read config file',
                 },
             },
             required: ['running', 'completed'],
@@ -182,6 +163,9 @@ function flattenObjectUnionSchema(parameters: JSONSchema7): JSONSchema7 | undefi
 
     return {
         ...(parameters.description === undefined ? {} : { description: parameters.description }),
+        // An alternative's $ref points into the root's definitions, so they move with it.
+        ...(parameters.definitions === undefined ? {} : { definitions: parameters.definitions }),
+        ...(parameters.$defs === undefined ? {} : { $defs: parameters.$defs }),
         type: 'object',
         properties,
         ...(required === undefined ? {} : { required }),

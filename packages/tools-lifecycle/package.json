@@ -1,6 +1,11 @@
 {
     "name": "@dexto/tools-lifecycle",
-    "version": "1.17.0",
+    "version": "1.23.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/truffle-ai/dexto.git",
+        "directory": "packages/tools-lifecycle"
+    },
     "description": "Lifecycle and self-observation tools for Dexto agents",
     "type": "module",
     "main": "./dist/index.js",

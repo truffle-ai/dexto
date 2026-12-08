@@ -33,8 +33,17 @@ vi.mock('../session/title-generator.js', async (importOriginal) => {
     };
 });
 
+// Only the compaction summary call; the rest of the AI SDK is real.
+vi.mock('ai', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('ai')>();
+    return { ...actual, generateText: vi.fn() };
+});
+
+import { generateText, type LanguageModel } from 'ai';
 import { createAgentServices } from '../utils/service-initializer.js';
 import { generateSessionTitle } from '../session/title-generator.js';
+import { ReactiveOverflowCompactionStrategy } from '../context/compaction/strategies/reactive-overflow-compaction.js';
+import type { InternalMessage } from '../context/types.js';
 const mockCreateAgentServices = vi.mocked(createAgentServices);
 const mockGenerateSessionTitle = vi.mocked(generateSessionTitle);
 
@@ -86,7 +95,7 @@ describe('DextoAgent Lifecycle Management', () => {
                 sessionTTL: 3600,
             }),
             permissions: PermissionsConfigSchema.parse({
-                mode: 'auto-approve',
+                mode: 'full-access',
                 timeout: 120000,
             }),
             elicitation: ElicitationConfigSchema.parse({
@@ -169,6 +178,223 @@ describe('DextoAgent Lifecycle Management', () => {
 
             expect(agent.isStarted()).toBe(false);
             expect(agent.isStopped()).toBe(false);
+        });
+    });
+
+    describe('Context Stats', () => {
+        test.each([
+            ['summary-1', true],
+            [null, false],
+        ])(
+            'reports hasSummary from the model history load (summary %s) without the full chat',
+            async (summaryMessageId, hasSummary) => {
+                const agent = createTestAgent(mockValidatedConfig);
+                const modelHistory = {
+                    messages: [],
+                    stats: { returnedMessages: 0, skippedPreSummaryMessages: 4, summaryMessageId },
+                };
+                const contextManager = {
+                    loadModelHistory: vi.fn().mockResolvedValue(modelHistory),
+                    getHistory: vi.fn(),
+                    getMaxInputTokens: vi.fn().mockReturnValue(128000),
+                    getContextTokenEstimate: vi.fn().mockResolvedValue({
+                        estimated: 10,
+                        actual: null,
+                        breakdown: {
+                            systemPrompt: 5,
+                            tools: { total: 0, perTool: [] },
+                            messages: 5,
+                        },
+                        stats: {
+                            originalMessageCount: 4,
+                            filteredMessageCount: 0,
+                            prunedToolCount: 0,
+                        },
+                    }),
+                };
+                mockServices.sessionManager.getSession = vi.fn().mockResolvedValue({
+                    getContextManager: () => contextManager,
+                    getLLMService: () => ({ getEnabledTools: vi.fn().mockResolvedValue({}) }),
+                });
+
+                await agent.start();
+                const stats = await agent.getContextStats('test-session');
+
+                expect(stats.hasSummary).toBe(hasSummary);
+                expect(contextManager.loadModelHistory).toHaveBeenCalledTimes(1);
+                expect(contextManager.getContextTokenEstimate).toHaveBeenCalledWith(
+                    {},
+                    {},
+                    modelHistory
+                );
+                expect(contextManager.getHistory).not.toHaveBeenCalled();
+            }
+        );
+    });
+
+    describe('Manual Compaction', () => {
+        const sessionId = 'test-session';
+
+        function setUpManualCompaction(summary: string) {
+            const agent = createTestAgent(mockValidatedConfig);
+            const conversation = new InMemoryDextoStores().getStore('conversation');
+            vi.mocked(generateText).mockResolvedValue({
+                text: `<session_compaction>${summary}</session_compaction>`,
+            } as Awaited<ReturnType<typeof generateText>>);
+            let nextId = 0;
+            const contextManager = {
+                getHistory: vi.fn(() => conversation.listMessages({ sessionId })),
+                addMessage: (message: InternalMessage) =>
+                    conversation.saveMessage({
+                        sessionId,
+                        message: { ...message, id: message.id ?? `summary-${nextId++}` },
+                    }),
+                resetActualTokenTracking: vi.fn(),
+                getContextTokenEstimate: vi.fn().mockResolvedValue({
+                    estimated: 10,
+                    stats: { filteredMessageCount: 0 },
+                }),
+            };
+            const logger = createLogger({
+                config: LoggerConfigSchema.parse({
+                    level: 'error',
+                    transports: [{ type: 'silent' }],
+                }),
+                agentId: 'test-agent',
+            });
+            mockServices.sessionManager.getSession = vi.fn().mockResolvedValue({
+                logger,
+                getContextManager: () => contextManager,
+                getLLMService: () => ({
+                    getCompactionStrategy: () => new ReactiveOverflowCompactionStrategy({}),
+                    getEnabledTools: vi.fn().mockResolvedValue({}),
+                    getLanguageModel: () => ({ modelId: 'test-model' }) as unknown as LanguageModel,
+                }),
+            });
+            async function addTurns(from: number, to: number) {
+                for (let i = from; i < to; i++) {
+                    for (const [role, text] of [
+                        ['user', `Question ${i}`],
+                        ['assistant', `Answer ${i}`],
+                    ] as const) {
+                        await conversation.saveMessage({
+                            sessionId,
+                            message: {
+                                id: text,
+                                role,
+                                content: [{ type: 'text', text }],
+                                ...(role === 'assistant' && {
+                                    assistantOutput: { status: 'complete' },
+                                }),
+                            } as InternalMessage,
+                        });
+                    }
+                }
+            }
+            async function modelHistoryIds() {
+                const { messages } = await conversation.loadModelHistory({ sessionId });
+                return messages.map((message) => message.id);
+            }
+            return { agent, conversation, contextManager, addTurns, modelHistoryIds };
+        }
+
+        test('a manual re-compaction keeps exactly the turns it preserved', async () => {
+            // Manual compaction reads the full history, so its count indexes that history,
+            // while overflow compaction counts over the model history. Both record the first
+            // preserved message, and the model history cuts there.
+            const { agent, conversation, contextManager, addTurns, modelHistoryIds } =
+                setUpManualCompaction('Manual summary');
+
+            await agent.start();
+            await addTurns(0, 10);
+            await agent.compactContext(sessionId);
+            expect(await modelHistoryIds()).toEqual([
+                'summary-0',
+                'Question 8',
+                'Answer 8',
+                'Question 9',
+                'Answer 9',
+            ]);
+
+            await addTurns(10, 20);
+            await agent.compactContext(sessionId);
+
+            const history = await conversation.listMessages({ sessionId });
+            const summary = history.find((message) => message.id === 'summary-1');
+            expect(summary?.metadata).toMatchObject({
+                isRecompaction: true,
+                firstPreservedMessageId: 'Question 18',
+            });
+            expect(contextManager.getHistory).toHaveBeenCalledTimes(2);
+            expect(await modelHistoryIds()).toEqual([
+                'summary-1',
+                'Question 18',
+                'Answer 18',
+                'Question 19',
+                'Answer 19',
+            ]);
+        });
+
+        test('keeps a short chat when its summary would not shrink the context', async () => {
+            // Three short turns: the summary of the first is longer than the turn it replaces.
+            const { agent, conversation, addTurns } = setUpManualCompaction(
+                'The user asked an opening question and got a short answer. '.repeat(5)
+            );
+
+            await agent.start();
+            await addTurns(0, 3);
+            const before = await conversation.listMessages({ sessionId });
+
+            expect(await agent.compactContext(sessionId)).toBeNull();
+            expect(await conversation.listMessages({ sessionId })).toEqual(before);
+        });
+
+        test('counts a pruned tool result as its placeholder when checking the summary shrinks the context', async () => {
+            // The stored tool result is large, but the model sees only its placeholder, so the
+            // summary would grow the model's context.
+            const { agent, conversation, addTurns } = setUpManualCompaction(
+                'The user asked to read a file and the assistant read it. '.repeat(5)
+            );
+            const messages: InternalMessage[] = [
+                { id: 'Question 0', role: 'user', content: [{ type: 'text', text: 'Read it' }] },
+                {
+                    id: 'Call 0',
+                    role: 'assistant',
+                    assistantOutput: { status: 'complete' },
+                    content: [],
+                    toolCalls: [
+                        {
+                            id: 'call-0',
+                            type: 'function',
+                            function: { name: 'read_file', arguments: '{}' },
+                        },
+                    ],
+                },
+                {
+                    id: 'Result 0',
+                    role: 'tool',
+                    toolCallId: 'call-0',
+                    name: 'read_file',
+                    content: [{ type: 'text', text: 'file contents '.repeat(500) }],
+                    compactedAt: 1,
+                },
+                {
+                    id: 'Answer 0',
+                    role: 'assistant',
+                    assistantOutput: { status: 'complete' },
+                    content: [{ type: 'text', text: 'Done' }],
+                },
+            ];
+
+            await agent.start();
+            for (const message of messages) {
+                await conversation.saveMessage({ sessionId, message });
+            }
+            await addTurns(1, 3);
+            const before = await conversation.listMessages({ sessionId });
+
+            expect(await agent.compactContext(sessionId)).toBeNull();
+            expect(await conversation.listMessages({ sessionId })).toEqual(before);
         });
     });
 
@@ -726,6 +952,34 @@ describe('DextoAgent Lifecycle Management', () => {
             );
         });
 
+        test('deleteSession tells listeners the session is gone, once it is', async () => {
+            const agent = createTestAgent(mockValidatedConfig);
+            mockServices.toolManager.clearSessionAutoApproveTools = vi.fn();
+            mockServices.sessionManager.deleteSession = vi.fn().mockResolvedValue(undefined);
+            await agent.start();
+            const deleted: string[] = [];
+            agent.on('session:deleted', ({ sessionId }) => deleted.push(sessionId));
+
+            await agent.deleteSession('test-session-789');
+
+            expect(deleted).toEqual(['test-session-789']);
+        });
+
+        test('deleteSession tells no one when the delete fails', async () => {
+            const agent = createTestAgent(mockValidatedConfig);
+            mockServices.toolManager.clearSessionAutoApproveTools = vi.fn();
+            mockServices.sessionManager.deleteSession = vi
+                .fn()
+                .mockRejectedValue(new Error('storage down'));
+            await agent.start();
+            const deleted: string[] = [];
+            agent.on('session:deleted', ({ sessionId }) => deleted.push(sessionId));
+
+            await expect(agent.deleteSession('test-session-790')).rejects.toThrow('storage down');
+
+            expect(deleted).toEqual([]);
+        });
+
         test('clearSessionAutoApproveTools should be called before session cleanup', async () => {
             const agent = createTestAgent(mockValidatedConfig);
             const callOrder: string[] = [];
@@ -1026,6 +1280,36 @@ describe('DextoAgent Lifecycle Management', () => {
             await iterator.return?.();
             deferred.resolve();
             await Promise.resolve();
+        });
+
+        test('ends the iterator when session.stream settles without a run:complete event', async () => {
+            const agent = createTestAgent(mockValidatedConfig);
+            const sessionStream = vi.fn().mockResolvedValue({ text: '' });
+            mockServices.sessionManager.getSession = vi.fn().mockResolvedValue({
+                id: 'test-session',
+                stream: sessionStream,
+                isBusy: vi.fn().mockReturnValue(false),
+            });
+
+            await agent.start();
+
+            const cancel = new AbortController();
+            const disconnect = new AbortController();
+            cancel.abort();
+            const drain = async (message: string) => {
+                const events: StreamingEvent[] = [];
+                for await (const event of await agent.stream(message, 'test-session', {
+                    signal: cancel.signal,
+                    disconnectSignal: disconnect.signal,
+                })) {
+                    events.push(event);
+                }
+                return events;
+            };
+
+            await expect(drain('hello')).resolves.toEqual([]);
+            await expect(drain('again')).resolves.toEqual([]);
+            expect(sessionStream).toHaveBeenCalledTimes(2);
         });
 
         test('should reject a new stream after disconnect when the session is still busy', async () => {

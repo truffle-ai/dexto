@@ -8,6 +8,8 @@ The Dexto Agent SDK for building agentic applications programmatically. This pac
 npm install @dexto/core
 ```
 
+Releases are published from GitHub Actions with npm provenance; `npm audit signatures` checks the packages you installed.
+
 ### Optional Dependencies
 
 Some features require additional packages. Install only what you need:
@@ -200,7 +202,7 @@ const agent = new DextoAgent({
   logger,   // provide a per-agent logger instance
   storage,  // provide cache/database/blob implementations
   tools,
-  permissions: { mode: 'auto-approve' }
+  permissions: { mode: 'full-access' }
 });
 await agent.start();
 

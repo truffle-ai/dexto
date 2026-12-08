@@ -195,7 +195,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -247,7 +247,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -263,7 +263,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -292,7 +292,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -309,7 +309,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -327,7 +327,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -351,7 +351,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
             expect(prepared).toEqual(
                 expect.objectContaining({
                     kind: 'ready',
-                    because: 'auto-approve-mode',
+                    because: 'full-access-mode',
                     call: expect.objectContaining({
                         toolName: 'typed',
                         toolCallId: 'call-1',
@@ -379,7 +379,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                         ...mockAllowedToolsProvider,
                         isToolAllowed: vi.fn().mockResolvedValue(providerAllows),
                     },
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [...alwaysAllow] },
                     [
@@ -410,7 +410,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -458,7 +458,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -497,7 +497,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -540,7 +540,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -580,7 +580,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -624,7 +624,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -673,7 +673,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -707,7 +707,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -766,7 +766,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -843,7 +843,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -911,7 +911,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -979,7 +979,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1046,7 +1046,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1108,7 +1108,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1149,7 +1149,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1204,7 +1204,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1275,7 +1275,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1335,7 +1335,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -1372,7 +1372,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1430,7 +1430,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1499,7 +1499,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1535,7 +1535,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1584,7 +1584,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1659,7 +1659,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1718,7 +1718,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1801,7 +1801,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -1836,91 +1836,12 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
             );
         });
 
-        it('emits a background event for prepared calls when background execution is enabled', async () => {
-            const originalEnv = process.env.DEXTO_BACKGROUND_TASKS_ENABLED;
-            process.env.DEXTO_BACKGROUND_TASKS_ENABLED = 'true';
-            try {
-                mockMcpManager.getAllTools = vi.fn().mockResolvedValue({
-                    read_file: {
-                        description: 'Read file',
-                        parameters: {
-                            type: 'object',
-                            properties: { path: { type: 'string' } },
-                            required: ['path'],
-                        },
-                    },
-                });
-                const background = createDeferred<string>();
-                mockMcpManager.executeTool = vi.fn().mockReturnValue(background.promise);
-                const emitSpy = vi.fn();
-                mockAgentEventBus.emit = emitSpy as typeof mockAgentEventBus.emit;
-                const toolManager = createToolManager(
-                    mockMcpManager,
-                    mockApprovalManager,
-                    mockAllowedToolsProvider,
-                    'auto-approve',
-                    mockAgentEventBus,
-                    { alwaysAllow: [] },
-                    [],
-                    mockLogger
-                );
-                const prepared = await toolManager.prepareToolCall({
-                    toolName: 'mcp--read_file',
-                    input: {
-                        path: '/tmp/file.txt',
-                        __meta: {
-                            runInBackground: true,
-                            timeoutMs: 5000,
-                        },
-                    },
-                    toolCallId: 'call-prepared-background',
-                    sessionId: 'session-1',
-                });
-                if (prepared.kind !== 'ready') {
-                    throw new Error('Expected ready prepared call');
-                }
-
-                const response = await toolManager.executePreparedToolCall(prepared.call, {
-                    sessionId: 'session-1',
-                });
-
-                expect(response.result).toEqual({
-                    taskId: 'call-prepared-background',
-                    status: 'running',
-                    description: 'MCP tool read_file',
-                });
-                const backgroundEvent = emitSpy.mock.calls.find(
-                    ([eventName]) => eventName === 'tool:background'
-                );
-                expect(backgroundEvent).toEqual([
-                    'tool:background',
-                    expect.objectContaining({
-                        toolName: 'mcp--read_file',
-                        toolCallId: 'call-prepared-background',
-                        sessionId: 'session-1',
-                        timeoutMs: 5000,
-                        promise: background.promise,
-                    }),
-                ]);
-                background.resolve('background-result');
-                await expect(background.promise).resolves.toBe('background-result');
-            } finally {
-                if (originalEnv === undefined) {
-                    delete process.env.DEXTO_BACKGROUND_TASKS_ENABLED;
-                } else {
-                    process.env.DEXTO_BACKGROUND_TASKS_ENABLED = originalEnv;
-                }
-            }
-        });
-    });
-
-    describe('Contributor Context', () => {
         it('includes session context when a session id is provided', async () => {
             const toolManager = createToolManager(
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -1939,7 +1860,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -1969,7 +1890,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -2011,7 +1932,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -2064,7 +1985,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -2085,7 +2006,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -2109,7 +2030,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -2130,7 +2051,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2168,7 +2089,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2204,7 +2125,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2244,7 +2165,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2313,7 +2234,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2401,7 +2322,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2466,7 +2387,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2500,7 +2421,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2574,7 +2495,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2605,6 +2526,192 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
             expect(execute).not.toHaveBeenCalled();
         });
 
+        it("replays a failed durable execution record's error without running it", async () => {
+            mockMcpManager.getAllTools = vi.fn().mockResolvedValue({});
+            const execute = vi.fn().mockResolvedValue('should not run');
+            const toolExecutionStore = new InMemoryDextoStores().getStore('toolExecutions');
+            const identity = {
+                runId: 'run-1',
+                turnId: 'turn-1',
+                modelStepId: 'step-1',
+                toolCallId: 'call-1',
+            };
+            const executionId = createToolExecutionId(identity);
+            const startedAt = new Date('2026-05-11T00:00:00.000Z');
+            await toolExecutionStore.start({
+                record: {
+                    executionId,
+                    identity,
+                    input: { path: 'snake/index.html' },
+                    toolName: 'write_file',
+                    status: 'running',
+                    startedAt,
+                    updatedAt: startedAt,
+                },
+            });
+            // A host that finds the row left running by an interrupted try fails it with why.
+            await toolExecutionStore.fail({
+                executionId,
+                error: 'Interrupted before its result was persisted. Its effects are unknown.',
+                completedAt: startedAt,
+            });
+            const toolManager = new ToolManager(
+                mockMcpManager,
+                mockApprovalManager,
+                mockAllowedToolsProvider,
+                'full-access',
+                mockAgentEventBus,
+                { alwaysAllow: [] },
+                [
+                    defineTool({
+                        id: 'write_file',
+                        description: 'Write file',
+                        inputSchema: z.object({ path: z.string() }).strict(),
+                        execute,
+                    }),
+                ],
+                mockLogger,
+                createInMemorySessionToolPreferencesStore(mockLogger),
+                toolExecutionStore
+            );
+            toolManager.setToolExecutionContextFactory((baseContext) => baseContext);
+
+            await expect(
+                toolManager.executeTool('write_file', { path: 'snake/index.html' }, 'call-1', {
+                    sessionId: 'session-1',
+                    executionIdentity: identity,
+                })
+            ).rejects.toThrow(
+                `Tool execution already failed: ${executionId}: Interrupted before its result was persisted. Its effects are unknown.`
+            );
+            expect(execute).not.toHaveBeenCalled();
+        });
+
+        it('throws the error of a record failed between its lookup and its start', async () => {
+            mockMcpManager.getAllTools = vi.fn().mockResolvedValue({});
+            const execute = vi.fn().mockResolvedValue('should not run');
+            const toolExecutionStore = new InMemoryDextoStores().getStore('toolExecutions');
+            const identity = {
+                runId: 'run-1',
+                turnId: 'turn-1',
+                modelStepId: 'step-1',
+                toolCallId: 'call-1',
+            };
+            const executionId = createToolExecutionId(identity);
+            const startedAt = new Date('2026-05-11T00:00:00.000Z');
+            const get = toolExecutionStore.get.bind(toolExecutionStore);
+            // Another try fails the record right after this one looked and found none, so the
+            // prepared path's start is the one that meets it.
+            vi.spyOn(toolExecutionStore, 'get').mockImplementationOnce(async (query) => {
+                const record = await get(query);
+                await toolExecutionStore.start({
+                    record: {
+                        executionId,
+                        identity,
+                        input: { path: 'snake/index.html' },
+                        toolName: 'write_file',
+                        status: 'running',
+                        startedAt,
+                        updatedAt: startedAt,
+                    },
+                });
+                await toolExecutionStore.fail({
+                    executionId,
+                    error: 'Interrupted before its result was persisted.',
+                    completedAt: startedAt,
+                });
+                return record;
+            });
+            const toolManager = new ToolManager(
+                mockMcpManager,
+                mockApprovalManager,
+                mockAllowedToolsProvider,
+                'full-access',
+                mockAgentEventBus,
+                { alwaysAllow: [] },
+                [
+                    defineTool({
+                        id: 'write_file',
+                        description: 'Write file',
+                        inputSchema: z.object({ path: z.string() }).strict(),
+                        execute,
+                    }),
+                ],
+                mockLogger,
+                createInMemorySessionToolPreferencesStore(mockLogger),
+                toolExecutionStore
+            );
+            toolManager.setToolExecutionContextFactory((baseContext) => baseContext);
+
+            await expect(
+                toolManager.executeTool('write_file', { path: 'snake/index.html' }, 'call-1', {
+                    sessionId: 'session-1',
+                    executionIdentity: identity,
+                })
+            ).rejects.toThrow(
+                `Tool execution already failed: ${executionId}: Interrupted before its result was persisted.`
+            );
+            expect(toolExecutionStore.get).toHaveBeenCalledTimes(1);
+            expect(execute).not.toHaveBeenCalled();
+        });
+
+        it('says only that a record failed when its error is empty', async () => {
+            mockMcpManager.getAllTools = vi.fn().mockResolvedValue({});
+            const toolExecutionStore = new InMemoryDextoStores().getStore('toolExecutions');
+            const identity = {
+                runId: 'run-1',
+                turnId: 'turn-1',
+                modelStepId: 'step-1',
+                toolCallId: 'call-1',
+            };
+            const executionId = createToolExecutionId(identity);
+            const startedAt = new Date('2026-05-11T00:00:00.000Z');
+            await toolExecutionStore.start({
+                record: {
+                    executionId,
+                    identity,
+                    input: { path: 'snake/index.html' },
+                    toolName: 'write_file',
+                    status: 'running',
+                    startedAt,
+                    updatedAt: startedAt,
+                },
+            });
+            await toolExecutionStore.fail({ executionId, error: '', completedAt: startedAt });
+            const toolManager = new ToolManager(
+                mockMcpManager,
+                mockApprovalManager,
+                mockAllowedToolsProvider,
+                'full-access',
+                mockAgentEventBus,
+                { alwaysAllow: [] },
+                [
+                    defineTool({
+                        id: 'write_file',
+                        description: 'Write file',
+                        inputSchema: z.object({ path: z.string() }).strict(),
+                        execute: vi.fn(),
+                    }),
+                ],
+                mockLogger,
+                createInMemorySessionToolPreferencesStore(mockLogger),
+                toolExecutionStore
+            );
+            toolManager.setToolExecutionContextFactory((baseContext) => baseContext);
+
+            const error = await toolManager
+                .executeTool('write_file', { path: 'snake/index.html' }, 'call-1', {
+                    sessionId: 'session-1',
+                    executionIdentity: identity,
+                })
+                .catch((caught: unknown) => caught);
+
+            expect(error).toBeInstanceOf(Error);
+            expect(error instanceof Error ? error.message : '').toMatch(
+                new RegExp(`Tool execution already failed: ${executionId}$`)
+            );
+        });
+
         it("re-enters a resumable tool's own running execution with the same input", async () => {
             mockMcpManager.getAllTools = vi.fn().mockResolvedValue({});
             const execute = vi.fn().mockResolvedValue('resumed');
@@ -2631,7 +2738,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2677,7 +2784,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2736,7 +2843,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -2810,7 +2917,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [tool],
@@ -2868,7 +2975,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [tool],
@@ -2937,7 +3044,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -2987,7 +3094,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [tool],
@@ -3036,7 +3143,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [tool],
@@ -3080,7 +3187,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [tool],
@@ -3140,7 +3247,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -3229,7 +3336,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [tool],
@@ -3273,7 +3380,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [tool],
@@ -3309,7 +3416,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [tool],
@@ -3354,7 +3461,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [tool],
@@ -3380,7 +3487,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -3406,122 +3513,6 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
             );
         });
 
-        it('should emit background event when runInBackground is set', async () => {
-            const originalEnv = process.env.DEXTO_BACKGROUND_TASKS_ENABLED;
-            process.env.DEXTO_BACKGROUND_TASKS_ENABLED = 'true';
-            try {
-                mockMcpManager.executeTool = vi.fn().mockResolvedValue('result');
-                const emitSpy = vi.fn();
-                mockAgentEventBus.emit = emitSpy as typeof mockAgentEventBus.emit;
-
-                const toolManager = createToolManager(
-                    mockMcpManager,
-                    mockApprovalManager,
-                    mockAllowedToolsProvider,
-                    'auto-approve',
-                    mockAgentEventBus,
-                    { alwaysAllow: [] },
-                    [],
-                    mockLogger
-                );
-
-                const response = await toolManager.executeTool(
-                    'mcp--file_read',
-                    {
-                        path: '/test',
-                        __meta: {
-                            runInBackground: true,
-                        },
-                    },
-                    'call-123',
-                    { sessionId: 'session-1' }
-                );
-
-                const result = response.result as {
-                    taskId?: string;
-                    status?: string;
-                    description?: string;
-                };
-                expect(result.status).toBe('running');
-                expect(result.taskId).toBe('call-123');
-                expect(emitSpy).toHaveBeenCalledWith(
-                    'tool:background',
-                    expect.objectContaining({
-                        toolName: 'mcp--file_read',
-                        toolCallId: 'call-123',
-                        sessionId: 'session-1',
-                    })
-                );
-            } finally {
-                if (originalEnv === undefined) {
-                    delete process.env.DEXTO_BACKGROUND_TASKS_ENABLED;
-                } else {
-                    process.env.DEXTO_BACKGROUND_TASKS_ENABLED = originalEnv;
-                }
-            }
-        });
-
-        it('should ignore runInBackground when background tasks are disabled', async () => {
-            const originalEnv = process.env.DEXTO_BACKGROUND_TASKS_ENABLED;
-            process.env.DEXTO_BACKGROUND_TASKS_ENABLED = 'false';
-            try {
-                mockMcpManager.executeTool = vi.fn().mockResolvedValue('sync-result');
-                const emitSpy = vi.fn();
-                mockAgentEventBus.emit = emitSpy as typeof mockAgentEventBus.emit;
-                const toolExecutionStore = new InMemoryDextoStores().getStore('toolExecutions');
-
-                const toolManager = new ToolManager(
-                    mockMcpManager,
-                    mockApprovalManager,
-                    mockAllowedToolsProvider,
-                    'auto-approve',
-                    mockAgentEventBus,
-                    { alwaysAllow: [] },
-                    [],
-                    mockLogger,
-                    createInMemorySessionToolPreferencesStore(mockLogger),
-                    toolExecutionStore
-                );
-                const executionIdentity = {
-                    runId: 'run-1',
-                    turnId: 'turn-1',
-                    modelStepId: 'step-1',
-                    toolCallId: 'call-123',
-                };
-
-                const response = await toolManager.executeTool(
-                    'mcp--file_read',
-                    {
-                        path: '/test',
-                        __meta: {
-                            runInBackground: true,
-                        },
-                    },
-                    'call-123',
-                    { sessionId: 'session-1', executionIdentity }
-                );
-
-                expect(response.result).toBe('sync-result');
-                expect(emitSpy).not.toHaveBeenCalledWith('tool:background', expect.anything());
-                await expect(
-                    toolExecutionStore.get({
-                        executionId: createToolExecutionId(executionIdentity),
-                    })
-                ).resolves.toEqual(
-                    expect.objectContaining({
-                        status: 'completed',
-                        modelOutput: 'sync-result',
-                    })
-                );
-            } finally {
-                if (originalEnv === undefined) {
-                    delete process.env.DEXTO_BACKGROUND_TASKS_ENABLED;
-                } else {
-                    process.env.DEXTO_BACKGROUND_TASKS_ENABLED = originalEnv;
-                }
-            }
-        });
-
         it('should request approval without sessionId when not provided', async () => {
             mockMcpManager.executeTool = vi.fn().mockResolvedValue('result');
 
@@ -3529,7 +3520,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -3555,7 +3546,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -3601,7 +3592,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -3628,7 +3619,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -3663,7 +3654,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -3691,7 +3682,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -3739,7 +3730,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -3832,7 +3823,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 tools,
@@ -3842,7 +3833,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 tools,
@@ -3872,7 +3863,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -3906,7 +3897,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -3969,7 +3960,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4008,7 +3999,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4033,7 +4024,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4059,7 +4050,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -4100,7 +4091,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [
@@ -4138,7 +4129,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4180,7 +4171,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4228,7 +4219,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4251,7 +4242,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4274,7 +4265,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4299,7 +4290,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4319,7 +4310,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4336,7 +4327,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4359,7 +4350,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4399,7 +4390,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4442,7 +4433,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: ['mcp--filesystem--read_file'] },
                 [],
@@ -4470,7 +4461,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4501,7 +4492,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: ['ask_user'] },
                 [],
@@ -4529,7 +4520,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'auto-approve',
+                'full-access',
                 mockAgentEventBus,
                 { alwaysAllow: [] },
                 [],
@@ -4552,7 +4543,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: ['ask_user'] },
                 [
@@ -4578,7 +4569,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: ['mcp--read_file', 'mcp--list_directory'] },
                 [],
@@ -4622,7 +4613,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                 mockMcpManager,
                 mockApprovalManager,
                 mockAllowedToolsProvider,
-                'manual',
+                'asks-you',
                 mockAgentEventBus,
                 { alwaysAllow: ['mcp--read_file'] },
                 [],
@@ -4653,7 +4644,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -4674,7 +4665,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [
@@ -4700,7 +4691,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -4716,7 +4707,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -4739,7 +4730,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -4773,7 +4764,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -4795,7 +4786,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -4828,7 +4819,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -4885,7 +4876,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -4925,7 +4916,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -4947,7 +4938,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [
@@ -4987,7 +4978,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual', // Manual mode - normally requires approval
+                    'asks-you', // Manual mode - normally requires approval
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -5026,7 +5017,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -5059,7 +5050,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],
@@ -5094,7 +5085,7 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
                     mockMcpManager,
                     mockApprovalManager,
                     mockAllowedToolsProvider,
-                    'manual',
+                    'asks-you',
                     mockAgentEventBus,
                     { alwaysAllow: [] },
                     [],

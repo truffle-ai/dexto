@@ -17,11 +17,7 @@ This package default-exports a typed `DextoImage` (no side effects, no registrie
 
 ## CLI usage
 
-Install the image into the Dexto image store, then reference it from YAML:
-
-```bash
-dexto image install @dexto/image-local
-```
+The Dexto CLI ships with this image; reference it from YAML:
 
 ```yaml
 # agents/my-agent.yml
@@ -47,7 +43,7 @@ tools:
 Notes:
 - Omit `tools:` to use `image.defaults.tools`.
 - Store defaults come from `image.defaults.storage` and are resolved by `storage.createStores(...)`.
-- `filesystem-tools.allowedPaths` defines the static sandbox. In manual mode, attempts to access paths outside the sandbox trigger a directory access approval prompt; if approved, access is granted for the current session or for a single occurrence.
+- `filesystem-tools.allowedPaths` defines the static sandbox. In the Asks you (`asks-you`) mode, attempts to access paths outside the sandbox trigger a directory access approval prompt; if approved, access is granted for the current session or for a single occurrence.
 
 ## App usage (direct import)
 

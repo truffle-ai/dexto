@@ -20,6 +20,7 @@
  * - Flattened: setMessages and setPendingMessages are sibling calls, processed in order
  */
 
+import { realpathSync } from 'node:fs';
 import type React from 'react';
 import type { StreamingEvent, SanitizedToolResult } from '@dexto/core';
 import { createDebugLogger } from '../utils/debugLog.js';
@@ -28,8 +29,9 @@ import type { Message, UIState, ToolStatus } from '../state/types.js';
 import type { ApprovalRequest } from '../components/ApprovalPrompt.js';
 import { generateMessageId } from '../utils/idGenerator.js';
 import { checkForSplit } from '../utils/streamSplitter.js';
-import { formatToolHeader, shouldHideTool } from '../utils/messageFormatting.js';
-import { isAutoApprovableInEditMode } from '../utils/toolUtils.js';
+import { backgroundFailure } from '../utils/tool-step.js';
+import { formatToolHeader } from '../utils/messageFormatting.js';
+import { autoApproves, planApproved } from '../host-rules.js';
 import { captureAnalytics } from '../host/index.js';
 import chalk from 'chalk';
 
@@ -47,6 +49,12 @@ function buildErrorContent(error: unknown, prefix: string): string {
     }
 
     return errorContent;
+}
+
+function isReportedError(error: unknown, reported: ReadonlySet<unknown>): boolean {
+    if (reported.has(error)) return true;
+    if (!(error instanceof Error)) return false;
+    return [...reported].some((each) => each instanceof Error && each.message === error.message);
 }
 
 function getErrorCode(error: unknown): string | null {
@@ -87,10 +95,10 @@ function extractInsufficientCreditsBalance(error: unknown): number | null {
 
 function buildInsufficientCreditsContent(balance: number | null): string {
     if (balance === null) {
-        return 'Out of Dexto Nova credits.\nUse the billing prompt to top up and retry your request.';
+        return 'Out of Dexto credits.\nUse the billing prompt to top up and retry your request.';
     }
 
-    return `Out of Dexto Nova credits. Current balance: $${balance.toFixed(2)}.\nUse the billing prompt to top up and retry your request.`;
+    return `Out of Dexto credits. Current balance: $${balance.toFixed(2)}.\nUse the billing prompt to top up and retry your request.`;
 }
 
 /**
@@ -212,6 +220,7 @@ export async function processStream(
     // Link approval IDs to tool call IDs so we can finalize tool UI when an approval
     // is cancelled/denied (otherwise tool messages can remain stuck in "Waiting...").
     const approvalIdToToolCallId = new Map<string, string>();
+    const reportedErrors = new Set<unknown>();
 
     // Track streaming state (synchronous, not React state)
     const state: StreamState = {
@@ -747,9 +756,6 @@ export async function processStream(
                 }
 
                 case 'llm:tool-call': {
-                    if (shouldHideTool(event.toolName)) {
-                        break;
-                    }
                     debug.log('TOOL-CALL: state check', {
                         toolName: event.toolName,
                         hasMessageId: !!state.messageId,
@@ -855,7 +861,7 @@ export async function processStream(
                         : generateMessageId('tool');
 
                     // Format tool header using shared utility
-                    const { header: toolContent } = formatToolHeader({
+                    const { header: toolContent, argsFormatted: toolArgs } = formatToolHeader({
                         toolName: event.toolName,
                         args: (event.args as Record<string, unknown>) || {},
                         ...(event.presentationSnapshot !== undefined && {
@@ -882,6 +888,8 @@ export async function processStream(
                         role: 'tool',
                         content: finalToolContent,
                         timestamp: new Date(),
+                        toolName: event.toolName,
+                        toolArgs,
                         toolStatus: 'pending',
                     });
 
@@ -895,9 +903,6 @@ export async function processStream(
                 }
 
                 case 'llm:tool-result': {
-                    if (shouldHideTool(event.toolName)) {
-                        break;
-                    }
                     // Extract structured display data and content from sanitized result
                     const sanitized = event.sanitized as SanitizedToolResult | undefined;
                     const toolDisplayData = sanitized?.meta?.display;
@@ -952,28 +957,22 @@ export async function processStream(
                             toolResult: resultPreview,
                             toolStatus: 'finished',
                             isError: !event.success,
+                            ...backgroundFailure(event.toolName, event.rawResult),
+                            ...(!event.success &&
+                                event.error !== undefined && { toolFailureText: event.error }),
                             ...(toolDisplayData && { toolDisplayData }),
                             ...(toolContent && { toolContent }),
                         });
                     }
 
                     // Handle plan_review tool results - update UI state when plan is approved
-                    if (event.toolName === 'plan_review' && event.success !== false) {
-                        try {
-                            const planReviewResult = event.rawResult as {
-                                approved?: boolean;
-                            } | null;
-                            if (planReviewResult?.approved) {
-                                // User approved the plan - disable plan mode
-                                setUi((prev) => ({
-                                    ...prev,
-                                    planModeActive: false,
-                                    planModeInitialized: false,
-                                }));
-                            }
-                        } catch {
-                            // Silently ignore parsing errors - plan mode state remains unchanged
-                        }
+                    if (planApproved(event.toolName, event.success, event.rawResult)) {
+                        // User approved the plan - disable plan mode
+                        setUi((prev) => ({
+                            ...prev,
+                            planModeActive: false,
+                            planModeInitialized: false,
+                        }));
                     }
 
                     // Track tool result analytics
@@ -987,6 +986,7 @@ export async function processStream(
                 }
 
                 case 'llm:error': {
+                    reportedErrors.add(event.error);
                     const insufficientCredits =
                         getErrorCode(event.error) === LLMErrorCode.INSUFFICIENT_CREDITS;
                     const insufficientCreditsBalance = insufficientCredits
@@ -1004,6 +1004,7 @@ export async function processStream(
                             role: 'system',
                             content: errorContent,
                             timestamp: new Date(),
+                            systemKind: 'fault',
                         },
                     ]);
 
@@ -1020,11 +1021,13 @@ export async function processStream(
                         // Clear any remaining pending messages
                         clearPending();
 
+                        // A turn that ended is not compacting, even when compaction ended it.
                         setUi((prev) => ({
                             ...prev,
                             isProcessing: false,
                             isCancelling: false,
                             isThinking: false,
+                            isCompacting: false,
                             ...(insufficientCredits
                                 ? {
                                       activeOverlay: 'insufficient-credits' as const,
@@ -1173,12 +1176,7 @@ export async function processStream(
                     const autoApproveEdits = options.autoApproveEditsRef.current;
                     const { eventBus } = options;
 
-                    if (
-                        bypassPermissions &&
-                        event.autoApproval !== 'disallowed' &&
-                        (event.type === ApprovalTypeEnum.TOOL_APPROVAL ||
-                            event.type === ApprovalTypeEnum.COMMAND_APPROVAL)
-                    ) {
+                    if (bypassPermissions && autoApproves(event, { kind: 'full-access' })) {
                         if (event.type === ApprovalTypeEnum.TOOL_APPROVAL) {
                             const { toolName } = event.metadata;
                             if (toolName === 'plan_create' || toolName === 'plan_review') {
@@ -1202,23 +1200,20 @@ export async function processStream(
 
                     if (
                         autoApproveEdits &&
-                        event.autoApproval !== 'disallowed' &&
-                        event.type === ApprovalTypeEnum.TOOL_APPROVAL
+                        autoApproves(event, {
+                            kind: 'accept-edits',
+                            workspace: () => realpathSync(process.cwd()),
+                        })
                     ) {
-                        // Type is narrowed - metadata is now ToolApprovalMetadata
-                        const { toolName, approvalKey } = event.metadata;
-
-                        if (approvalKey === undefined && isAutoApprovableInEditMode(toolName)) {
-                            // Auto-approve immediately - emit response and let tool:running handle status
-                            eventBus.emit('approval:response', {
-                                approvalId: event.approvalId,
-                                status: ApprovalStatus.APPROVED,
-                                sessionId: event.sessionId,
-                                hostRuntime: event.hostRuntime,
-                                data: {},
-                            });
-                            break;
-                        }
+                        // Auto-approve immediately - emit response and let tool:running handle status
+                        eventBus.emit('approval:response', {
+                            approvalId: event.approvalId,
+                            status: ApprovalStatus.APPROVED,
+                            sessionId: event.sessionId,
+                            hostRuntime: event.hostRuntime,
+                            data: {},
+                        });
+                        break;
                     }
 
                     // Manual approval needed - update tool status to 'pending_approval'
@@ -1294,6 +1289,8 @@ export async function processStream(
                                 toolStatus: 'finished',
                                 toolResult: 'Cancelled',
                                 isError: true,
+                                toolOutcome:
+                                    event.status === ApprovalStatus.DENIED ? 'denied' : 'cancelled',
                             });
                         }
                     }
@@ -1432,6 +1429,10 @@ export async function processStream(
                     break;
             }
         }
+
+        // agent.cancel() ends the iterator without run:complete, so clear the stop that
+        // Escape started here. Only isCancelling: a new run may already be processing.
+        setUi((prev) => (prev.isCancelling ? { ...prev, isCancelling: false } : prev));
     } catch (error) {
         // Handle iterator errors (e.g., aborted)
         if (error instanceof Error && error.name === 'AbortError') {
@@ -1447,17 +1448,21 @@ export async function processStream(
             // Unexpected error, show to user
             clearPending();
 
-            const errorContent = buildErrorContent(error, 'Stream error: ');
+            // The stream rethrows a fatal llm:error it has already reported.
+            if (!isReportedError(error, reportedErrors)) {
+                const errorContent = buildErrorContent(error, 'Stream error: ');
 
-            setMessages((prev) => [
-                ...prev,
-                {
-                    id: generateMessageId('error'),
-                    role: 'system',
-                    content: errorContent,
-                    timestamp: new Date(),
-                },
-            ]);
+                setMessages((prev) => [
+                    ...prev,
+                    {
+                        id: generateMessageId('error'),
+                        role: 'system',
+                        content: errorContent,
+                        timestamp: new Date(),
+                        systemKind: 'fault',
+                    },
+                ]);
+            }
             setUi((prev) => ({
                 ...prev,
                 isProcessing: false,

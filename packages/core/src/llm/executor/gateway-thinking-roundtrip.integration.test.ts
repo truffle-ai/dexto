@@ -349,9 +349,25 @@ describe('gateway thinking round-trip in a tool loop', () => {
         expect(toolCallingAssistantMessage(requests).reasoning_details).toEqual([first, second]);
     });
 
-    it('sends no reasoning details back for a non-Anthropic model', async () => {
+    it('keeps adjacent signed thinking blocks separate on the Dexto gateway', async () => {
+        const first = { ...SIGNED_EMPTY_THINKING, text: 'first', signature: 'sig-1', index: 0 };
+        const second = { ...SIGNED_EMPTY_THINKING, text: 'second', signature: 'sig-2', index: 1 };
+        const requests = await runToolLoop(
+            'dexto-nova',
+            'anthropic/claude-opus-4.5',
+            ['call-1'],
+            [[first], [second]]
+        );
+
+        expect(toolCallingAssistantMessage(requests).reasoning_details).toEqual([first, second]);
+    });
+
+    it('sends a non-Anthropic model its reasoning details back unchanged', async () => {
         const requests = await runToolLoop('dexto-nova', 'openai/gpt-5', ['call-1']);
 
-        expect(toolCallingAssistantMessage(requests).reasoning_details).toBeUndefined();
+        expect(toolCallingAssistantMessage(requests).reasoning_details).toEqual([
+            SIGNED_EMPTY_THINKING,
+            REDACTED_THINKING,
+        ]);
     });
 });

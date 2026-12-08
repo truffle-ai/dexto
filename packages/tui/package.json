@@ -1,6 +1,11 @@
 {
     "name": "@dexto/tui",
-    "version": "1.17.0",
+    "version": "1.23.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/truffle-ai/dexto.git",
+        "directory": "packages/tui"
+    },
     "description": "Interactive terminal UI for Dexto CLI",
     "type": "module",
     "main": "./dist/index.js",
@@ -9,6 +14,22 @@
         ".": {
             "types": "./dist/index.d.ts",
             "import": "./dist/index.js"
+        },
+        "./host-rules": {
+            "types": "./dist/host-rules.d.ts",
+            "import": "./dist/host-rules.js"
+        },
+        "./tool-step": {
+            "types": "./dist/utils/tool-step.d.ts",
+            "import": "./dist/utils/tool-step.js"
+        },
+        "./signal-text": {
+            "types": "./dist/signal/text.d.ts",
+            "import": "./dist/signal/text.js"
+        },
+        "./signal-harness": {
+            "types": "./dist/signal/harness.d.ts",
+            "import": "./dist/signal/harness.js"
         }
     },
     "files": [

@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { APICallError } from 'ai';
+import { APICallError, streamText, type LanguageModel } from 'ai';
 import { context, trace } from '@opentelemetry/api';
 import { AsyncHooksContextManager } from '@opentelemetry/context-async-hooks';
 import {
@@ -721,6 +721,156 @@ describe('StreamProcessor', () => {
             ]);
         });
 
+        test('keeps the gateway reasoning items on dexto-nova tool calls, without the [REDACTED] placeholder', async () => {
+            const mocks = createMocks();
+            const config: StreamProcessorConfig = { ...mocks.config, provider: 'dexto-nova' };
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                config,
+                mocks.logger,
+                true
+            );
+            const encrypted = {
+                type: 'reasoning.encrypted',
+                id: 'rs_1',
+                data: 'enc-1',
+                format: 'openai-responses-v1',
+                index: 0,
+            };
+
+            const events = [
+                { type: 'reasoning-start', id: 'r1' },
+                { type: 'reasoning-delta', id: 'r1', text: 'Checking the weather' },
+                // The OpenRouter client's text for an encrypted detail.
+                {
+                    type: 'reasoning-delta',
+                    id: 'r1',
+                    text: '[REDACTED]',
+                    providerMetadata: { openrouter: { reasoning_details: [encrypted] } },
+                },
+                {
+                    type: 'tool-call',
+                    toolCallId: 'call-1',
+                    toolName: 'test_tool',
+                    input: { arg: 'value' },
+                    providerMetadata: { openrouter: { reasoning_details: [encrypted] } },
+                },
+                {
+                    type: 'tool-call',
+                    toolCallId: 'call-2',
+                    toolName: 'test_tool',
+                    input: { arg: 'other' },
+                    providerMetadata: { openrouter: { reasoning_details: [] } },
+                },
+                {
+                    type: 'finish',
+                    finishReason: 'tool-calls',
+                    totalUsage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+                },
+            ];
+
+            await processor.process(() => createMockStream(events) as never);
+
+            expect(mocks.contextManager.addToolCall).toHaveBeenNthCalledWith(1, 'msg-1', {
+                id: 'call-1',
+                type: 'function',
+                function: { name: 'test_tool', arguments: JSON.stringify({ arg: 'value' }) },
+                providerOptions: { openrouter: { reasoning_details: [encrypted] } },
+            });
+            expect(mocks.contextManager.addToolCall).toHaveBeenNthCalledWith(2, 'msg-1', {
+                id: 'call-2',
+                type: 'function',
+                function: { name: 'test_tool', arguments: JSON.stringify({ arg: 'other' }) },
+            });
+            const responseEvent = mocks.emittedEvents.find((e) => e.name === 'llm:response');
+            expect((responseEvent?.payload as { reasoning: string }).reasoning).toBe(
+                'Checking the weather'
+            );
+        });
+
+        test("stores a step's gateway reasoning items once, not on every parallel tool call", async () => {
+            const mocks = createMocks();
+            const config: StreamProcessorConfig = { ...mocks.config, provider: 'dexto-nova' };
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                config,
+                mocks.logger,
+                true
+            );
+            const first = { type: 'reasoning.encrypted', id: 'rs_1', data: 'enc-1' };
+            const second = { type: 'reasoning.encrypted', id: 'rs_2', data: 'enc-2' };
+            // The OpenRouter client gives each tool call every reasoning item of the step so far.
+            const toolCall = (id: string, details: unknown[]) => ({
+                type: 'tool-call',
+                toolCallId: id,
+                toolName: 'test_tool',
+                input: { id },
+                providerMetadata: { openrouter: { reasoning_details: details } },
+            });
+            const events = [
+                toolCall('call-1', [first]),
+                toolCall('call-2', [first]),
+                toolCall('call-3', [first, second]),
+                {
+                    type: 'finish',
+                    finishReason: 'tool-calls',
+                    totalUsage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+                },
+            ];
+
+            await processor.process(() => createMockStream(events) as never);
+
+            const stored = vi
+                .mocked(mocks.contextManager.addToolCall)
+                .mock.calls.map(([, call]) => call.providerOptions);
+            // The client joins the parts' copies into the next request, so each item goes once.
+            expect(stored).toEqual([
+                { openrouter: { reasoning_details: [first] } },
+                undefined,
+                { openrouter: { reasoning_details: [second] } },
+            ]);
+        });
+
+        test('keeps no tool call metadata for OpenAI, whose Responses item ids break follow-ups', async () => {
+            const mocks = createMocks();
+            const config: StreamProcessorConfig = { ...mocks.config, provider: 'openai' };
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                config,
+                mocks.logger,
+                true
+            );
+
+            const events = [
+                {
+                    type: 'tool-call',
+                    toolCallId: 'call-1',
+                    toolName: 'test_tool',
+                    input: {},
+                    providerMetadata: { openai: { itemId: 'fc_1' } },
+                },
+                {
+                    type: 'finish',
+                    finishReason: 'tool-calls',
+                    totalUsage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+                },
+            ];
+
+            await processor.process(() => createMockStream(events) as never);
+
+            expect(mocks.contextManager.addToolCall).toHaveBeenCalledWith('msg-1', {
+                id: 'call-1',
+                type: 'function',
+                function: { name: 'test_tool', arguments: '{}' },
+            });
+        });
+
         test('persists tool call to context without emitting UI tool-call event', async () => {
             // TurnExecutor emits llm:tool-call after preparation so the UI receives
             // normalized presentation metadata before approval handling starts.
@@ -1313,6 +1463,191 @@ describe('StreamProcessor', () => {
             expect(
                 (responseEvent?.payload as { estimatedCost?: number } | undefined)?.estimatedCost
             ).toBeGreaterThan(0);
+        });
+
+        test('keeps a provider call id on the exact assistant message and response', async () => {
+            const mocks = createMocks();
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                mocks.config,
+                mocks.logger,
+                true
+            );
+            const events = [
+                { type: 'start-step' },
+                { type: 'text-delta', text: 'Final response' },
+                {
+                    type: 'finish-step',
+                    usage: {
+                        inputTokens: 100,
+                        outputTokens: 50,
+                        totalTokens: 150,
+                        requestId: 'llm_exact_call',
+                    },
+                },
+                {
+                    type: 'finish',
+                    finishReason: 'stop',
+                    totalUsage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 },
+                },
+            ];
+
+            await processor.process(() => createMockStream(events) as never);
+
+            expect(mocks.contextManager.updateAssistantMessage).toHaveBeenCalledWith(
+                'msg-1',
+                expect.objectContaining({ requestId: 'llm_exact_call' })
+            );
+            const responseEvent = mocks.emittedEvents.find((e) => e.name === 'llm:response');
+            expect(responseEvent?.payload).toMatchObject({
+                messageId: 'msg-1',
+                requestId: 'llm_exact_call',
+            });
+        });
+
+        test('preserves a call id through a real AI SDK stream', async () => {
+            const mocks = createMocks();
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                mocks.config,
+                mocks.logger,
+                true
+            );
+            const usage = {
+                inputTokens: 100,
+                outputTokens: 50,
+                totalTokens: 150,
+                requestId: 'call-123',
+            };
+            const model: Exclude<LanguageModel, string> = {
+                specificationVersion: 'v2',
+                provider: 'test',
+                modelId: 'test-model',
+                supportedUrls: {},
+                doGenerate() {
+                    throw new Error('Unexpected generate call.');
+                },
+                doStream() {
+                    return Promise.resolve({
+                        stream: new globalThis.ReadableStream({
+                            start(controller) {
+                                controller.enqueue({ type: 'stream-start', warnings: [] });
+                                controller.enqueue({ type: 'text-start', id: 'text' });
+                                controller.enqueue({
+                                    type: 'text-delta',
+                                    id: 'text',
+                                    delta: 'Reply',
+                                });
+                                controller.enqueue({ type: 'text-end', id: 'text' });
+                                controller.enqueue({ type: 'finish', finishReason: 'stop', usage });
+                                controller.close();
+                            },
+                        }),
+                    });
+                },
+            };
+
+            await processor.process(() => streamText({ model, prompt: 'hello' }) as never);
+
+            expect(mocks.contextManager.updateAssistantMessage).toHaveBeenCalledWith(
+                'msg-1',
+                expect.objectContaining({ requestId: 'call-123' })
+            );
+            const responseEvent = mocks.emittedEvents.find((e) => e.name === 'llm:response');
+            expect(responseEvent?.payload).toMatchObject({
+                messageId: 'msg-1',
+                requestId: 'call-123',
+            });
+        });
+
+        test('does not assign one call id to a response containing multiple model steps', async () => {
+            const mocks = createMocks();
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                mocks.config,
+                mocks.logger,
+                true
+            );
+            const events = [
+                { type: 'start-step' },
+                { type: 'text-delta', text: 'Final response' },
+                {
+                    type: 'finish-step',
+                    usage: {
+                        inputTokens: 10,
+                        outputTokens: 2,
+                        totalTokens: 12,
+                        requestId: 'first',
+                    },
+                },
+                { type: 'start-step' },
+                {
+                    type: 'finish-step',
+                    usage: {
+                        inputTokens: 10,
+                        outputTokens: 2,
+                        totalTokens: 12,
+                        requestId: 'second',
+                    },
+                },
+                {
+                    type: 'finish',
+                    finishReason: 'stop',
+                    totalUsage: { inputTokens: 20, outputTokens: 4, totalTokens: 24 },
+                },
+            ];
+
+            await processor.process(() => createMockStream(events) as never);
+
+            expect(mocks.contextManager.updateAssistantMessage).not.toHaveBeenCalledWith(
+                'msg-1',
+                expect.objectContaining({ requestId: expect.any(String) })
+            );
+            const responseEvent = mocks.emittedEvents.find((e) => e.name === 'llm:response');
+            expect(responseEvent?.payload).not.toHaveProperty('requestId');
+        });
+
+        test('does not attach an earlier call id when another model step starts', async () => {
+            const mocks = createMocks();
+            const processor = new StreamProcessor(
+                mocks.contextManager,
+                mocks.eventBus,
+                mocks.abortController.signal,
+                mocks.config,
+                mocks.logger,
+                true
+            );
+            const events = [
+                { type: 'start-step' },
+                { type: 'text-delta', text: 'First step' },
+                {
+                    type: 'finish-step',
+                    usage: {
+                        inputTokens: 10,
+                        outputTokens: 2,
+                        totalTokens: 12,
+                        requestId: 'first',
+                    },
+                },
+                { type: 'start-step' },
+                { type: 'text-delta', text: 'Second step' },
+                {
+                    type: 'finish',
+                    finishReason: 'stop',
+                    totalUsage: { inputTokens: 10, outputTokens: 2, totalTokens: 12 },
+                },
+            ];
+
+            await processor.process(() => createMockStream(events) as never);
+
+            const responseEvent = mocks.emittedEvents.find((e) => e.name === 'llm:response');
+            expect(responseEvent?.payload).not.toHaveProperty('requestId');
         });
 
         test('tags response usage with configured usage scope id', async () => {

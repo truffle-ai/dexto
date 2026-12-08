@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { MCPManager } from '../mcp/manager.js';
-import type { ToolPolicies } from './schemas.js';
+import type { PermissionsMode, ToolPolicies } from './schemas.js';
 import {
     ToolSet,
     ToolExecutionContext,
@@ -63,7 +63,6 @@ import {
     wrapToolParametersSchema,
     type ToolCallMetadata,
 } from './tool-call-metadata.js';
-import { isBackgroundTasksEnabled } from '../utils/env.js';
 import type {
     DynamicContributorContext,
     DynamicContributorContextFactory,
@@ -167,6 +166,13 @@ export type PrepareToolCallInput = {
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+/** Why a replayed call fails: its execution record already failed, with that record's error. */
+function alreadyFailedReason(executionId: string, error: string): string {
+    const prefix = `Tool execution already failed: ${executionId}`;
+    return error === '' ? prefix : `${prefix}: ${error}`;
+}
+
 /**
  * Unified Tool Manager - Single interface for all tool operations
  *
@@ -207,7 +213,7 @@ export class ToolManager {
     private coreTools: Tool[] = [];
     private approvalManager: ApprovalManager;
     private allowedToolsProvider: AllowedToolsProvider;
-    private approvalMode: 'manual' | 'auto-approve';
+    private approvalMode: PermissionsMode;
     private agentEventBus: AgentEventBus;
     private toolPolicies: ToolPolicies | undefined;
     private toolExecutionContextFactory: ToolExecutionContextFactory;
@@ -266,7 +272,7 @@ export class ToolManager {
         mcpManager: MCPManager,
         approvalManager: ApprovalManager,
         allowedToolsProvider: AllowedToolsProvider,
-        approvalMode: 'manual' | 'auto-approve',
+        approvalMode: PermissionsMode,
         agentEventBus: AgentEventBus,
         toolPolicies: ToolPolicies,
         tools: Tool[],
@@ -953,10 +959,10 @@ export class ToolManager {
         if (needsApproval === false || needsApproval === null) {
             return 'never';
         }
-        // Auto-approve settles every call except one whose tool asks afresh, which a function
+        // Full access settles every call except one whose tool asks afresh, which a function
         // decides per call.
         if (
-            this.approvalMode === 'auto-approve' &&
+            this.approvalMode === 'full-access' &&
             typeof needsApproval !== 'function' &&
             typeof needsApproval !== 'object'
         ) {
@@ -968,7 +974,7 @@ export class ToolManager {
     private prefixMcpToolDescriptor(descriptor: MCPToolDescriptor): ToolDescriptor {
         return {
             ...descriptor,
-            approval: this.approvalMode === 'auto-approve' ? 'never' : 'possible',
+            approval: this.approvalMode === 'full-access' ? 'never' : 'possible',
             name: `${ToolManager.MCP_TOOL_PREFIX}${descriptor.name}`,
             description: `${descriptor.description || 'No description provided'} (via MCP servers)`,
         };
@@ -1727,15 +1733,6 @@ export class ToolManager {
         call: ExecutableToolCall,
         invocation: ToolExecutionInvocation | undefined
     ): Promise<ToolExecutionResult | undefined> {
-        const { sessionId } = this.resolveToolExecutionInvocation(invocation);
-        if (
-            isBackgroundTasksEnabled() &&
-            call.meta?.runInBackground === true &&
-            sessionId !== undefined
-        ) {
-            return undefined;
-        }
-
         const identity = this.resolveToolExecutionIdentity(
             invocation ?? {},
             call.toolCallId,
@@ -1767,7 +1764,7 @@ export class ToolManager {
         if (record.status === 'failed') {
             throw ToolError.executionFailed(
                 call.toolName,
-                `Tool execution already failed: ${executionId}`
+                alreadyFailedReason(executionId, record.error)
             );
         }
         if (this.resumesRunningExecution(call, record.status)) {
@@ -1911,17 +1908,11 @@ export class ToolManager {
     ): Promise<ToolExecutionResult> {
         const { sessionId, abortSignal, runContext, hostRuntime } =
             this.resolveToolExecutionInvocation(invocation);
-        const durableIdentity = this.resolveToolExecutionIdentity(
+        const executionIdentity = this.resolveToolExecutionIdentity(
             invocation ?? {},
             call.toolCallId,
             call.parentToolCallId
         );
-        const backgroundTasksEnabled = isBackgroundTasksEnabled();
-        const willRunInBackground =
-            backgroundTasksEnabled &&
-            call.meta?.runInBackground === true &&
-            sessionId !== undefined;
-        const executionIdentity = willRunInBackground ? undefined : durableIdentity;
         const executionId =
             executionIdentity === undefined ? undefined : createToolExecutionId(executionIdentity);
         let toolArgs = call.input;
@@ -1964,7 +1955,7 @@ export class ToolManager {
                     if (options?.throwOnError === true) {
                         throw ToolError.executionFailed(
                             call.toolName,
-                            `Tool execution already failed: ${executionId}`
+                            alreadyFailedReason(executionId, started.record.error)
                         );
                     }
                     return this.createFailedPreparedToolResult(call, started.record.error);
@@ -2034,17 +2025,6 @@ export class ToolManager {
 
             let result: unknown;
 
-            const registerBackgroundTask = (promise: Promise<unknown>, description: string) => {
-                return {
-                    result: {
-                        taskId: call.toolCallId,
-                        status: 'running' as const,
-                        description,
-                    },
-                    promise,
-                };
-            };
-
             if (call.identity.type === 'mcp') {
                 const actualToolName = call.toolName.substring(ToolManager.MCP_TOOL_PREFIX.length);
                 if (actualToolName.length === 0) {
@@ -2063,82 +2043,16 @@ export class ToolManager {
                               sessionId,
                               runContext
                           );
-                if (call.meta?.runInBackground === true && !backgroundTasksEnabled) {
-                    this.logger.debug(
-                        'Background tool execution disabled; running synchronously instead.',
-                        { toolName: call.toolName }
-                    );
-                }
-                if (willRunInBackground) {
-                    const backgroundSessionId = sessionId;
-                    const { result: backgroundResult, promise } = registerBackgroundTask(
-                        executeMcpTool(),
-                        `MCP tool ${actualToolName}`
-                    );
-                    this.agentEventBus.emit('tool:background', {
-                        toolName: call.toolName,
-                        toolCallId: backgroundResult.taskId,
-                        sessionId: backgroundSessionId,
-                        description: backgroundResult.description,
-                        promise,
-                        ...(hostRuntime !== undefined && { hostRuntime }),
-                        ...(call.meta?.timeoutMs !== undefined && {
-                            timeoutMs: call.meta.timeoutMs,
-                        }),
-                        ...(call.meta?.notifyOnComplete !== undefined && {
-                            notifyOnComplete: call.meta.notifyOnComplete,
-                        }),
-                    });
-                    result = backgroundResult;
-                } else {
-                    result = await executeMcpTool();
-                }
+                result = await executeMcpTool();
             } else {
-                if (call.meta?.runInBackground === true && !backgroundTasksEnabled) {
-                    this.logger.debug(
-                        'Background tool execution disabled; running synchronously instead.',
-                        { toolName: call.toolName }
-                    );
-                }
-
-                if (willRunInBackground) {
-                    const backgroundSessionId = sessionId;
-                    const { result: backgroundResult, promise } = registerBackgroundTask(
-                        this.executeLocalTool(call.toolName, toolArgs, {
-                            sessionId: backgroundSessionId,
-                            abortSignal,
-                            executionIdentity,
-                            toolCallId: call.toolCallId,
-                            parentToolCallId: call.parentToolCallId,
-                            runContext,
-                        }),
-                        `Tool ${call.toolName}`
-                    );
-                    this.agentEventBus.emit('tool:background', {
-                        toolName: call.toolName,
-                        toolCallId: backgroundResult.taskId,
-                        sessionId: backgroundSessionId,
-                        description: backgroundResult.description,
-                        promise,
-                        ...(hostRuntime !== undefined && { hostRuntime }),
-                        ...(call.meta?.timeoutMs !== undefined && {
-                            timeoutMs: call.meta.timeoutMs,
-                        }),
-                        ...(call.meta?.notifyOnComplete !== undefined && {
-                            notifyOnComplete: call.meta.notifyOnComplete,
-                        }),
-                    });
-                    result = backgroundResult;
-                } else {
-                    result = await this.executeLocalTool(call.toolName, toolArgs, {
-                        sessionId,
-                        abortSignal,
-                        executionIdentity,
-                        toolCallId: call.toolCallId,
-                        parentToolCallId: call.parentToolCallId,
-                        runContext,
-                    });
-                }
+                result = await this.executeLocalTool(call.toolName, toolArgs, {
+                    sessionId,
+                    abortSignal,
+                    executionIdentity,
+                    toolCallId: call.toolCallId,
+                    parentToolCallId: call.parentToolCallId,
+                    runContext,
+                });
             }
 
             const duration = Date.now() - startTime;

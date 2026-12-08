@@ -7,6 +7,7 @@ import {
     UIResourcePart,
     ContentPart,
     SanitizedToolResult,
+    ToolMessage,
     isToolMessage,
 } from './types.js';
 import { clonePromptContentPart } from './content-clone.js';
@@ -16,6 +17,7 @@ import {
     DEFAULT_MODEL_REGISTRY,
     validateModelFileSupport,
     type LLMContext,
+    type LLMProvider,
     type ModelRegistry,
 } from '@dexto/llm';
 import { safeStringify } from '../utils/safe-stringify.js';
@@ -1001,6 +1003,28 @@ export async function expandBlobReferences(
     return expandedParts;
 }
 
+/** The declared type comes from the uploading client, so only a plain type name is quoted. */
+const QUOTABLE_IMAGE_TYPE_PATTERN = /^image\/[a-z0-9.+-]{1,40}$/i;
+
+/** Endpoints the user configures: core cannot know which image types they accept. */
+const USER_ENDPOINT_PROVIDERS: ReadonlySet<LLMProvider> = new Set([
+    'openai-compatible',
+    'litellm',
+    'ollama',
+    'local',
+]);
+
+/** Image types Gemini reads beyond the registry's common ones (jpeg, png, webp, gif). */
+const GEMINI_EXTRA_IMAGE_TYPES: ReadonlySet<string> = new Set(['image/heic', 'image/heif']);
+
+/** Whether the provider may view an image type the registry does not know. */
+function mayViewUnrecognizedImageType(provider: LLMProvider, mimeType: string): boolean {
+    if (USER_ENDPOINT_PROVIDERS.has(provider)) return true;
+    if (provider !== 'google' && provider !== 'vertex') return false;
+    const baseType = mimeType.toLowerCase().split(';')[0]?.trim() ?? '';
+    return GEMINI_EXTRA_IMAGE_TYPES.has(baseType);
+}
+
 /**
  * Filters message content based on LLM capabilities.
  * Removes unsupported file attachments while preserving supported content.
@@ -1056,6 +1080,26 @@ export function filterMessagesByLLMCapabilities(
                                 {
                                     type: 'text' as const,
                                     text: `ERROR: Cannot read image (this model does not support image input). Inform the user.`,
+                                },
+                            ];
+                        }
+                        // Only an image type the registry does not know comes back without a file
+                        // type. Sending one the provider cannot view makes it fail or reply with
+                        // nothing.
+                        if (
+                            validation.fileType === undefined &&
+                            !mayViewUnrecognizedImageType(config.provider, mimeType)
+                        ) {
+                            const typeName = QUOTABLE_IMAGE_TYPE_PATTERN.test(mimeType)
+                                ? mimeType
+                                : 'an unrecognized image type';
+                            logger.info(
+                                `Replaced an image of unrecognized type ${typeName} for ${config.model}`
+                            );
+                            return [
+                                {
+                                    type: 'text' as const,
+                                    text: `ERROR: Cannot read image (${typeName} is not an image type this model can view). Inform the user.`,
                                 },
                             ];
                         }
@@ -2124,6 +2168,26 @@ export function toTextForToolMessage(content: InternalMessage['content']): strin
     return String(content ?? '');
 }
 
+/** The messages with these ids, in history order. */
+export function pickMessagesById(
+    history: readonly InternalMessage[],
+    messageIds: readonly string[]
+): InternalMessage[] {
+    const ids = new Set(messageIds);
+    return history.filter((message) => message.id !== undefined && ids.has(message.id));
+}
+
+/** Every tool result answering one of these tool call ids, in history order. */
+export function pickToolResults(
+    history: readonly InternalMessage[],
+    toolCallIds: readonly string[]
+): ToolMessage[] {
+    const ids = new Set(toolCallIds);
+    return history.filter(
+        (message): message is ToolMessage => isToolMessage(message) && ids.has(message.toolCallId)
+    );
+}
+
 /**
  * Filter history to exclude messages before the most recent summary.
  * This implements read-time compression for inline compaction.
@@ -2133,9 +2197,12 @@ export function toTextForToolMessage(content: InternalMessage['content']): strin
  * - DextoAgent.getContextStats() for accurate token/message counts
  *
  * When a summary message exists (with metadata.isSummary === true or
- * metadata.isSessionSummary === true), this function returns only the
- * summary message and everything after it. This effectively hides old
- * messages from the LLM while preserving them in storage.
+ * metadata.isSessionSummary === true), this function returns the summary,
+ * the messages it preserved, then everything after it. A summary that records
+ * `firstPreservedMessageId` preserves from that message (or, if that message
+ * is gone, every remaining message before it); a legacy summary preserves
+ * from index `originalMessageCount`. This hides old messages from
+ * the LLM while keeping them in storage.
  *
  * @param history The full conversation history
  * @returns Filtered history starting from the most recent summary (or full history if no summary)
@@ -2159,8 +2226,27 @@ export function filterCompacted(history: readonly InternalMessage[]): InternalMe
 
     // Get the summary message (we know it exists since we found the index)
     const summaryMessage = history[summaryIndex]!;
+    const messagesAfterSummary = history.slice(summaryIndex + 1);
 
-    // Get the count of messages that were summarized (stored in metadata)
+    // A summary that records its first preserved message keeps the rows from that message up to
+    // the summary, wherever they sit in the history; earlier summaries between them are dropped.
+    // The compaction input may be the full history or the model history, so a count can't place it.
+    // When that message is no longer in the history, the count can't either, so every remaining
+    // row before the summary is kept: repeating summarized context is safer than losing some.
+    const firstPreservedId = summaryMessage.metadata?.firstPreservedMessageId;
+    if (typeof firstPreservedId === 'string') {
+        const firstPreservedIndex = history.findIndex(
+            (msg, index) => index < summaryIndex && msg.id === firstPreservedId
+        );
+        const preservedMessages = history
+            .slice(Math.max(firstPreservedIndex, 0), summaryIndex)
+            .filter(
+                (msg) => msg.metadata?.isSummary !== true && msg.metadata?.isSessionSummary !== true
+            );
+        return [summaryMessage, ...preservedMessages, ...messagesAfterSummary];
+    }
+
+    // Legacy summaries: the count of messages that were summarized, stored in metadata
     // The preserved messages are between the summarized portion and the summary
     // Clamp to valid range: 0 <= originalMessageCount <= summaryIndex
     // For legacy summaries without metadata, default to summaryIndex (no preserved messages)
@@ -2177,14 +2263,53 @@ export function filterCompacted(history: readonly InternalMessage[]): InternalMe
     //                          ^-- index summaryIndex
     //                                   ^-- indices (summaryIndex+1) onwards
 
-    // Get preserved messages (messages between summarized portion and summary)
-    const preservedMessages = history.slice(originalMessageCount, summaryIndex);
-
-    // Get any messages added after the summary (rare but possible)
-    const messagesAfterSummary = history.slice(summaryIndex + 1);
+    // Get preserved messages (messages between summarized portion and summary); an older summary
+    // there was replaced by this one
+    const preservedMessages = history
+        .slice(originalMessageCount, summaryIndex)
+        .filter(
+            (msg) => msg.metadata?.isSummary !== true && msg.metadata?.isSessionSummary !== true
+        );
 
     // Return: summary + preserved + afterSummary
     return [summaryMessage, ...preservedMessages, ...messagesAfterSummary];
+}
+
+/**
+ * The cleanup the model sees after filterCompacted(): drops incomplete assistant outputs and the
+ * tool results they called, and replaces pruned tool results with their placeholder.
+ */
+export function prepareModelVisibleMessages(history: readonly InternalMessage[]): {
+    messages: InternalMessage[];
+    /** Messages left after dropping incomplete assistant outputs and their tool results */
+    filteredCount: number;
+    /** Pruned tool results replaced with a placeholder */
+    prunedToolCount: number;
+} {
+    const visibleToolCallIds = new Set<string>();
+    const visible = history.filter((message) => {
+        if (message.role !== 'assistant') return true;
+        if (message.assistantOutput.status !== 'complete') return false;
+        for (const toolCall of message.toolCalls ?? []) {
+            visibleToolCallIds.add(toolCall.id);
+        }
+        return true;
+    });
+    const withToolResults = visible.filter(
+        (message) => message.role !== 'tool' || visibleToolCallIds.has(message.toolCallId)
+    );
+
+    let prunedToolCount = 0;
+    const messages = withToolResults.map((message): InternalMessage => {
+        if (message.role !== 'tool' || !message.compactedAt) return message;
+        prunedToolCount++;
+        return {
+            ...message,
+            content: [{ type: 'text', text: buildPrunedToolResultPlaceholder(message.toolCallId) }],
+        };
+    });
+
+    return { messages, filteredCount: withToolResults.length, prunedToolCount };
 }
 
 /**
