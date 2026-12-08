@@ -61,13 +61,6 @@ export default [
                 FileReader: 'readonly',
                 fetch: 'readonly',
                 URLSearchParams: 'readonly',
-                Blob: 'readonly',
-                Headers: 'readonly',
-                HeadersInit: 'readonly',
-                ReadableStream: 'readonly',
-                Request: 'readonly',
-                TextDecoder: 'readonly',
-                TextEncoder: 'readonly',
                 RequestInfo: 'readonly',
                 Response: 'readonly',
                 RequestInit: 'readonly',
@@ -151,6 +144,20 @@ export default [
         },
     },
 
+    {
+        files: ['packages/cloud-client/**/*.ts'],
+        languageOptions: {
+            globals: {
+                Blob: 'readonly',
+                Headers: 'readonly',
+                HeadersInit: 'readonly',
+                ReadableStream: 'readonly',
+                Request: 'readonly',
+                TextDecoder: 'readonly',
+                TextEncoder: 'readonly',
+            },
+        },
+    },
     // Ignore patterns (keep existing ignores)
     {
         ignores: [
