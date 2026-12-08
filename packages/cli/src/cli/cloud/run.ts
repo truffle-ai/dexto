@@ -12,7 +12,7 @@ import {
 import { hostname } from 'node:os';
 import { parseArgs } from 'node:util';
 import { jsonError } from '../output.js';
-import { CloudApiError, createCloudClient } from '@dexto/cloud-client';
+import { CloudApiError, createCloudClient, unwrap } from '@dexto/cloud-client';
 import { dextoSignIn } from '@dexto/agent-management';
 import {
     MissingScopeFailure,
@@ -27,6 +27,7 @@ import {
 import type { SignInFor } from './commands/account.js';
 import {
     matchesPinnedConnection,
+    namedCloudProject,
     pinConnection,
     type Connection,
     type ConnectionOverrides,
@@ -89,7 +90,8 @@ export const GLOBAL_OPTIONS: Readonly<Record<string, OptionSpec>> = {
         valueName: 'NAME',
     },
     project: {
-        description: "The Cloud project to act in when you're signed in (or DEXTO_CLOUD_PROJECT).",
+        description:
+            "The Cloud project to act in when you're signed in (or DEXTO_CLOUD_PROJECT); see dexto cloud projects list. Not a Dexto Project: commands take those as --in-project or <project>.",
         type: 'string',
         valueName: 'ID',
     },
@@ -355,6 +357,8 @@ function contextFor(
     state: RunState
 ): CommandContext {
     const { overrides } = globals;
+    const named = namedCloudProject(overrides, host.runtime.environment);
+    let checked: Promise<void> | null = null;
     const connection = async (options?: { readonly pin: true }): Promise<Connection> => {
         const pinned = state.pinned;
         const resolved = await host.resolveConnection(
@@ -372,6 +376,11 @@ function contextFor(
                 'Not signed in. Sign in, or set DEXTO_API_KEY to a developer key from your Cloud project.',
                 signInCommand({ overrides, runtime: host.runtime }, [])
             );
+        // A key acts in its own project and ignores a named one; only a person's token names one.
+        if (named !== null && resolved.kind === 'oauth') {
+            checked ??= requireCloudProject(host.runtime, resolved, named);
+            await checked;
+        }
         if (options?.pin === true && pinned === null && resolved.kind === 'oauth')
             state.pinned = pinConnection(resolved);
         else if (
@@ -401,6 +410,31 @@ function contextFor(
         ...(host.openLocalAgent === undefined ? {} : { openLocalAgent: host.openLocalAgent }),
         ...(host.syncLocalChat === undefined ? {} : { syncLocalChat: host.syncLocalChat }),
     };
+}
+
+/**
+ * Fails when --project or DEXTO_CLOUD_PROJECT names no Cloud project this sign-in acts in,
+ * before the command reaches Dexto: a command that acts in no Cloud project would ignore it.
+ */
+async function requireCloudProject(
+    runtime: CloudRuntime,
+    connection: Connection,
+    named: string
+): Promise<void> {
+    const client = createCloudClient({
+        apiBaseUrl: connection.apiBaseUrl,
+        token: connection.token,
+        cloudProject: null,
+        fetch: runtime.fetch,
+    });
+    const projects = (await unwrap(await client.GET('/v1/projects'))).data;
+    if (projects.some((project) => project.id === named)) return;
+    const yours = projects.map((project) => `${project.name} (${project.id})`).join(', ');
+    throw new CommandFailure(
+        'not_found',
+        `No Cloud project ${named}. Your Cloud projects: ${yours === '' ? 'none' : yours}. --project names a Cloud project; for a Dexto Project, use the command's --in-project or <project> instead.`,
+        'dexto cloud projects list'
+    );
 }
 
 /** A `/v1` refusal that names the scope the sign-in lacks; any other error as it is. */
