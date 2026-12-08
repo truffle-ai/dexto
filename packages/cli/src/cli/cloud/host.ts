@@ -6,6 +6,7 @@ import type { Command } from './command.js';
 import { accountCommands, type SignInFor } from './commands/account.js';
 import { agentCommands } from './commands/agents.js';
 import { apiCommands } from './commands/api.js';
+import { appRecordCommands } from './commands/app-records.js';
 import { appCommands } from './commands/apps.js';
 import { applicationCommands } from './commands/applications.js';
 import { artifactCommands } from './commands/artifacts.js';
@@ -16,22 +17,35 @@ import { networkCommands } from './commands/network.js';
 import { publicArtifactCommands } from './commands/public-artifacts.js';
 import { notificationCommands } from './commands/notifications.js';
 import { connectionCommands } from './commands/connections.js';
+import { subscriptionCommands } from './commands/subscriptions.js';
 import { channelCommands } from './commands/channels.js';
+import { messageCommands } from './commands/messages.js';
+import { issueCommands } from './commands/issues.js';
 import { chatCommands } from './commands/chats.js';
 import { importCommands } from './commands/import.js';
 import { creditCommands } from './commands/credits.js';
+import { adminAccessCommands } from './commands/admin-access.js';
+import { adminCreditCommands } from './commands/admin-credits.js';
 import { chatOutputsCommand } from './commands/chat-outputs.js';
 import { chatReadCommands } from './commands/chat-read.js';
-import { chatShareCommand } from './commands/chat-share.js';
 import { chatDeleteCommand } from './commands/chat-delete.js';
+import { chatQueueCommands } from './commands/chat-queue.js';
+import { chatShareCommand } from './commands/chat-share.js';
 import { chatProjectCommands } from './commands/chat-projects.js';
+import { projectTaskCommands } from './commands/project-tasks.js';
+import { projectInstructionCommands } from './commands/project-instructions.js';
 import { computerKeyCommands } from './commands/computer-keys.js';
 import { automationCommands } from './commands/automations.js';
 import { dataDeletionCommands } from './commands/data-deletions.js';
 import { deployCommands } from './commands/deploys.js';
 import { docsCommands } from './commands/docs.js';
+import { environmentCommands } from './commands/environments.js';
 import { driveCommands } from './commands/drive.js';
+import { feedbackCommands } from './commands/feedback.js';
 import { findCommands } from './commands/find.js';
+import { resolveCommands } from './commands/resolve.js';
+import { gigPublishCommands } from './commands/gig-publish.js';
+import { gigCommands } from './commands/gigs.js';
 import { loopCommands } from './commands/loops.js';
 import { profileCommands } from './commands/profile.js';
 import { publishCommands } from './commands/publish.js';
@@ -40,13 +54,17 @@ import { skillLibraryCommands } from './commands/skill-library.js';
 import { skillCommands } from './commands/skills.js';
 import { traceCommands } from './commands/traces.js';
 import { fileCommands } from './commands/files.js';
+import { gpuCommands } from './commands/gpus.js';
 import { modelCommands } from './commands/models.js';
+import { mcpServerCommands } from './commands/mcp-servers.js';
 import { projectCommands, projectsUse } from './commands/projects.js';
 import { sandboxCommands } from './commands/sandboxes.js';
 import { secretCommands } from './commands/secrets.js';
 import { siteRecordCommands } from './commands/site-records.js';
 import { webCommands } from './commands/web.js';
 import { workspaceCommands } from './commands/workspace.js';
+import { workspaceFunctionCommands } from './commands/workspace-functions.js';
+import { managedFunctionCommands } from './commands/managed-function-writes.js';
 import { resolveConnection } from './connection.js';
 import { isHeld } from './held-commands.js';
 import type { CloudHost, Group } from './run.js';
@@ -60,6 +78,7 @@ export const CLOUD_GROUPS: Readonly<Record<string, readonly Group[]>> = {
         { name: 'projects', summary: 'List, create and choose Cloud projects' },
         { name: 'agents', summary: 'Define agents, chat with them, read their sessions and runs' },
         { name: 'automations', summary: 'Run agents on a schedule or a webhook' },
+        { name: 'environments', summary: 'Manage Environments and their builds' },
         { name: 'files', summary: "Upload, download, share and delete the project's files" },
         { name: 'sandboxes', summary: 'Create sandboxes, run commands in them and move files' },
         { name: 'secrets', summary: 'Credentials agents use without seeing them' },
@@ -83,10 +102,13 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
     return [
         ...accountCommands(signIn, DEXTO_CREDITS_URL),
         ...creditCommands,
+        ...adminCreditCommands(dir, signIn),
+        ...adminAccessCommands(dir, signIn),
         ...projectCommands,
         projectsUse(dir),
         ...agentCommands,
         ...automationCommands,
+        ...environmentCommands,
         ...fileCommands,
         ...sandboxCommands,
         ...secretCommands,
@@ -96,20 +118,29 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...dataDeletionCommands,
         ...apiCommands,
         ...workspaceCommands,
+        ...mcpServerCommands,
+        ...workspaceFunctionCommands,
+        ...managedFunctionCommands,
+        ...gigPublishCommands,
         ...computerKeyCommands,
         ...shareCommands,
         ...driveCommands,
+        ...feedbackCommands,
         ...appCommands,
+        ...appRecordCommands,
         ...applicationCommands,
         ...artifactCommands,
+        ...gigCommands,
         ...autobotCommands,
         ...contactCommands,
         ...networkCommands,
         ...publicArtifactCommands,
         ...notificationCommands,
+        ...gpuCommands,
         ...marketplaceCommands,
         ...siteRecordCommands,
         ...findCommands,
+        ...resolveCommands,
         ...docsCommands,
         ...loopCommands,
         ...profileCommands,
@@ -118,14 +149,20 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...skillLibraryCommands,
         ...traceCommands,
         ...channelCommands,
+        ...messageCommands,
+        ...issueCommands,
         ...chatCommands,
         ...chatReadCommands,
         ...importCommands,
         chatOutputsCommand,
-        chatShareCommand,
         chatDeleteCommand,
+        ...chatQueueCommands,
+        chatShareCommand,
         ...chatProjectCommands,
+        ...projectTaskCommands,
+        ...projectInstructionCommands,
         ...connectionCommands,
+        ...subscriptionCommands,
     ];
 }
 
@@ -147,27 +184,37 @@ export function nodeCloudHost(signal: AbortSignal): CloudHost {
                 overrides,
                 refresh: gateway.refresh,
             }),
-        signInForScopes: async (overrides, scopes) => {
+        signInForScopes: async (overrides, scopes, confirm) => {
             const { login } = await import('../commands/auth/sign-in-commands.js');
             // The sign-in's own words go to stderr: stdout is the command that runs again.
             const toStderr = (text: string) => runtime.writeError(`${text}\n`);
-            await login(
-                await signIn({
-                    result: (_value, text) => toStderr(text),
-                    note: toStderr,
-                    screen: terminalSignInScreen(runtime.writeError, toStderr, false),
-                    confirm: async () => false,
-                    signal,
-                }),
-                {
-                    profile: overrides.profile,
-                    org: null,
-                    device: false,
-                    browser: true,
-                    scopes: [...scopes],
-                    apiKey: null,
-                }
-            );
+            // This local error distinguishes declining this prompt from an OAuth/network failure.
+            const declined = new Error('Permission request declined.');
+            try {
+                await login(
+                    await signIn({
+                        result: (_value, text) => toStderr(text),
+                        note: toStderr,
+                        screen: terminalSignInScreen(runtime.writeError, toStderr, false),
+                        confirm: async () => false,
+                        signal,
+                    }),
+                    {
+                        profile: overrides.profile,
+                        org: null,
+                        device: false,
+                        browser: true,
+                        scopes: [...scopes],
+                        apiKey: null,
+                    },
+                    async (scopes) => {
+                        if (!(await confirm(scopes))) throw declined;
+                    }
+                );
+            } catch (error) {
+                if (error === declined) return false;
+                throw error;
+            }
             return true;
         },
     };

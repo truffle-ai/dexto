@@ -70,6 +70,11 @@ function createSummaryMessage(
     };
 }
 
+/** The messages with ids, as a context manager stores them. */
+function withIds(messages: InternalMessage[]): InternalMessage[] {
+    return messages.map((message, index) => ({ ...message, id: `message-${index}` }));
+}
+
 describe('ReactiveOverflowCompactionStrategy', () => {
     const logger = createMockLogger();
     let strategy: ReactiveOverflowCompactionStrategy;
@@ -77,6 +82,7 @@ describe('ReactiveOverflowCompactionStrategy', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        mockGenerateText.mockReset();
         mockModel = createMockModel();
         strategy = new ReactiveOverflowCompactionStrategy({});
     });
@@ -203,7 +209,7 @@ describe('ReactiveOverflowCompactionStrategy', () => {
     });
 
     describe('compact() - re-compaction with existing summary', () => {
-        it('should detect existing summary and only summarize messages after it', async () => {
+        it('summarizes the existing summary with the messages after it, never what it replaced', async () => {
             mockGenerateText.mockResolvedValue({
                 text: '<session_compaction>New summary</session_compaction>',
             } as Awaited<ReturnType<typeof generateText>>);
@@ -224,6 +230,84 @@ describe('ReactiveOverflowCompactionStrategy', () => {
 
             expect(result).toHaveLength(1);
             expect(result[0]?.metadata?.isRecompaction).toBe(true);
+            // The new summary replaces the existing one, so it is written from it.
+            expect(mockGenerateText).toHaveBeenCalledTimes(1);
+            const prompt = mockGenerateText.mock.calls[0]?.[0]?.prompt;
+            expect(prompt).toContain('ASSISTANT: Previous summary');
+            expect(prompt).toContain('Question after summary 1');
+            expect(prompt).not.toContain('Very old question');
+            // The last two turns are kept, not summarized.
+            expect(prompt).not.toContain('Answer after summary 2');
+        });
+
+        it('summarizes the messages the existing summary kept, which the model still sees', async () => {
+            mockGenerateText.mockResolvedValue({
+                text: '<session_compaction>New summary</session_compaction>',
+            } as Awaited<ReturnType<typeof generateText>>);
+
+            // A manual compaction's summary is stored after the turns it kept (Q2 and Q3).
+            const history: InternalMessage[] = withIds([
+                createUserMessage('Q1 the launch code is PELICAN-42', 1000),
+                createAssistantMessage('A1', 1001),
+                createUserMessage('Q2', 1002),
+                createAssistantMessage('A2', 1003),
+                createUserMessage('Q3', 1004),
+                createAssistantMessage('A3', 1005),
+                createSummaryMessage('First summary: the launch code is PELICAN-42', 2, 1006),
+                createUserMessage('Q4', 2000),
+                createAssistantMessage('A4', 2001),
+                createUserMessage('Q5', 2002),
+                createAssistantMessage('A5', 2003),
+                createUserMessage('Q6', 2004),
+                createAssistantMessage('A6', 2005),
+            ]);
+
+            const result = await strategy.compact(history, createContext());
+
+            expect(result).toHaveLength(1);
+            const prompt = mockGenerateText.mock.calls[0]?.[0]?.prompt;
+            expect(prompt).toContain('ASSISTANT: First summary: the launch code is PELICAN-42');
+            for (const kept of ['USER: Q2', 'ASSISTANT: A3', 'USER: Q4', 'ASSISTANT: A4']) {
+                expect(prompt).toContain(kept);
+            }
+            expect(prompt).not.toContain('Q1 the launch code');
+            expect(prompt).not.toContain('Q5');
+
+            // The model now sees the new summary and the last two turns, each once.
+            const filtered = filterCompacted([...history, result[0]!]);
+            expect(filtered.map((message) => message.content)).toEqual([
+                result[0]?.content,
+                [{ type: 'text', text: 'Q5' }],
+                [{ type: 'text', text: 'A5' }],
+                [{ type: 'text', text: 'Q6' }],
+                [{ type: 'text', text: 'A6' }],
+            ]);
+        });
+
+        it('passes a long existing summary whole, never cut like a long message', async () => {
+            mockGenerateText.mockResolvedValue({
+                text: '<session_compaction>New summary</session_compaction>',
+            } as Awaited<ReturnType<typeof generateText>>);
+            const longSummary = `${'context '.repeat(1000)}the launch code is PELICAN-42`;
+
+            const history: InternalMessage[] = withIds([
+                createUserMessage('Q1', 1000),
+                createAssistantMessage('A1', 1001),
+                createSummaryMessage(longSummary, 2, 1002),
+                createUserMessage('Q2', 2000),
+                createAssistantMessage('A2', 2001),
+                createUserMessage('Q3', 2002),
+                createAssistantMessage('A3', 2003),
+                createUserMessage('Q4', 2004),
+                createAssistantMessage('A4', 2005),
+            ]);
+
+            const result = await strategy.compact(history, createContext());
+
+            expect(result).toHaveLength(1);
+            expect(mockGenerateText.mock.calls[0]?.[0]?.prompt).toContain(
+                'the launch code is PELICAN-42'
+            );
         });
 
         it('should skip re-compaction if few messages after existing summary', async () => {
@@ -482,13 +566,20 @@ describe('ReactiveOverflowCompactionStrategy', () => {
         });
     });
 
-    describe('compact() - LLM failure fallback', () => {
-        it('should create fallback summary when LLM call fails', async () => {
-            mockGenerateText.mockRejectedValue(new Error('LLM API error'));
+    describe('compact() - LLM failure', () => {
+        it('retries a failed summary once in two halves and keeps both halves', async () => {
+            mockGenerateText
+                .mockRejectedValueOnce(new Error('prompt is too long for this model'))
+                .mockResolvedValueOnce({
+                    text: '<session_compaction>first half</session_compaction>',
+                } as Awaited<ReturnType<typeof generateText>>)
+                .mockResolvedValueOnce({
+                    text: '<session_compaction>second half</session_compaction>',
+                } as Awaited<ReturnType<typeof generateText>>);
 
             const history: InternalMessage[] = [
-                createUserMessage('Question 1', 1000),
-                createAssistantMessage('Answer 1', 1001),
+                createUserMessage('The code word is PELICAN', 1000),
+                createAssistantMessage('Noted', 1001),
                 createUserMessage('Question 2', 2000),
                 createAssistantMessage('Answer 2', 2001),
                 createUserMessage('Question 3', 3000),
@@ -497,40 +588,116 @@ describe('ReactiveOverflowCompactionStrategy', () => {
 
             const result = await strategy.compact(history, createContext());
 
+            expect(mockGenerateText).toHaveBeenCalledTimes(3);
+            expect(mockGenerateText.mock.calls[1]?.[0].prompt).toContain('PELICAN');
+            expect(mockGenerateText.mock.calls[2]?.[0].prompt).not.toContain('PELICAN');
             expect(result).toHaveLength(1);
-            expect(result[0]?.metadata?.isSummary).toBe(true);
+            expect(result[0]?.metadata?.originalMessageCount).toBe(2);
             const content = result[0]?.content;
-            expect(content).toBeDefined();
-            expect(content![0]).toMatchObject({
-                type: 'text',
-                text: expect.stringContaining('<session_compaction>'),
-            });
-            expect(content![0]).toMatchObject({
-                type: 'text',
-                text: expect.stringContaining('Fallback'),
-            });
+            const text = content?.[0]?.type === 'text' ? content[0].text : '';
+            expect(text).toMatch(/^\[Session Compaction Summary\]/);
+            expect(text).toContain('first half');
+            expect(text).toContain('second half');
         });
 
-        it('should include current task in fallback summary', async () => {
-            mockGenerateText.mockRejectedValue(new Error('LLM API error'));
+        it('keeps halving until each part fits a much smaller model', async () => {
+            // A switch from a 1M model to a 200k one: only two messages fit in one summary call.
+            const fittingMessages = 2;
+            mockGenerateText.mockImplementation(async ({ prompt }) => {
+                const messageCount = String(prompt).match(/^(USER|ASSISTANT): /gm)?.length ?? 0;
+                if (messageCount > fittingMessages) {
+                    throw new Error('prompt is too long for this model');
+                }
+                const words = String(prompt).match(/WORD-\d/g) ?? [];
+                return {
+                    text: `<session_compaction>${words.join(' ')}</session_compaction>`,
+                } as Awaited<ReturnType<typeof generateText>>;
+            });
 
-            const history: InternalMessage[] = [
-                createUserMessage('Old question', 1000),
-                createAssistantMessage('Old answer', 1001),
-                createUserMessage('Recent question 1', 2000),
-                createAssistantMessage('Recent answer 1', 2001),
-                createUserMessage('My current task is to fix the bug', 3000),
-                createAssistantMessage('Working on it', 3001),
-            ];
+            const history: InternalMessage[] = [];
+            for (let turn = 1; turn <= 6; turn++) {
+                history.push(createUserMessage(`WORD-${turn}`, turn * 1000));
+                history.push(createAssistantMessage(`Noted ${turn}`, turn * 1000 + 1));
+            }
 
             const result = await strategy.compact(history, createContext());
 
             expect(result).toHaveLength(1);
-            const content = result[0]!.content;
-            expect(content).not.toBeNull();
-            const firstContent = content![0];
-            const summaryText = firstContent?.type === 'text' ? firstContent.text : '';
-            expect(summaryText).toContain('<current_task>');
+            expect(result[0]?.metadata?.originalMessageCount).toBe(8);
+            const content = result[0]?.content;
+            const text = content?.[0]?.type === 'text' ? content[0].text : '';
+            expect(text).toMatch(/^\[Session Compaction Summary\]/);
+            for (const word of ['WORD-1', 'WORD-2', 'WORD-3', 'WORD-4']) {
+                expect(text).toContain(word);
+            }
+            expect(text.indexOf('WORD-1')).toBeLessThan(text.indexOf('WORD-4'));
+        });
+
+        it('keeps the full history when one message alone is too big for the model', async () => {
+            // Every message fits a summary call on its own except one oversized message.
+            mockGenerateText.mockImplementation(async ({ prompt }) => {
+                const messageCount = String(prompt).match(/^(USER|ASSISTANT): /gm)?.length ?? 0;
+                if (messageCount > 2 || String(prompt).includes('OVERSIZED')) {
+                    throw new Error('prompt is too long for this model');
+                }
+                return {
+                    text: '<session_compaction>part</session_compaction>',
+                } as Awaited<ReturnType<typeof generateText>>;
+            });
+
+            const history: InternalMessage[] = [];
+            for (let turn = 1; turn <= 10; turn++) {
+                history.push(createUserMessage(turn === 3 ? 'OVERSIZED' : `Q${turn}`, turn * 1000));
+                history.push(createAssistantMessage(`A${turn}`, turn * 1000 + 1));
+            }
+
+            const result = await strategy.compact(history, createContext());
+
+            expect(result).toEqual([]);
+            // 16 messages to summarise: 16, 8, 4 fail; 0-1 and 2-3 fit; 4-7, 4-5 and the oversized
+            // message alone fail, and it stops there without trying the rest.
+            expect(mockGenerateText).toHaveBeenCalledTimes(8);
+        });
+
+        it('does not compact when the summary call fails', async () => {
+            mockGenerateText.mockRejectedValue(new Error('Network connection lost'));
+
+            const history: InternalMessage[] = [
+                createUserMessage('The code word is PELICAN', 1000),
+                createAssistantMessage('Noted', 1001),
+                createUserMessage('Question 2', 2000),
+                createAssistantMessage('Answer 2', 2001),
+                createUserMessage('Question 3', 3000),
+                createAssistantMessage('Answer 3', 3001),
+            ];
+
+            const result = await strategy.compact(history, createContext());
+
+            expect(mockGenerateText).toHaveBeenCalledTimes(2);
+            expect(result).toEqual([]);
+        });
+
+        it('does not re-compact when the summary call fails after an existing summary', async () => {
+            mockGenerateText.mockRejectedValue(new Error('Network connection lost'));
+
+            const history: InternalMessage[] = [
+                createUserMessage('Very old question', 1000),
+                createAssistantMessage('Very old answer', 1001),
+                createSummaryMessage('Previous summary', 2, 1002),
+                createUserMessage('The code word is PELICAN', 2000),
+                createAssistantMessage('Noted', 2001),
+                createUserMessage('Question after summary 2', 2002),
+                createAssistantMessage('Answer after summary 2', 2003),
+                createUserMessage('Question after summary 3', 2004),
+                createAssistantMessage('Answer after summary 3', 2005),
+            ];
+
+            const result = await strategy.compact(history, createContext());
+
+            // The existing summary, the code word and its answer; then halves until the summary
+            // alone fails.
+            expect(mockGenerateText).toHaveBeenCalledTimes(3);
+            expect(result).toEqual([]);
         });
     });
 
