@@ -1672,6 +1672,9 @@
         "properties": {
           "access": {},
           "confirm": {},
+          "draftId": {},
+          "files": {},
+          "final": {},
           "uploadPath": {}
         }
       },
@@ -2373,6 +2376,9 @@
       "inputSchema": {
         "properties": {
           "confirm": {},
+          "draftId": {},
+          "files": {},
+          "final": {},
           "promote": {},
           "uploadPath": {}
         }
