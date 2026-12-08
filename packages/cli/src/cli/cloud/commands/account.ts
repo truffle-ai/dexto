@@ -27,7 +27,7 @@ export type SignInFor = (io: {
     readonly signal: AbortSignal;
 }) => Promise<SignInContext>;
 
-function signInIo(context: CommandContext) {
+export function signInIo(context: CommandContext) {
     const note = (text: string) => context.output.note(text);
     return {
         result: (value: unknown, text: string) => context.output.result(value, text),
@@ -64,7 +64,7 @@ export function accountCommands(signIn: SignInFor, creditsUrl: string): readonly
             },
             scope: {
                 description:
-                    'Also ask for a permission, such as drive:write; a first sign-in only reads.',
+                    'Also ask for a permission, such as computers:write, or deploy for deploying Sites, Functions and Applications; sign-in includes Project changes and chats, which can spend credits.',
                 multiple: true,
                 type: 'string',
                 valueName: 'SCOPE',
