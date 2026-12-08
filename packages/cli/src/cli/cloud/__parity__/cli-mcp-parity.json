@@ -52,13 +52,30 @@
         "notifications get": ["dexto_notification_get"],
         "notifications list": ["dexto_notifications_list"],
         "notifications mark-read": ["dexto_notifications_mark_read"],
+        "gpus profiles": ["dexto_gpu_profiles_list"],
+        "gpus list": ["dexto_gpu_sandboxes_list"],
+        "gpus get": ["dexto_gpu_sandbox_get"],
+        "gpus process": ["dexto_gpu_process_get"],
+        "gpus logs": ["dexto_gpu_process_logs"],
+        "gpus provision": ["dexto_gpu_sandbox_provision"],
+        "gpus start": ["dexto_gpu_sandbox_start"],
+        "gpus stop": ["dexto_gpu_sandbox_stop"],
+        "gpus delete": ["dexto_gpu_sandbox_delete"],
+        "gpus process start": ["dexto_gpu_process_start"],
+        "gpus process stop": ["dexto_gpu_process_stop"],
         "chat share": ["dexto_chat_share"],
+        "chat delete": ["dexto_chat_delete"],
         "marketplace search": ["dexto_marketplace_search"],
         "marketplace get": ["dexto_marketplace_get"],
         "marketplace install": ["dexto_marketplace_install"],
         "marketplace uninstall": ["dexto_marketplace_uninstall"],
         "messages list": ["dexto_direct_conversations_list"],
         "messages read": ["dexto_direct_conversation_get"],
+        "issues projects": ["dexto_issue_projects"],
+        "issues list": ["dexto_issue_list"],
+        "issues read": ["dexto_issue_read"],
+        "issues create": ["dexto_issue_create"],
+        "issues comment": ["dexto_issue_comment"],
         "messages send": ["dexto_direct_message_send"],
         "marketplace preview": ["dexto_marketplace_preview"],
         "marketplace publish": ["dexto_marketplace_publish"],
@@ -96,14 +113,17 @@
             "dexto_connection_finish"
         ],
         "find": ["dexto_search", "dexto_route_get"],
+        "resolve": ["dexto_resolve"],
         "docs search": ["dexto_docs_search"],
         "docs read": ["dexto_docs_read"],
+        "feedback submit": ["dexto_feedback_submit"],
         "loops list": ["dexto_automations_list"],
         "loops get": ["dexto_automation_get"],
         "loops create": ["dexto_automation_create"],
         "loops update": ["dexto_automation_update"],
         "loops run": ["dexto_automation_trigger"],
         "loops delete": ["dexto_automation_delete"],
+        "loops slack-destinations": ["dexto_automation_slack_destinations"],
         "profile get": ["dexto_profile_get"],
         "profile update": ["dexto_profile_update"],
         "publish": ["dexto_upload_prepare", "dexto_site_deploy", "dexto_site_publish"],
@@ -185,9 +205,13 @@
         "chat send": ["dexto_chat_send", "dexto_chat_follow"],
         "chat continue": ["dexto_chat_continue"],
         "chat cancel": ["dexto_chat_cancel"],
+        "chat queue list": ["dexto_chat_queue_list"],
+        "chat queue edit": ["dexto_chat_queue_edit"],
+        "chat queue cancel": ["dexto_chat_queue_cancel"],
         "chat fork": ["dexto_chat_fork"],
         "chat list": ["dexto_chat_list"],
         "chat get": ["dexto_chat_get"],
+        "chat history": ["dexto_chat_get"],
         "chat models": ["dexto_chat_models"],
         "billing": ["dexto_billing_summary"],
         "credits balance": ["dexto_credits_balance"],
@@ -254,6 +278,8 @@
         "projects tasks list": ["dexto_project_tasks_list"],
         "projects tasks get": ["dexto_project_task_get"],
         "projects tasks ask": ["dexto_project_task_ask"],
+        "projects tasks file": ["dexto_project_task_file"],
+        "projects tasks close": ["dexto_project_task_close"],
         "projects tasks request-service": ["dexto_project_service_request"],
         "projects tasks service-result": ["dexto_project_service_review"],
         "projects instructions set": ["dexto_project_get", "dexto_drive"]
@@ -268,7 +294,28 @@
         "workspace share unshare-person": { "tool": "dexto_share", "actions": ["unshare_person"] },
         "workspace gigs publish": { "tool": "dexto_gigs_posting", "actions": ["publish_gig"] },
         "workspace share public": { "tool": "dexto_share", "actions": ["public"] },
-        "workspace share unshare-public": { "tool": "dexto_share", "actions": ["unshare_public"] }
+        "workspace share unshare-public": { "tool": "dexto_share", "actions": ["unshare_public"] },
+        "workspace gigs search": { "tool": "dexto_gigs_finding", "actions": ["search_gigs"] },
+        "workspace gigs get": { "tool": "dexto_gigs_finding", "actions": ["get_gig"] },
+        "workspace gigs bids": { "tool": "dexto_gigs_finding", "actions": ["list_my_bids"] },
+        "workspace gigs match": { "tool": "dexto_gigs_finding", "actions": ["get_match"] },
+        "workspace gigs thread": { "tool": "dexto_gigs_finding", "actions": ["read_thread"] },
+        "workspace gigs posted": { "tool": "dexto_gigs_posting", "actions": ["list_posted_gigs"] },
+        "workspace gigs proposals": { "tool": "dexto_gigs_posting", "actions": ["list_gig_bids"] }
+    },
+    "compositeCommands": {
+        "cloud deploy": [
+            "cloud agents create",
+            "cloud agents update",
+            "cloud functions deploy",
+            "cloud sites deploy"
+        ],
+        "cloud agents deploy": [
+            "cloud agents create",
+            "cloud agents update",
+            "cloud functions deploy",
+            "cloud sites deploy"
+        ]
     },
     "localOnly": [
         {
@@ -633,11 +680,6 @@
     ],
     "pendingCli": [
         {
-            "tool": "dexto_automation_slack_destinations",
-            "issue": "DEXTO-3692",
-            "reason": "The Loops Slack destinations command follows upstream."
-        },
-        {
             "tool": "dexto_chat_approval_answer",
             "issue": "DEXTO-3690",
             "reason": "The approvals commands follow upstream."
@@ -703,26 +745,6 @@
             "reason": "The computer url command follows upstream."
         },
         {
-            "tool": "dexto_chat_delete",
-            "issue": "DEXTO-3182",
-            "reason": "The computer command group follows upstream."
-        },
-        {
-            "tool": "dexto_chat_queue_cancel",
-            "issue": "DEXTO-3232",
-            "reason": "The chat queue commands follow upstream."
-        },
-        {
-            "tool": "dexto_chat_queue_edit",
-            "issue": "DEXTO-3232",
-            "reason": "The chat queue commands follow upstream."
-        },
-        {
-            "tool": "dexto_chat_queue_list",
-            "issue": "DEXTO-3232",
-            "reason": "The chat queue commands follow upstream."
-        },
-        {
             "tool": "dexto_cloud_site_file_read",
             "issue": "DEXTO-3216",
             "reason": "The Sites pull command follows upstream."
@@ -748,66 +770,6 @@
             "reason": "The computer command group (start, exec, stop) follows upstream."
         },
         {
-            "tool": "dexto_feedback_submit",
-            "issue": "DEXTO-3785",
-            "reason": "The feedback submit command follows upstream."
-        },
-        {
-            "tool": "dexto_gpu_process_get",
-            "issue": "DEXTO-3940",
-            "reason": "The managed GPU read commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_process_logs",
-            "issue": "DEXTO-3940",
-            "reason": "The managed GPU read commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_process_start",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_process_stop",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_profiles_list",
-            "issue": "DEXTO-3940",
-            "reason": "The managed GPU read commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_delete",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_get",
-            "issue": "DEXTO-3940",
-            "reason": "The managed GPU read commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_provision",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_start",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_stop",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandboxes_list",
-            "issue": "DEXTO-3940",
-            "reason": "The managed GPU read commands follow upstream."
-        },
-        {
             "tool": "dexto_site_get",
             "issue": "DEXTO-3485",
             "reason": "The Site get and promote commands follow upstream."
@@ -821,46 +783,6 @@
             "tool": "dexto_accounts_status",
             "issue": "DEXTO-4396",
             "reason": "A dedicated account status command follows upstream."
-        },
-        {
-            "tool": "dexto_issue_comment",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_create",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_list",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_projects",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_issue_read",
-            "issue": "DEXTO-4061",
-            "reason": "The issues commands follow upstream."
-        },
-        {
-            "tool": "dexto_project_task_close",
-            "issue": "DEXTO-4375",
-            "reason": "Cloud slice lands first; `dexto projects tasks close` follows in truffle-ai/dexto."
-        },
-        {
-            "tool": "dexto_project_task_file",
-            "issue": "DEXTO-4375",
-            "reason": "Cloud slice lands first; `dexto projects tasks file` follows in truffle-ai/dexto."
-        },
-        {
-            "tool": "dexto_resolve",
-            "issue": "DEXTO-4061",
-            "reason": "The CLI resolve command follows with the issues commands."
         }
     ]
 }

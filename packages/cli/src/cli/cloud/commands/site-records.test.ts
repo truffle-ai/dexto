@@ -48,6 +48,26 @@ const SIGNUPS = {
     updatedAt: '2026-11-18T00:00:00.000Z',
 };
 
+/** `SIGNUPS` as the CLI prints it: snake_case keys, the JSON Schema inside `schema` as it is. */
+const PRINTED_SIGNUPS = {
+    access: SIGNUPS.access,
+    created_at: SIGNUPS.createdAt,
+    id: 'c1',
+    name: 'signups',
+    schema: SIGNUPS.schema,
+    site_id: SITE,
+    updated_at: SIGNUPS.updatedAt,
+};
+
+/** `STORED` as the CLI prints it, with snake_case keys. */
+const PRINTED = {
+    collection_id: 'c1',
+    created_at: '2026-11-18T00:00:00.000Z',
+    id: RECORD,
+    site_id: SITE,
+    updated_at: '2026-11-18T00:00:00.000Z',
+    value: { email: 'a@example.com' },
+};
 const unusedSignIn = async (): Promise<never> => {
     throw new Error('These tests sign in with a saved login.');
 };
@@ -181,7 +201,7 @@ describe('dexto workspace sites records', () => {
     const records = (...args: string[]) =>
         runCloud(host, ['workspace', 'sites', 'records', ...args]);
 
-    it('lists records with --limit and prints the tool result verbatim as JSON', async () => {
+    it('lists records with --limit and prints the records as data beside the site facts, as JSON', async () => {
         expect(await records('list', SITE, 'signups', '--limit', '20', '--json')).toBe(0);
 
         expect(calls).toEqual([
@@ -192,8 +212,10 @@ describe('dexto workspace sites records', () => {
         ]);
         expect(JSON.parse(stdout)).toEqual({
             collection: 'signups',
-            records: [STORED],
-            siteId: SITE,
+            data: [PRINTED],
+            has_more: false,
+            next_after: null,
+            site_id: SITE,
             slug: 'shop',
         });
     });
@@ -223,7 +245,7 @@ describe('dexto workspace sites records', () => {
                 arguments: { collection: 'signups', recordId: RECORD, siteId: SITE },
             },
         ]);
-        expect(JSON.parse(stdout).record).toEqual(STORED);
+        expect(JSON.parse(stdout).record).toEqual(PRINTED);
 
         stderr = '';
         const missing = '33333333-3333-4333-8333-333333333333';
@@ -291,7 +313,7 @@ describe('dexto workspace sites records', () => {
         expect(await records('delete', SITE, 'signups', RECORD, '--dry-run', '--json')).toBe(0);
         expect(calls).toHaveLength(0);
         expect(JSON.parse(stdout)).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_site_record_delete',
             arguments: { collection: 'signups', recordId: RECORD, siteId: SITE },
         });
@@ -332,8 +354,10 @@ describe('dexto workspace sites records', () => {
             { name: 'dexto_site_collections_list', arguments: { siteId: SITE } },
         ]);
         expect(JSON.parse(stdout)).toEqual({
-            collections: [SIGNUPS],
-            siteId: SITE,
+            data: [PRINTED_SIGNUPS],
+            has_more: false,
+            next_after: null,
+            site_id: SITE,
             slug: 'shop',
         });
     });
@@ -346,7 +370,13 @@ describe('dexto workspace sites records', () => {
         stdout = '';
         siteCollections = [];
         expect(await collections('list', SITE, '--json')).toBe(0);
-        expect(JSON.parse(stdout)).toEqual({ collections: [], siteId: SITE, slug: 'shop' });
+        expect(JSON.parse(stdout)).toEqual({
+            data: [],
+            has_more: false,
+            next_after: null,
+            site_id: SITE,
+            slug: 'shop',
+        });
     });
 
     it('refuses a Site id that is not a UUID before any call', async () => {
