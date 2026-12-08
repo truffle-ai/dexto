@@ -4,6 +4,14 @@
 
 **Breaking: every cloud command's `--json` output has one shape** (DEXTO-3899).
 
+**Migrating a script.** Three mechanical changes cover every command; the lists below name each one.
+
+1. A list's items are under `data`. Replace the command's old list key with `data` (for example `dexto loops list --json | jq '.automations'` becomes `jq '.data'`), and page with `has_more` and `next_after` (pass it back as `--after`).
+2. Every key the CLI prints is snake*case. Rename each camelCase key the script reads (`.updatedAt` → `.updated_at`, `.pagination.nextCursor` → `.pagination.next_cursor`). The rule is exact: each word break in a camelCase key becomes `*` and the key is lowercased, a run of capitals staying one word (`pdfURL`→`pdf*url`); a key that isn't camelCase (it has `*`, `-` or starts with a capital) is printed as is. Keys inside your own data (listed under _snake_case keys_ below) keep their case.
+3. Check exit codes: a malformed id now exits 2 (`invalid_input`) before any request, and a well-formed id that matches nothing exits 5 (`not_found`).
+
+`dexto <command> --help --json` prints each command's `json_output` schema with the new names.
+
 **Lists.** Every list prints `{data: [...], has_more, next_after}`. A list that isn't paged prints `has_more: false, next_after: null`. Other facts about the list sit beside `data`. Commands whose shape changed:
 
 - `loops list`: `automations` → `data`; `nextCursor` → `next_after` (+ `has_more`)
@@ -19,7 +27,7 @@
 - `subscriptions list`: `accounts` → `data`
 - `chat queue list`: `followUps` → `data`; `paused` and `session_id` stay beside it
 - `admin access list`: `features` → `data`
-- `admin users find`: `users` → `data`
+- `admin users find`: `users` → `data`; `hasMore` → `has_more`, `nextCursor` → `next_after`; `--after <cursor>` reads the next page; `since` and `totals` stay beside it
 - `applications operations`, `applications history`: `operations` / `events` → `data`
 - `apps services`: `services` → `data`; `untrusted_content` stays beside it
 - `loops slack-destinations`: `destinations` → `data`; `message` stays beside it
