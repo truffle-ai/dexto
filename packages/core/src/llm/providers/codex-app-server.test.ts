@@ -347,7 +347,7 @@ describe('createCodexLanguageModel', () => {
                     },
                 ],
                 developerInstructions: expect.stringContaining(
-                    'use only the host tool named "lookup_repo"'
+                    'You must call the host tool named "lookup_repo" before your final answer.'
                 ),
             })
         );

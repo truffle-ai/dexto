@@ -16,6 +16,7 @@ import {
 import type { Logger } from '../../logger/v2/types.js';
 import { DextoLogComponent } from '../../logger/v2/types.js';
 import { buildUnsendableFileNote, isFileMediaTypeSendable } from './provider-file-support.js';
+import { withoutSentReasoningDetails } from '../openrouter-reasoning-details.js';
 
 type RemoteToolMedia =
     | { type: 'image'; image: URL; mediaType: string }
@@ -488,6 +489,8 @@ export class VercelMessageFormatter {
 
         // Add tool calls if present
         if (msg.toolCalls && msg.toolCalls.length > 0) {
+            // Older stored history has its step's reasoning items on every tool call.
+            const sentReasoningDetails = new Set<string>();
             for (const toolCall of msg.toolCalls) {
                 const rawArgs = toolCall.function.arguments;
                 let parsed: unknown = {};
@@ -512,9 +515,13 @@ export class VercelMessageFormatter {
                     input: parsed,
                 };
                 // Pass through providerOptions for round-tripping (thought signatures, etc.)
-                if (toolCall.providerOptions) {
+                const providerOptions = withoutSentReasoningDetails(
+                    toolCall.providerOptions,
+                    sentReasoningDetails
+                );
+                if (providerOptions) {
                     (toolCallPart as { providerOptions?: unknown }).providerOptions =
-                        toolCall.providerOptions;
+                        providerOptions;
                 }
                 contentParts.push(toolCallPart);
             }

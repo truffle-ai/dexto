@@ -1,9 +1,10 @@
 // `applications`: your managed Dockerfile Applications over Dexto's typed Applications tools.
-// Read their releases, runtime variable names, portable plugin files, lifecycle, insights and
-// usage; create, deploy, roll back, suspend, resume, retire, purge and install them, each write
+// Read their releases, runtime variable names, portable plugin files, retained release source,
+// lifecycle, insights and usage; create, deploy, roll back, suspend, resume, retire, purge and install them, each write
 // only once the person agrees.
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { CloudApiError } from '@dexto/cloud-client';
@@ -25,9 +26,14 @@ import {
 import type { Column } from '../output.js';
 import { readPackage, uploadPackage, type PackageKind } from './apps.js';
 import { requireLoginScopes } from './deploys.js';
-import { queryWorkspaceTool, WorkspaceToolFailure } from './workspace.js';
+import {
+    queryWorkspaceTool,
+    readWorkspaceResourceBytes,
+    WorkspaceToolFailure,
+} from './workspace.js';
 
 const SCOPES = ['applications:read'] as const;
+const SOURCE_SCOPES = ['applications:read', 'artifacts:read'] as const;
 const WRITE_SCOPES = ['applications:write'] as const;
 const APPLICATION_PACKAGE: PackageKind = {
     label: 'an Application package',
@@ -59,6 +65,15 @@ const PluginExportSchema = z
     .object({
         files: z.array(z.object({ content: z.string(), path: z.string() })),
         publication: z.string(),
+    })
+    .passthrough();
+const SourceSchema = z
+    .object({
+        archiveDigest: z.string(),
+        artifactUri: z.string(),
+        deploymentId: z.string(),
+        filename: z.string(),
+        sizeBytes: z.number(),
     })
     .passthrough();
 const OperationSchema = z
@@ -138,14 +153,13 @@ const list: Command = {
     examples: ['dexto applications list --json'],
     async run(context) {
         await requireLoginScopes(context, SCOPES);
-        const result = ListSchema.parse(
+        const { applications, ...facts } = ListSchema.parse(
             await queryWorkspaceTool(context, 'dexto_applications_list', {})
         );
-        // JSON keeps the tool's own response; people get one table per kind.
-        if (context.output.json) return context.output.record(result);
-        context.output.list({ data: result.applications }, APPLICATION_COLUMNS);
-        if (result.deployments.length > 0)
-            context.output.list({ data: result.deployments }, RELEASE_COLUMNS);
+        // JSON has the releases beside the list; people get one table per kind.
+        context.output.list({ ...facts, data: applications }, APPLICATION_COLUMNS);
+        if (!context.output.json && facts.deployments.length > 0)
+            context.output.list({ data: facts.deployments }, RELEASE_COLUMNS);
     },
 };
 
@@ -248,6 +262,46 @@ const exportPlugin: Command = {
     },
 };
 
+const source: Command = {
+    arguments: '<deployment_id>',
+    options: {
+        out: {
+            description:
+                'Write the ZIP to this file. Defaults to the name Cloud gives it, in this directory.',
+            type: 'string',
+            valueName: 'PATH',
+        },
+    },
+    path: ['applications', 'source'],
+    summary:
+        "Download one release's exact retained source as a ZIP, checked against its archive digest. Unpacks and changes nothing.",
+    examples: [
+        'dexto applications source "$DEPLOYMENT_ID" --json',
+        'dexto applications source "$DEPLOYMENT_ID" --out orders-source.zip',
+    ],
+    async run(context, input) {
+        const deploymentId = idArgument(input, 0, 'deployment_id');
+        await requireLoginScopes(context, SOURCE_SCOPES);
+        const result = SourceSchema.parse(
+            await queryWorkspaceTool(context, 'dexto_application_source_get', { deploymentId })
+        );
+        const archive = await readWorkspaceResourceBytes(context, result.artifactUri);
+        const digest = createHash('sha256').update(archive).digest('hex');
+        if (archive.byteLength !== result.sizeBytes || digest !== result.archiveDigest)
+            throw new CommandFailure(
+                'failed',
+                `The downloaded source doesn't match its archive digest ${result.archiveDigest}; nothing was saved.`,
+                null
+            );
+        const out = path.resolve(stringOption(input, 'out') ?? path.basename(result.filename));
+        await writeFile(out, archive, { mode: 0o600 });
+        context.output.result(
+            { ...result, path: out },
+            `Saved release ${result.deploymentId}'s source to ${out} (${result.sizeBytes} bytes, sha256 ${digest}).`
+        );
+    },
+};
+
 const operations: Command = {
     arguments: '<application_id>',
     path: ['applications', 'operations'],
@@ -262,8 +316,8 @@ const operations: Command = {
                 applicationId,
             })
         );
-        if (context.output.json) return context.output.record(result);
-        context.output.list({ data: result.operations }, OPERATION_COLUMNS);
+        const { operations, ...facts } = result;
+        context.output.list({ ...facts, data: operations }, OPERATION_COLUMNS);
     },
 };
 
@@ -294,8 +348,8 @@ const history: Command = {
                 resourceKind,
             })
         );
-        if (context.output.json) return context.output.record(result);
-        context.output.list({ data: result.events }, EVENT_COLUMNS);
+        const { events, ...facts } = result;
+        context.output.list({ ...facts, data: events }, EVENT_COLUMNS);
     },
 };
 
@@ -671,6 +725,7 @@ export const applicationCommands: readonly Command[] = [
     logs,
     variables,
     exportPlugin,
+    source,
     operations,
     history,
     insights,
