@@ -511,6 +511,17 @@ program
                         ]);
                     safeExit('main', 2, 'unknown-command');
                 }
+                // `--json` is accepted only so a stray word is named; the chat itself has no JSON.
+                if (program.opts().json === true) {
+                    process.stderr.write(
+                        jsonError({
+                            code: 'usage',
+                            message: 'The interactive chat has no JSON output.',
+                            fix: 'dexto run "<prompt>" --json',
+                        })
+                    );
+                    safeExit('main', 2, 'json-chat');
+                }
                 await ensureDextoSignInsCarriedOver();
                 await syncCloudSkillsOnce();
                 await ensureImageImporterConfigured();
