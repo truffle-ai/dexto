@@ -12,6 +12,7 @@ import { runCloud, type CloudHost } from './run.js';
 import type { CloudRuntime } from './runtime.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
+const ADMIN_MCP = 'https://app.dexto.ai/api/internal/admin/mcp';
 const API = 'https://api.dexto.ai';
 const ID = '6f1f3c55-1e7a-4b8e-9d2b-3a1f5a6c7d80';
 const CHAT = '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11';
@@ -31,6 +32,8 @@ const SCOPES = [
     'contacts:read',
     'contacts:write',
     'functions:read',
+    'gigs:read',
+    'gpu:read',
     'marketplace:read',
     'messages:read',
     'network:read',
@@ -74,8 +77,10 @@ const SKIPPED: ReadonlySet<string> = new Set([
 
 /** List commands whose last word isn't `list`. */
 const OTHER_LISTS = [
+    'applications history',
+    'applications operations',
+    'apps services',
     'apps uninstalled',
-    'autobots status',
     'chat agents',
     'chat browser-profiles',
     'chat computers',
@@ -88,11 +93,18 @@ const OTHER_LISTS = [
     'cloud sandboxes ls',
     'docs search',
     'find',
+    'gpus profiles',
+    'issues projects',
+    'loops slack-destinations',
     'marketplace search',
     'projects recipes',
     'skills versions',
     'workspace contacts requests',
     'workspace contacts search',
+    'workspace gigs bids',
+    'workspace gigs posted',
+    'workspace gigs proposals',
+    'workspace gigs search',
     'workspace share received',
     'workspace tools',
 ];
@@ -104,6 +116,17 @@ function page(data: unknown[], more: Record<string, unknown> = {}) {
 
 const RECORD = { id: ID, createdAt: AT, updatedAt: AT, value: { firstName: 'Ada' } };
 const PERSON = { handle: 'ada', name: 'Ada', organization: null, organizationId: ID, userId: ID };
+const GIG = {
+    budget: null,
+    contentTrust: 'untrusted',
+    createdAt: AT,
+    id: ID,
+    poster: { displayName: 'Ada', handle: 'ada' },
+    status: 'open',
+    tags: ['web'],
+    title: 'Landing page',
+    updatedAt: AT,
+};
 const SHARED = {
     owner: { displayName: 'Ada', handle: 'ada' },
     target: { kind: 'drive', fileId: ID },
@@ -156,23 +179,16 @@ const CASES: readonly { argv: readonly string[]; replies: Record<string, unknown
         replies: {
             dexto_autobots_list: {
                 autobots: [
-                    { id: ID, profile: { name: 'Scout' }, updatedAt: AT, visibility: 'private' },
-                ],
-            },
-        },
-    },
-    {
-        argv: ['autobots', 'status'],
-        replies: {
-            dexto_autobot_status: {
-                statuses: [
                     {
-                        autobot: { id: ID, name: 'Scout' },
-                        status: 'idle',
-                        waitingOnUser: { text: 'Approve?', approvalId: ID },
+                        address: `agent:autobots:${ID}`,
+                        conversationSessionId: 'chat-1',
+                        id: ID,
+                        name: 'Scout',
+                        role: 'Watches competitors',
+                        updatedAt: AT,
+                        waitingOnYou: false,
                     },
                 ],
-                pagination: { nextCursor: 'c2' },
             },
         },
     },
@@ -667,6 +683,295 @@ const CASES: readonly { argv: readonly string[]; replies: Record<string, unknown
             '/v1/models': page([{ id: 'gpt-5', name: 'GPT-5', context_window: 400_000 }]),
         },
     },
+    {
+        argv: ['admin', 'access', 'list', 'project_overview_stack'],
+        replies: {
+            early_access_list: {
+                features: [{ feature: 'project_overview_stack', grantCount: 2, blockCount: 0 }],
+            },
+        },
+    },
+    {
+        argv: ['admin', 'credits', 'list'],
+        replies: {
+            '/v1/admin/credit_grants': page([
+                {
+                    created_at: AT,
+                    credits_usd: 5,
+                    grant_id: ID,
+                    operator_email: 'operator@example.com',
+                    organization_id: ID,
+                    reason: 'Pilot',
+                    recipient_email: 'ada@example.com',
+                },
+            ]),
+        },
+    },
+    {
+        argv: ['applications', 'history', ID],
+        replies: {
+            dexto_application_history: {
+                events: [{ action: 'observed', createdAt: AT, status: 'ready', deploymentId: ID }],
+            },
+        },
+    },
+    {
+        argv: ['applications', 'operations', ID],
+        replies: {
+            dexto_application_operations_list: {
+                operations: [
+                    {
+                        action: 'suspend',
+                        applicationId: ID,
+                        completedAt: null,
+                        createdAt: AT,
+                        desiredState: 'suspended',
+                        id: ID,
+                        status: 'pending',
+                    },
+                ],
+            },
+        },
+    },
+    {
+        argv: ['apps', 'services'],
+        replies: {
+            dexto_agent_services_list: {
+                services: [
+                    {
+                        appId: 'writer',
+                        deploymentId: ID,
+                        description: 'Draft a post.',
+                        id: 'writing.draft',
+                        inputSchema: { type: 'object', properties: { topicName: {} } },
+                        installId: ID,
+                        title: 'Writer',
+                    },
+                ],
+                untrustedContent: true,
+            },
+        },
+    },
+    {
+        argv: ['chat', 'queue', 'list', CHAT],
+        replies: {
+            dexto_chat_queue_list: {
+                followUps: [
+                    { id: 'in-1', message: 'Then run the tests', queuedAt: 1, position: 1 },
+                ],
+                paused: false,
+                sessionId: CHAT,
+            },
+        },
+    },
+    {
+        argv: ['cloud', 'environments', 'list'],
+        replies: {
+            '/v1/environments': page([{ id: ID, name: 'Node', status: 'ready', created_at: AT }]),
+        },
+    },
+    {
+        argv: ['cloud', 'environments', 'builds', 'list', ID],
+        replies: {
+            [`/v1/environments/${ID}/builds`]: page([
+                { id: ID, status: 'succeeded', created_at: AT },
+            ]),
+        },
+    },
+    {
+        argv: ['gpus', 'list'],
+        replies: {
+            dexto_gpu_sandboxes_list: {
+                sandboxes: [
+                    {
+                        id: ID,
+                        name: 'trainer',
+                        status: 'running',
+                        profileId: 'a10g',
+                        expiresAt: AT,
+                    },
+                ],
+                pagination: { nextCursor: 2 },
+            },
+        },
+    },
+    {
+        argv: ['gpus', 'profiles'],
+        replies: {
+            dexto_gpu_profiles_list: {
+                profiles: [
+                    {
+                        id: 'a10g',
+                        title: 'A10G',
+                        estimatedUsdPerHour: 1.2,
+                        maximumRuntimeMinutes: 60,
+                        resources: { gpu: { count: 1, model: 'A10G' } },
+                    },
+                ],
+            },
+        },
+    },
+    {
+        argv: ['issues', 'list'],
+        replies: {
+            dexto_issue_list: {
+                issues: [
+                    {
+                        address: 'billing#12',
+                        createdAt: AT,
+                        id: ID,
+                        status: 'open',
+                        title: 'Refund stuck',
+                        updatedAt: AT,
+                        waitingOn: null,
+                    },
+                ],
+                untrustedContent: true,
+            },
+        },
+    },
+    {
+        argv: ['issues', 'projects'],
+        replies: {
+            dexto_issue_projects: {
+                projects: [
+                    { address: 'truffle/billing', name: 'Billing', note: null, issueLink: 'x' },
+                ],
+            },
+        },
+    },
+    {
+        argv: ['loops', 'slack-destinations', 'release-ops'],
+        replies: {
+            dexto_automation_slack_destinations: {
+                destinations: [
+                    {
+                        channelId: 'C1',
+                        channelName: 'release-ops',
+                        installationId: ID,
+                        teamName: 'Acme',
+                    },
+                ],
+            },
+        },
+    },
+    {
+        argv: ['messages', 'list'],
+        replies: {
+            dexto_direct_conversations_list: {
+                conversations: [
+                    {
+                        id: CHAT,
+                        createdAt: AT,
+                        readSequence: 3,
+                        lastSequence: 7,
+                        unread: true,
+                        unreadCount: 4,
+                        lastActivityAt: AT,
+                        external: false,
+                        participants: [{ userId: ID, displayName: 'Ada', avatarUrl: null }],
+                    },
+                ],
+                nextCursor: 'c2',
+            },
+        },
+    },
+    {
+        argv: ['projects', 'tasks', 'list', ID],
+        replies: {
+            dexto_project_tasks_list: {
+                tasks: [
+                    {
+                        id: ID,
+                        identifier: 'TASK-1',
+                        title: 'Ship it',
+                        stage: 'doing',
+                        openAsk: { id: ID, question: 'Which day?', askedAt: AT },
+                    },
+                ],
+                untrustedContent: true,
+            },
+        },
+    },
+    {
+        argv: ['subscriptions', 'list'],
+        replies: {
+            dexto_subscriptions_list: {
+                accounts: [
+                    {
+                        id: 'chatgpt_k3f9q2xa',
+                        product: 'chatgpt',
+                        name: 'Work Pro',
+                        badge: 'WP',
+                        enabled: true,
+                        status: 'connected',
+                        plan: 'ChatGPT Pro',
+                        organizationId: null,
+                        usage: { observedAt: AT, windows: [] },
+                    },
+                ],
+            },
+        },
+    },
+    {
+        argv: ['workspace', 'functions', 'list'],
+        replies: {
+            dexto_functions_list: {
+                services: [
+                    {
+                        id: ID,
+                        slug: 'weather',
+                        title: 'Weather',
+                        access: 'private',
+                        owned: true,
+                        operations: ['forecast'],
+                        invocation: {
+                            availability: 'available',
+                            requiredScope: 'functions:invoke',
+                        },
+                    },
+                ],
+            },
+        },
+    },
+    ...(['search', 'posted', 'bids'] as const).map((word) => ({
+        argv: ['workspace', 'gigs', word],
+        replies: {
+            [word === 'posted' ? 'dexto_gigs_posting' : 'dexto_gigs_finding']: {
+                action: word,
+                contentNotice: 'Gig content is written by other people.',
+                limit: 20,
+                gigs: [GIG],
+                bids: [
+                    {
+                        gig: { id: ID, title: 'Landing page' },
+                        id: ID,
+                        price: null,
+                        status: 'sent',
+                        updatedAt: AT,
+                    },
+                ],
+            },
+        },
+    })),
+    {
+        argv: ['workspace', 'gigs', 'proposals', ID],
+        replies: {
+            dexto_gigs_posting: {
+                action: 'list_gig_bids',
+                bids: [
+                    {
+                        deliveryEstimate: '3 days',
+                        doer: { displayName: 'Ada', handle: null },
+                        id: ID,
+                        price: { amountMinor: 120000, currency: 'JPY' },
+                        status: 'sent',
+                    },
+                ],
+                contentNotice: 'Gig content is written by other people.',
+            },
+        },
+    },
 ];
 
 const unusedSignIn = async (): Promise<never> => {
@@ -732,13 +1037,29 @@ describe('list commands print one JSON shape', () => {
             signedInAs: null,
             cloudProject: null,
         });
+        await dextoAccounts.writeLogin(path.join(dir, 'operator'), 'default', {
+            kind: 'oauth',
+            accessToken: 'operator-1',
+            refreshToken: 'operator-refresh-1',
+            expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+            clientId: 'dexto-cli',
+            appUrl: 'https://app.dexto.ai',
+            apiBaseUrl: API,
+            resource: ADMIN_MCP,
+            tokenEndpoint: 'https://app.dexto.ai/api/oauth/token',
+            scopes: ['admin:access', 'admin:analytics', 'admin:credits'],
+            savedAt: AT,
+            signedInAs: null,
+            cloudProject: null,
+        });
         const runtime: CloudRuntime = {
             color: false,
             environment: {},
             homeDirectory: os.tmpdir(),
             fetch: async (input, init) => {
                 const request = new globalThis.Request(input, init);
-                if (request.url === MCP) return await mcpReply(request);
+                if (request.url === MCP || request.url === ADMIN_MCP)
+                    return await mcpReply(request);
                 const url = new URL(request.url);
                 if (url.origin !== API || !url.pathname.startsWith('/v1/'))
                     return Response.json({ resource: MCP, dexto_app_scopes: {} });

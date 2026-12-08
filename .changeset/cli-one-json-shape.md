@@ -16,7 +16,14 @@
 - `connections list`: `connections` → `data`
 - `import list`: `sessions` → `data`; `skills` stays beside it
 - `cloud files list`, `cloud models runs list`: the deprecated `next_cursor` is no longer printed; use `next_after`
-- Lists that printed only `{data}` now also print `has_more: false, next_after: null`
+- `subscriptions list`: `accounts` → `data`
+- `chat queue list`: `followUps` → `data`; `paused` and `session_id` stay beside it
+- `admin access list`: `features` → `data`
+- `applications operations`, `applications history`: `operations` / `events` → `data`
+- `apps services`: `services` → `data`; `untrusted_content` stays beside it
+- `loops slack-destinations`: `destinations` → `data`; `message` stays beside it
+- `workspace gigs search` / `posted` / `bids` / `proposals`: `gigs` / `bids` → `data`; `action`, `content_notice` and `limit` stay beside it
+- Lists that printed only `{data}` now also print `has_more: false, next_after: null` (`messages list`, `issues list`, `issues projects`, `projects tasks list`, `workspace functions list`, `gpus profiles`, `cloud environments list`, `cloud environments builds list`, `admin credits list` among them)
 - `profile get`, `profile set`: print the profile itself, not `{profile: ...}`
 
 **snake_case keys.** Every key the CLI prints is snake_case: workspace-tool results, `/v1` values and the CLI's own objects alike. The keys inside someone's data keep their case. These are a tool's input and schemas (`input_schema`, `confirm_schema`, `arguments`, `input`), `_meta`, a record's `value`, `metadata`, `headers`, `env`, `variables`, and `data` when it is an object. Input you send with `--data` is unchanged. Renamed keys, by where they appear:
@@ -24,7 +31,17 @@
 - Chats: `updatedAt` → `updated_at`, `createdAt` → `created_at`, `activeRunId` → `active_run_id`, `lastRun` → `last_run`, `lastActivity` → `last_activity`, `pagination.nextCursor` → `pagination.next_cursor`, `pagination.hasMore` → `pagination.has_more`, `isSystem` → `is_system`, `nextAction` → `next_action`, `sessionId` → `session_id`, `timedOut` → `timed_out`, `pullRequests` → `pull_requests`, `startedAt` → `started_at`, `leftOut` → `left_out`, `mimeType` → `mime_type`, `sizeBytes` → `size_bytes`, `billingRoutes` → `billing_routes`, `chatId` → `chat_id`
 - Loops: `nextRunAt` → `next_run_at`, `scheduleType` → `schedule_type`, `triggeredAt` → `triggered_at`
 - Apps and Applications: `actionsAvailable` → `actions_available`, `launchUrl` → `launch_url`, `toolName` → `tool_name`, `appId` → `app_id`, `dataDeletedOn` → `data_deleted_on`, `endpointUrl` → `endpoint_url`, `activeAppId` → `active_app_id`
-- AutoBots: `waitingOnUser` → `waiting_on_user`, `runId` → `run_id`, `skillsToPublish` → `skills_to_publish`, `pagination.nextCursor` → `pagination.next_cursor`
+- AutoBots: `waitingOnYou` → `waiting_on_you`, `conversationSessionId` → `conversation_session_id`, `createdAt` → `created_at`, `updatedAt` → `updated_at`
+- Direct messages: `conversationId` → `conversation_id`, `readSequence` → `read_sequence`, `lastSequence` → `last_sequence`, `unreadCount` → `unread_count`, `lastActivityAt` → `last_activity_at`, `participants[].userId` / `displayName` / `avatarUrl` → `user_id` / `display_name` / `avatar_url`, `messageId` → `message_id`, `requestKey` → `request_key`, `threadRoot` → `thread_root`, `untrustedContent` → `untrusted_content`
+- Issues and Project tasks: `issueLink` → `issue_link`, `waitingOn` → `waiting_on`, `canTriage` → `can_triage`, `openAsk` → `open_ask`, `taskId` → `task_id`, `requestId` → `request_id`
+- Chat queue, continue and delete: `followUp` → `follow_up`, `queuedAt` → `queued_at`, `sessionId` → `session_id`, `idempotencyKey` → `idempotency_key`, `cloudCopy` → `cloud_copy`
+- Subscriptions: `organizationId` → `organization_id`, `usage.observedAt` → `usage.observed_at`, `attemptId` → `attempt_id`, `nextCommand` → `next_command`
+- GitHub connection settings: `pushAndOpenPrsAsDexto` → `push_and_open_prs_as_dexto`, `dispatchableWorkflows` → `dispatchable_workflows`, `reviewMergedPullRequests` → `review_merged_pull_requests`
+- Gigs: `contentNotice` → `content_notice`, `contentTrust` → `content_trust`, `amountMinor` → `amount_minor`, `deliveryEstimate` → `delivery_estimate`, `checkedByDexto` → `checked_by_dexto`
+- GPUs and Functions: `profileId` → `profile_id`, `estimatedUsdPerHour` → `estimated_usd_per_hour`, `maximumRuntimeMinutes` → `maximum_runtime_minutes`, `exitCode` → `exit_code`, `requiredScope` → `required_scope`
+- Applications lifecycle and publish: `desiredState` → `desired_state`, `completedAt` → `completed_at`, `currentVisibility` → `current_visibility`, `currentSiteId` → `current_site_id`
+- Loops Slack destinations: `channelId` → `channel_id`, `channelName` → `channel_name`, `installationId` → `installation_id`, `teamName` → `team_name`
+- Every `--dry-run`: `dryRun` → `dry_run` (the `arguments` it shows keep their names); error `details.requestKey` → `details.request_key`; feedback receipts: `requestId` → `request_id`
 - Channels and network: `authorName` → `author_name`, `messageId` → `message_id`, `nextTextOffset` → `next_text_offset`, `previousCursor` → `previous_cursor`, `nextCursor` → `next_cursor`, `threadId` → `thread_id`, `readSequence` → `read_sequence`, `lastActivityAt` → `last_activity_at`
 - Projects: `conversationSessionId` → `conversation_session_id`, `dailyChatCap` → `daily_chat_cap`, `startPolicy` → `start_policy`, `pinnedAt` → `pinned_at`, `folderId` → `folder_id`
 - Notifications and site records: `createdAt` → `created_at`, `readAt` → `read_at`, `updatedAt` → `updated_at`

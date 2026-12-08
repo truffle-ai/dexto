@@ -43,7 +43,8 @@ export interface CommandContext {
     readonly syncLocalChat?: (id: string) => Promise<void>;
     /** The /v1 client for the resolved credential; fails with how to sign in when there is none. */
     client(): Promise<CloudClient>;
-    connection(): Promise<Connection>;
+    /** Pin the resolved target for this invocation when a command needs stable consent. */
+    connection(options?: { readonly pin: true }): Promise<Connection>;
     /** The words the command was run with, its connection options included and any key left out. */
     readonly invocation: readonly string[];
     readonly output: Output;
@@ -214,6 +215,16 @@ export function isJsonObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A text file's whole contents, or stdin for `-`, as they are; a file it can't read is named. */
+export async function readTextFile(context: CommandContext, file: string): Promise<string> {
+    if (file === '-') return await context.runtime.readStdin();
+    try {
+        return await readFile(file, 'utf8');
+    } catch {
+        throw new UsageError(`Can't read ${file}: give a text file's path, or - for stdin.`);
+    }
+}
+
 /** A value the person types, hidden when secret, or piped on stdin. */
 export async function readValue(
     context: Pick<CommandContext, 'runtime'>,
@@ -226,6 +237,25 @@ export async function readValue(
             : await context.runtime.prompt(question, { secret });
     if (value.length === 0) throw new UsageError('No value was given.');
     return value;
+}
+
+export const DRY_RUN_OPTION = {
+    'dry-run': {
+        description: 'Check the input and show the call, without making it.',
+        type: 'boolean',
+    },
+} as const satisfies Record<string, OptionSpec>;
+
+/** What a write would call, said instead of calling it. */
+export function showDryRun(
+    context: CommandContext,
+    tool: string,
+    call: Record<string, unknown>
+): void {
+    context.output.result(
+        { dryRun: true, tool, arguments: call },
+        `Would call ${tool} with ${JSON.stringify(call)}.`
+    );
 }
 
 export const YES_OPTION = {
