@@ -482,16 +482,39 @@ describe('cloud secrets, web and data-deletions', () => {
                 result: {
                     content: [],
                     structuredContent: {
-                        hasMore: false,
+                        hasMore: true,
+                        nextCursor: 'c2',
+                        totals: { channels: 0, people: 7 },
                         users: [{ email: 'test@example.com', id: 'user-1', name: 'Test' }],
                     },
                 },
             });
+        stdout = '';
         expect(
-            await runCloud(host, ['admin', 'users', 'find', 'test', '--limit', '5', '--json'])
+            await runCloud(host, [
+                'admin',
+                'users',
+                'find',
+                'test',
+                '--limit',
+                '5',
+                '--after',
+                'c1',
+                '--json',
+            ])
         ).toBe(0);
         expect(requests[2]?.body).toMatchObject({
-            params: { name: 'users_list', arguments: { limit: 5, owners: 'people', q: 'test' } },
+            params: {
+                name: 'users_list',
+                arguments: { cursor: 'c1', limit: 5, owners: 'people', q: 'test' },
+            },
+        });
+        // The tool's own paging becomes the list's: more pages stay visible, under the list's names.
+        expect(JSON.parse(stdout)).toEqual({
+            data: [{ email: 'test@example.com', id: 'user-1', name: 'Test' }],
+            has_more: true,
+            next_after: 'c2',
+            totals: { channels: 0, people: 7 },
         });
         // Arguments the tool rejects are a usage error, not a failure.
         stderr = '';

@@ -280,23 +280,34 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
         arguments: '<query>',
         summary: 'Find people by name, email or organization, with their sign-up and activity.',
         options: {
+            after: {
+                type: 'string',
+                valueName: 'CURSOR',
+                description: 'Continue from the previous page, with the same query.',
+            },
             limit: { type: 'string', valueName: 'N', description: 'Return up to 100 people.' },
         },
         examples: ['dexto admin users find "$EMAIL" --json'],
         jsonOutput: {
-            description: 'The people found, as the admin MCP users_list returns them, as a list.',
+            description:
+                'A page of the people found, as the admin MCP users_list returns them; `since` and `totals` stay beside it.',
             schema: z.toJSONSchema(
-                z.object({
-                    data: z.array(z.unknown()),
-                    has_more: z.literal(false),
-                    next_after: z.null(),
-                })
+                z
+                    .object({
+                        data: z.array(z.unknown()),
+                        has_more: z.boolean(),
+                        next_after: z.string().nullable(),
+                    })
+                    .passthrough()
             ),
         },
         async run(context, input) {
+            const after = stringOption(input, 'after');
             const limit = boundedOption(input, 'limit', 1, 100);
             const result = z
                 .object({
+                    hasMore: z.boolean(),
+                    nextCursor: z.string().nullable(),
                     users: z.array(
                         z
                             .object({
@@ -312,15 +323,19 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
                     await callAdminTool(dir, signIn, context, 'admin:analytics', 'users_list', {
                         owners: 'people',
                         q: argument(input, 0, 'query'),
+                        ...(after === undefined ? {} : { cursor: after }),
                         ...(limit === undefined ? {} : { limit }),
                     })
                 );
-            const { users, ...facts } = result;
-            context.output.list({ ...facts, data: users }, [
-                { header: 'id', value: (user) => user.id },
-                { header: 'email', value: (user) => user.email ?? '' },
-                { header: 'name', value: (user) => user.name ?? '' },
-            ]);
+            const { hasMore, nextCursor, users, ...facts } = result;
+            context.output.list(
+                { ...facts, data: users, has_more: hasMore, next_after: nextCursor },
+                [
+                    { header: 'id', value: (user) => user.id },
+                    { header: 'email', value: (user) => user.email ?? '' },
+                    { header: 'name', value: (user) => user.name ?? '' },
+                ]
+            );
         },
     };
     return [list, get, grant, revoke, users];

@@ -696,6 +696,8 @@ const CASES: readonly { argv: readonly string[]; replies: Record<string, unknown
         argv: ['admin', 'users', 'find', 'ada'],
         replies: {
             users_list: {
+                hasMore: false,
+                nextCursor: null,
                 users: [{ email: 'ada@example.com', id: ID, name: 'Ada', signedUpAt: AT }],
             },
         },
