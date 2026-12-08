@@ -1,5 +1,12 @@
 # @dexto/tools-builtins
 
+## 1.24.0
+
+### Patch Changes
+
+- @dexto/core@1.24.0
+- @dexto/agent-config@1.24.0
+
 ## 1.23.0
 
 ### Patch Changes
