@@ -204,6 +204,7 @@
         "chat fork": ["dexto_chat_fork"],
         "chat list": ["dexto_chat_list"],
         "chat get": ["dexto_chat_get"],
+        "chat history": ["dexto_chat_get"],
         "chat models": ["dexto_chat_models"],
         "billing": ["dexto_billing_summary"],
         "credits balance": ["dexto_credits_balance"],

@@ -106,7 +106,7 @@ dexto accounts remove acme  # log out and forget (asks first, or --yes)
 dexto logout                # end the sign-in on the server and forget it here
 ```
 
-Sign-ins are saved per profile in `~/.dexto/accounts/`, readable only by you. `--profile <name>` or `DEXTO_PROFILE` picks one for a single run, and a command uses the first of `--api-key`, the saved sign-in, `DEXTO_API_KEY`, then a saved API key, so a `DEXTO_API_KEY` in the environment never overrides a sign-in. A first sign-in reads, and can also change Projects and start chats, which can spend credits; direct computer writes, Loops and deploys need `--scope <permission>` or a step-up, which keeps what was granted before. `--scope deploy` asks for everything deploying Sites, Functions and Applications takes (`sites:write`, `functions:write`, `cloud:write` and `applications:write`). After signing in, the CLI prints the permissions granted. Sign-ins from the `dexto-cloud` preview CLI are carried over once.
+Sign-ins are saved per profile in `~/.dexto/accounts/`, readable only by you. `--profile <name>` or `DEXTO_PROFILE` picks one for a single run, and a command uses the first of `--api-key`, the saved sign-in, `DEXTO_API_KEY`, then a saved API key, so a `DEXTO_API_KEY` in the environment never overrides a sign-in. A first sign-in covers every command that only reads, and can also change Projects and start chats, which can spend credits; direct computer writes, Loops and deploys need `--scope <permission>` or a step-up, which keeps what was granted before. `--scope deploy` asks for everything deploying Sites, Functions and Applications takes (`sites:write`, `functions:write`, `cloud:write` and `applications:write`). After signing in, the CLI prints the permissions granted. Sign-ins from the `dexto-cloud` preview CLI are carried over once.
 
 Signed in, every local session also gets the Dexto MCP as a server named `dexto`: your connectors, Drive, Sites and Apps, Loops and memory, beside your own MCP servers. Its tools ask first through the normal approval prompt. If Dexto is unreachable, the session still runs and those tools show as unavailable. A server you name `dexto` yourself takes its place.
 
@@ -206,14 +206,11 @@ dexto chat models
 
 #### `chat history`
 
-Show message history for a session.
+Read every message of a cloud chat, oldest first. `chat get` reads one page with the chat's status. With `--local`, read a chat on this machine instead (ids from `dexto chat list --local`).
 
 ```bash
-# Show history for current session
-dexto chat history
-
-# Show history for specific session
-dexto chat history my-session-id
+dexto chat history "$CHAT_ID" --json
+dexto chat history "$CHAT_ID" --local
 ```
 
 #### `chat delete`
@@ -352,8 +349,8 @@ git diff | dexto -p "generate a conventional commit message for these changes"
 # List this machine's chats
 dexto chat list --local
 
-# View session history
-dexto chat history my-session-id
+# Read one of them
+dexto chat history "$CHAT_ID" --local
 ```
 
 ## Dexto Cloud
@@ -366,7 +363,7 @@ dexto cloud projects use Main      # act in another project; Dexto models bill i
 dexto cloud api GET /v1/agents     # call any /v1 operation directly
 ```
 
-Every cloud command takes `--json` or `--table`, `--api-key <key>`, `--profile <name>` and `--project <id>`. Output is JSON when stdout isn't a terminal, and a failure prints `{"error":{"code","message","fix"}}` on stderr, where `fix` is the command that fixes it. Exit codes: 0 done, 1 failed, 2 usage, 3 needs sign-in or permission, 4 needs `--yes` (pass it only once your person has agreed), 5 not found, 6 waiting on a person (such as an agent run paused at an approval). `dexto login`, `logout`, `whoami`, `accounts`, `models list` and `billing` follow the same contract. A command that needs a permission your sign-in lacks offers, at a terminal, to sign in again for it.
+Every cloud command takes `--json` or `--table`, `--api-key <key>`, `--profile <name>` and `--project <id>`. `--project` (or `DEXTO_CLOUD_PROJECT`) names a Cloud project, one `dexto cloud projects list` shows; when you are signed in, a value that names none of them fails with exit 5 before the command runs (a developer key always acts in its own project). For a Dexto Project, use the command's `--in-project` or `<project>` instead. Output is JSON when stdout isn't a terminal, and a failure prints `{"error":{"code","message","fix"}}` on stderr, where `fix` is the command that fixes it. Exit codes: 0 done, 1 failed, 2 usage, 3 needs sign-in or permission, 4 needs `--yes` (pass it only once your person has agreed), 5 not found, 6 waiting on a person (such as an agent run paused at an approval). `dexto login`, `logout`, `whoami`, `accounts`, `models list` and `billing` follow the same contract. A command that needs a permission your sign-in lacks offers, at a terminal, to sign in again for it.
 
 Signed in as a person, each session starts by syncing your Dexto Skills library to `~/.dexto/cloud-skills/`, where Skill discovery finds them after your own Skills, so a local Skill of the same name wins. Signed out, or with an API key, that copy is removed. `dexto skills sync` syncs on demand, and `dexto skills push <dir>` adds a local Skill to your library.
 
