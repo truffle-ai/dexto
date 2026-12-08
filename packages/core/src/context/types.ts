@@ -292,6 +292,9 @@ export interface AssistantMessage extends MessageBase {
     /** Token usage accounting for this response */
     tokenUsage?: TokenUsage;
 
+    /** Request identity for the single model call that produced this response, when known. */
+    requestId?: string;
+
     /** Estimated cost in USD for this response, when model pricing is known */
     estimatedCost?: number;
 
