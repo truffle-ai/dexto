@@ -1,6 +1,11 @@
 {
   "name": "@dexto/analytics",
-  "version": "1.19.10",
+  "version": "1.24.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/truffle-ai/dexto.git",
+    "directory": "packages/analytics"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

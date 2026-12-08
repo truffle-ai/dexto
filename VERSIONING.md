@@ -82,7 +82,25 @@ When your PR with changesets is merged to `main`:
 - **[`build-docs.yml`](.github/workflows/build-docs.yml)** - Builds documentation
 - **[`deploy-docs.yml`](.github/workflows/deploy-docs.yml)** - Deploys documentation site
 
+## npm Publishing Access
+
+Since 7 Dec 2026 (DEXTO-5355), releases publish with no npm token:
+
+- **Trusted publishing (OIDC).** Each of the 22 published packages (`dexto` and every public `@dexto/*`) has one npm Trusted Publisher: repository `truffle-ai/dexto`, workflow `changesets-publish.yml`, environment `npm-publish`. The release job exchanges its GitHub OIDC token for a short-lived publish token per package. Every version carries npm provenance, and the `check-trusted-publishing` job fails the run if any package went out another way. First release this way: [run 47805984029](https://github.com/truffle-ai/dexto/actions/runs/47805984029) (1.22.8 / dexto 2.16.2).
+- **`npm-publish` GitHub environment.** The release job and both dist-tag jobs run in it, and it deploys from `main` only, so no other branch or workflow can publish or move a tag.
+- **dist-tags.** `dexto` and `@dexto/core` also have "Allow npm dist-tag" on their Trusted Publisher (npmjs.com only; `npm trust` has no flag for it), which `move-next-up-to-latest` and the hand `move_dist_tag` run need.
+- **No tokens.** The release reads no `NPM_TOKEN`. `scripts/npm-lockdown.sh` (below) deletes the secret and sets every package to "Require two-factor authentication and disallow tokens"; trusted publishing is unaffected by that setting. Until truffle-ai/dexto#1441 merges, the hand-run `publish-cli-1x.yml` and `publish-cli-beta.yml` still name the secret and stop working once it is gone.
+
+Owner scripts, run on an owner's own machine (gh and npm signed in, one npm 2FA approval):
+
+- `scripts/npm-trusted-publishers.sh`: creates the environment and (re)sets every package's Trusted Publisher. Re-run it after adding a package or changing the workflow file or environment, then re-tick "Allow npm dist-tag" on `dexto` and `@dexto/core`. A new entry stays "Pending validation" until a release publishes through it, and npm drops one that no release validates, so release soon after.
+- `scripts/npm-lockdown.sh`: deletes `NPM_TOKEN`, disallows tokens on every package and revokes old `dexto-auto-publish-*` tokens.
+
+A brand-new package has no Trusted Publisher until it exists on npm: an owner publishes its first version by hand with 2FA, then runs `scripts/npm-trusted-publishers.sh` with the package added to its list (and to the `check-trusted-publishing` list in the workflow).
+
 ## Manual Release Process (Emergency Only)
+
+With tokens disallowed, a manual `pnpm changeset publish` works only from an npm owner's own login with two-factor authentication. Prefer re-running the release workflow.
 
 If automated release fails or for emergency patches:
 
@@ -205,7 +223,7 @@ Before any release:
 **Solution**: Commit or stash all changes before publishing. Use `--no-git-checks` flag for testing only.
 
 ### Issue: Authentication error when publishing
-**Solution**: CI uses `NPM_TOKEN` secret (granular access token). Ensure the token is valid and has publish permissions for `@dexto` scope. For local publishing, use `npm login`.
+**Solution**: `changesets-publish.yml` publishes each package through npm trusted publishing (GitHub OIDC) when it has a Trusted Publisher, and with the `NPM_TOKEN` secret (granular access token with publish rights for the `@dexto` scope and `dexto`) otherwise; a token error fails the job with "npm publish token rejected". A Trusted Publisher is set on npmjs.com (package → Settings → Trusted publishing → GitHub Actions: organization `truffle-ai`, repository `dexto`, workflow filename `changesets-publish.yml`, no environment) and needs the package's `package.json` `repository.url` to be `git+https://github.com/truffle-ai/dexto.git`. If the check-trusted-publishing job says a package went out with the token, its Trusted Publisher does not match those settings. A new package needs one manual first publish before it can have a Trusted Publisher. The 1.x CLI and beta workflows still use `NPM_TOKEN`; dist-tag moves on `dexto` and `@dexto/core` (move-next-up-to-latest, and a hand run of `changesets-publish.yml` with `move_dist_tag` on) use trusted publishing, whose entry also has "Allow npm dist-tag" checked. For local publishing, use `npm login`.
 
 ## Version History
 
