@@ -1,5 +1,31 @@
 # @dexto/core
 
+## 1.24.0
+
+### Patch Changes
+
+- @dexto/llm@1.24.0
+
+## 1.23.0
+
+### Patch Changes
+
+- @dexto/llm@1.23.0
+
+## 1.22.8
+
+### Patch Changes
+
+- 46883c5: Publish every @dexto/\* package and dexto through npm trusted publishing only, with provenance and no npm token (DEXTO-5355).
+    - @dexto/llm@1.22.8
+
+## 1.22.7
+
+### Patch Changes
+
+- dd1c029: Note in the @dexto/core README that releases carry npm provenance. This is the first release published through npm trusted publishing (DEXTO-4672).
+    - @dexto/llm@1.22.7
+
 ## 1.22.6
 
 ### Patch Changes

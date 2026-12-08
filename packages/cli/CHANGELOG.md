@@ -1,5 +1,112 @@
 # dexto
 
+## 2.18.0
+
+### Minor Changes
+
+- 95fc4bf: `dexto chat delete` deletes one of your own cloud chats, the same way `dexto_chat_delete` does, and takes `--json`, `--profile`, `--yes` and `--dry-run` like the other cloud chat commands. A chat stored on this machine is deleted with `--local`, which also deletes its synced copy. Both ask first; pass `--yes` when not at a terminal.
+- 272efb7: Add `dexto workspace gigs` commands to search and read Dexto Gigs: search, get, posted, proposals, bids, match and thread. They need `gigs:read`, which `dexto login` now asks for.
+
+### Patch Changes
+
+- d48451a: Bound direct-message list, read and send requests. A timed-out send reports its request key and may have completed, so check the conversation before retrying with that key.
+- 8a0eaf7: `dexto chat history` works on cloud chats, takes `--json`, and no longer starts a local agent or syncs Skills for one. `chat history <id>` reads every message of a cloud chat, oldest first. Add `--local` for a chat on this machine, as with `chat list --local`. A chat id the chosen side doesn't have fails with `not_found` (exit 5) and the command for the other side. `chat history` now needs a chat id.
+- 9400b4e: `dexto login` now asks for every read permission the CLI's own commands need, including ones Dexto Cloud does not advertise, such as `artifacts:read`. After a fresh sign-in, `dexto artifacts list` and the other read-only commands work without `--scope`.
+- 5d20e88: Resolve Agent bundle deployments by Cloud project and manifest slug. Local development and CI use the same deployed Agent without sharing a receipt. Older deployments can be adopted from their original checkout or with `--agent-id`.
+- d131e64: `--project` and `DEXTO_CLOUD_PROJECT` are checked against your Cloud projects before a command reaches Dexto. A value that names none of them, such as a Dexto Project id, fails with exit 5, lists your Cloud projects and points Dexto Projects at `--in-project`, instead of being ignored. `whoami` checks it too. A developer key acts in its own project and ignores a named one, as before.
+- 36efe37: A cloud command's help now lists the commands under it. `dexto import --help` names `dexto import list`, and `dexto credits topup --help` names `dexto credits topup status <id>`; the JSON help gains a `commands` list of their `usage` and `summary`.
+- Updated dependencies [272efb7]
+- Updated dependencies [9400b4e]
+- Updated dependencies [ab44add]
+    - @dexto/agent-management@1.24.0
+    - @dexto/cloud-client@1.24.0
+    - @dexto/analytics@1.24.0
+    - @dexto/image-local@1.24.0
+    - @dexto/image-logger-agent@1.24.0
+    - @dexto/tui@1.24.0
+    - @dexto/client-sdk@1.24.0
+    - @dexto/core@1.24.0
+    - @dexto/storage@1.24.0
+    - @dexto/llm@1.24.0
+    - @dexto/agent-config@1.24.0
+    - @dexto/registry@1.24.0
+
+## 2.17.0
+
+### Minor Changes
+
+- f9ceadd: Add `dexto apps services [--service <id>]` to list the agent services your installed Apps offer, and `dexto projects tasks request-service` / `dexto projects tasks service-result` to request one on a Project's open task and read its result. `request-service` takes the service input with `--data` or `--file`, makes and prints a request id when `--request-id` is not given, and supports `--dry-run`. They call `dexto_agent_services_list`, `dexto_project_service_request` and `dexto_project_service_review` and need `apps:read`; `projects:write` and `sessions:write` to request; `projects:read` to read a result.
+- 430950c: Add `dexto applications source <deployment-id> [--out <file>]` to download a release's exact retained source as a ZIP, checked against its archive digest before it is saved.
+- bb2723c: Add `dexto apps records update <ref>` to replace one shared App record you can edit, checked against `--expected-version` (a newer record fails as a conflict). It asks first (`--yes` when nobody can be asked) and picks and prints a `requestId` when `--request-id` isn't given, so a retry never edits twice.
+- 38097bc: Add `dexto chat queue list|edit|cancel` to see a cloud chat's queued follow-ups, change one's words, or cancel one before it runs. A follow-up a turn already took is refused, pointing at `dexto chat cancel`.
+- faff83d: Deploy an Agent bundle, Site, or Function with `dexto cloud deploy ./folder`. A bundle can publish private Function tools and an optional Site bound to the Agent version. Inspect the deploy with `--dry-run` and use `--json` in CI.
+- 4facd0d: Add `dexto issues projects`, `list`, `read`, `create` and `comment` to file bugs and requests to the Projects in your organization that take issues, and follow them.
+- f7eb1e0: Add `dexto messages list` and `read` to list your Dexto direct conversations and read their messages and reply threads. Reading marks nothing read.
+- ce33993: Add `dexto messages send` to send exact text to one of your Dexto direct conversations. It asks first (`--yes` once you agree), keeps Dexto's block and membership checks, and retries reuse the same `--request-key`. If an older server handled the original send, check the conversation before retrying after a new sign-in: it may not deduplicate.
+- 0854e81: Add `dexto resolve` to find what a Dexto link, readable path or short reference names, as you may reach it, or browse your organization's directory.
+- cf21e1a: Add `dexto feedback submit` to send Dexto a structured bug report as you, from a JSON file, stdin or `--data`, and print its receipt with `--json`. The CLI now names the `feedback:write` sign-in scope.
+
+### Patch Changes
+
+- 8b2fa0a: `dexto chat queue edit` refuses a blank message before it calls Dexto or shows a `--dry-run` call, and a follow-up a turn already took now points at `dexto chat queue list` instead of `dexto chat cancel`, which could stop a newer turn.
+- 6b3b012: Preserve HTTP error classifications and API details in `dexto messages send --json` while returning the retry key.
+- 85808af: `dexto gpus profiles|list|get|process|logs` inspect your Dexto-managed GPU profiles, sandboxes, processes and one bounded page of a process's stdout or stderr, with `--json`. They need the `gpu:read` permission, which the CLI can now ask for at sign-in.
+- dcb4db1: Add `dexto loops slack-destinations <channel>` to find a Slack channel's `installationId` and `channelId` for a Loop's Slack reporting, over `dexto_automation_slack_destinations`, with `--json` (DEXTO-5433). It needs `automations:read` and `connections:read`, and prints the tool's own guidance when the Dexto bot and you share no public channel of that name. `dexto loops create --help` points to it.
+- 7a1339c: `dexto projects tasks file` files a task on a Project by where your own tools track it (`--ref`, such as a Linear issue key) with `--title` and optional `--description`; filing the same ref again updates its open task instead of adding one. `dexto projects tasks close` cancels an open task with a `--reason` posted on it; a shipped task is refused. Both need the `projects:write` permission, and `--dry-run` shows the call without making it.
+- Updated dependencies [faff83d]
+- Updated dependencies [cf21e1a]
+- Updated dependencies [85808af]
+    - @dexto/agent-management@1.23.0
+    - @dexto/analytics@1.23.0
+    - @dexto/image-local@1.23.0
+    - @dexto/image-logger-agent@1.23.0
+    - @dexto/tui@1.23.0
+    - @dexto/client-sdk@1.23.0
+    - @dexto/core@1.23.0
+    - @dexto/storage@1.23.0
+    - @dexto/llm@1.23.0
+    - @dexto/agent-config@1.23.0
+    - @dexto/cloud-client@1.23.0
+    - @dexto/registry@1.23.0
+
+## 2.16.2
+
+### Patch Changes
+
+- 46883c5: Publish every @dexto/\* package and dexto through npm trusted publishing only, with provenance and no npm token (DEXTO-5355).
+- Updated dependencies [46883c5]
+    - @dexto/core@1.22.8
+    - @dexto/agent-config@1.22.8
+    - @dexto/agent-management@1.22.8
+    - @dexto/analytics@1.22.8
+    - @dexto/client-sdk@1.22.8
+    - @dexto/image-local@1.22.8
+    - @dexto/image-logger-agent@1.22.8
+    - @dexto/storage@1.22.8
+    - @dexto/tui@1.22.8
+    - @dexto/llm@1.22.8
+    - @dexto/cloud-client@1.22.8
+    - @dexto/registry@1.22.8
+
+## 2.16.1
+
+### Patch Changes
+
+- dd1c029: Note in the @dexto/core README that releases carry npm provenance. This is the first release published through npm trusted publishing (DEXTO-4672).
+- Updated dependencies [dd1c029]
+    - @dexto/core@1.22.7
+    - @dexto/agent-config@1.22.7
+    - @dexto/agent-management@1.22.7
+    - @dexto/analytics@1.22.7
+    - @dexto/client-sdk@1.22.7
+    - @dexto/image-local@1.22.7
+    - @dexto/image-logger-agent@1.22.7
+    - @dexto/storage@1.22.7
+    - @dexto/tui@1.22.7
+    - @dexto/llm@1.22.7
+    - @dexto/cloud-client@1.22.7
+    - @dexto/registry@1.22.7
+
 ## 2.16.0
 
 ### Minor Changes

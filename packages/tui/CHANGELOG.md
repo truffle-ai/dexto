@@ -1,5 +1,48 @@
 # @dexto/tui
 
+## 1.24.0
+
+### Patch Changes
+
+- Updated dependencies [272efb7]
+- Updated dependencies [9400b4e]
+    - @dexto/agent-management@1.24.0
+    - @dexto/core@1.24.0
+    - @dexto/llm@1.24.0
+    - @dexto/registry@1.24.0
+
+## 1.23.0
+
+### Patch Changes
+
+- Updated dependencies [faff83d]
+- Updated dependencies [cf21e1a]
+- Updated dependencies [85808af]
+    - @dexto/agent-management@1.23.0
+    - @dexto/core@1.23.0
+    - @dexto/llm@1.23.0
+    - @dexto/registry@1.23.0
+
+## 1.22.8
+
+### Patch Changes
+
+- Updated dependencies [46883c5]
+    - @dexto/core@1.22.8
+    - @dexto/agent-management@1.22.8
+    - @dexto/llm@1.22.8
+    - @dexto/registry@1.22.8
+
+## 1.22.7
+
+### Patch Changes
+
+- Updated dependencies [dd1c029]
+    - @dexto/core@1.22.7
+    - @dexto/agent-management@1.22.7
+    - @dexto/llm@1.22.7
+    - @dexto/registry@1.22.7
+
 ## 1.22.6
 
 ### Patch Changes
