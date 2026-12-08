@@ -1,11 +1,19 @@
 // Runs `dexto cloud …` and the other ported cloud commands: global options, help, the agent
 // contract's JSON output and exit codes, and signing in again for a permission a command lacked.
 
-import { CommandFailure, EXIT_CODE_MEANINGS, EXIT_CODES, type FailureKind } from '../failure.js';
+import {
+    CommandFailure,
+    EXIT_CODE_MEANINGS,
+    EXIT_CODES,
+    FailureWithDetails,
+    type FailureKind,
+} from '../failure.js';
 
+import { hostname } from 'node:os';
 import { parseArgs } from 'node:util';
 import { jsonError } from '../output.js';
-import { CloudApiError, createCloudClient } from '@dexto/cloud-client';
+import { CloudApiError, createCloudClient, unwrap } from '@dexto/cloud-client';
+import { dextoSignIn } from '@dexto/agent-management';
 import {
     MissingScopeFailure,
     readValue,
@@ -17,13 +25,20 @@ import {
     type SignInContext,
 } from './command.js';
 import type { SignInFor } from './commands/account.js';
-import type { Connection, ConnectionOverrides } from './connection.js';
+import {
+    matchesPinnedConnection,
+    namedCloudProject,
+    pinConnection,
+    type Connection,
+    type ConnectionOverrides,
+    type PinnedConnection,
+} from './connection.js';
 import {
     listWorkspaceApps,
     runWorkspaceApp,
     type WorkspaceApp,
 } from './commands/workspace-apps.js';
-import { createOutput, type OutputFormat } from './output.js';
+import { createOutput, jsonKeys, printedSchema, type OutputFormat } from './output.js';
 import { guardRuntime, unfiltered, type CloudRuntime } from './runtime.js';
 import { forStream, safeText, signalOn } from '@dexto/tui/signal-text';
 import { jsonResult } from '../output.js';
@@ -48,10 +63,11 @@ export interface CloudHost {
     readonly resolveConnection: (overrides: ConnectionOverrides) => Promise<Connection | null>;
     /** The sign-in context login, logout, whoami and accounts run in. */
     readonly signIn: SignInFor;
-    /** Signs the profile in again asking for `scope`; true once it did. */
+    /** Discovers the full request, asks for confirmation, then signs in; false when declined. */
     readonly signInForScopes: (
         overrides: ConnectionOverrides,
-        scopes: readonly string[]
+        scopes: readonly string[],
+        confirm: (scopes: readonly string[]) => Promise<boolean>
     ) => Promise<boolean>;
 }
 
@@ -74,7 +90,8 @@ export const GLOBAL_OPTIONS: Readonly<Record<string, OptionSpec>> = {
         valueName: 'NAME',
     },
     project: {
-        description: "The Cloud project to act in when you're signed in (or DEXTO_CLOUD_PROJECT).",
+        description:
+            "The Cloud project to act in when you're signed in (or DEXTO_CLOUD_PROJECT); see dexto cloud projects list. Not a Dexto Project: commands take those as --in-project or <project>.",
         type: 'string',
         valueName: 'ID',
     },
@@ -99,13 +116,18 @@ const NO_OVERRIDES: ConnectionOverrides = {
 
 /** Runs one command line, such as `cloud secrets list --json`; returns its exit code. */
 export async function runCloud(host: CloudHost, argv: readonly string[]): Promise<number> {
-    return await run(host, argv, true);
+    return await run(host, argv, true, { pinned: null });
+}
+
+interface RunState {
+    pinned: PinnedConnection | null;
 }
 
 async function run(
     unguarded: CloudHost,
     argv: readonly string[],
-    mayGrant: boolean
+    mayGrant: boolean,
+    state: RunState
 ): Promise<number> {
     // Every command prints through the guarded runtime: see guardRuntime.
     const host: CloudHost = { ...unguarded, runtime: guardRuntime(unguarded.runtime) };
@@ -132,7 +154,7 @@ async function run(
     // `workspace` alone lists the apps; `workspace <app> …` is one of them, its operations from the
     // server. The CLI's own `workspace` commands, such as `tools` and `drive put`, match above.
     if (command === null && words[0] === 'workspace')
-        return await runWorkspace(host, globals, argv, mayGrant);
+        return await runWorkspace(host, globals, argv, mayGrant, state);
     if (command === null) {
         if (!host.commands.some((each) => startsWith(each.path, words)))
             return reportError(
@@ -144,7 +166,12 @@ async function run(
         return printHelp(runtime, globals, groupHelp(host, words), groupHelpJson(host, words));
     }
     if (globals.help)
-        return printHelp(runtime, globals, commandHelp(command), commandHelpJson(command));
+        return printHelp(
+            runtime,
+            globals,
+            commandHelp(command, subcommands(host, command)),
+            commandHelpJson(command, subcommands(host, command))
+        );
 
     const output = createOutput(runtime, globals.format);
     const signIn: SignInContext = { overrides: globals.overrides, runtime };
@@ -168,23 +195,26 @@ async function run(
         if (parsed.positionals.length < required)
             throw new UsageError(`Missing arguments: ${command.arguments ?? ''}`);
         refuseExtraArguments(command, parsed.positionals);
-        return (await command.run(contextFor(host, globals, output), parsed)) ?? 0;
+        return (await command.run(contextFor(host, globals, output, state), parsed)) ?? 0;
     } catch (thrown) {
         const error = asMissingScope(signIn, thrown);
-        if (
+        const grant: Grant =
             mayGrant &&
             !globals.yes &&
             error instanceof MissingScopeFailure &&
             runtime.prompt !== null &&
-            !output.json &&
-            (await askToGrant(host, globals.overrides, error))
-        )
-            return await run(host, argv, false);
+            !output.json
+                ? await askToGrant(host, grantOverrides(globals.overrides, state.pinned), error)
+                : { granted: false, failure: error };
+        if (grant.granted) return await run(host, argv, false, state);
         return reportError(
             signIn,
             output.json,
-            { text: commandHelp(command), command: `dexto ${command.path.join(' ')} --help` },
-            error
+            {
+                text: commandHelp(command, subcommands(host, command)),
+                command: `dexto ${command.path.join(' ')} --help`,
+            },
+            grant.failure
         );
     }
 }
@@ -194,10 +224,11 @@ async function runWorkspace(
     host: CloudHost,
     globals: Globals,
     argv: readonly string[],
-    mayGrant: boolean
+    mayGrant: boolean,
+    state: RunState
 ): Promise<number> {
     const output = createOutput(host.runtime, globals.format);
-    const context = contextFor(host, globals, output);
+    const context = contextFor(host, globals, output, state);
     const args = globals.rest.slice(1);
     try {
         if (args.every((arg) => arg.startsWith('-'))) {
@@ -227,20 +258,20 @@ async function runWorkspace(
         );
     } catch (thrown) {
         const error = asMissingScope(context, thrown);
-        if (
+        const grant: Grant =
             mayGrant &&
             !globals.yes &&
             error instanceof MissingScopeFailure &&
             host.runtime.prompt !== null &&
-            !output.json &&
-            (await askToGrant(host, globals.overrides, error))
-        )
-            return await run(host, argv, false);
+            !output.json
+                ? await askToGrant(host, grantOverrides(globals.overrides, state.pinned), error)
+                : { granted: false, failure: error };
+        if (grant.granted) return await run(host, argv, false, state);
         return reportError(
             context,
             output.json,
             { text: workspaceHelp(host, null), command: 'dexto workspace --help' },
-            error
+            grant.failure
         );
     }
 }
@@ -273,37 +304,100 @@ function workspaceHelp(host: CloudHost, apps: readonly WorkspaceApp[] | null): s
     ].join('\n');
 }
 
+function grantOverrides(
+    overrides: ConnectionOverrides,
+    pinned: PinnedConnection | null
+): ConnectionOverrides {
+    return pinned === null ? overrides : { ...overrides, profile: pinned.profile };
+}
+
+type Grant = { readonly granted: true } | { readonly granted: false; readonly failure: unknown };
+
 /**
- * At a terminal and without --yes, offers to sign in again for the permission; true once that
- * sign-in succeeded. Under --yes the failure stands, with the sign-in that grants it as its fix.
+ * At a terminal and without --yes, offers to sign in again for the permission. Otherwise the
+ * failure to report: the missing permission when declined, or whatever broke the sign-in. Under
+ * --yes the failure stands, with the sign-in that grants it as its fix.
  */
 async function askToGrant(
     host: CloudHost,
     overrides: ConnectionOverrides,
     error: MissingScopeFailure
+): Promise<Grant> {
+    try {
+        return (await signInAgainFor(host, overrides, error))
+            ? { granted: true }
+            : { granted: false, failure: error };
+    } catch (failure) {
+        return { granted: false, failure };
+    }
+}
+
+async function signInAgainFor(
+    host: CloudHost,
+    overrides: ConnectionOverrides,
+    error: MissingScopeFailure
 ): Promise<boolean> {
-    const answer =
-        (await host.runtime.prompt?.(`${error.message} Sign in again to grant it? [y/N] `, {
-            secret: false,
-        })) ?? '';
-    if (!/^y(es)?$/iu.test(answer.trim())) return false;
-    return await host.signInForScopes(overrides, error.scopes);
+    const connection = await host.resolveConnection(overrides);
+    const signedInAs = connection?.kind === 'oauth' ? connection.login.signedInAs : null;
+    return await host.signInForScopes(overrides, error.scopes, async (scopes) => {
+        // The same rows the approval page shows, with every scope named before anything opens.
+        const rows = dextoSignIn.signInRequestRows({
+            account: signedInAs === null ? null : safeText(signedInAs.account.email),
+            organization: signedInAs === null ? null : safeText(signedInAs.organization.name),
+            code: null,
+            scopes: scopes.map(safeText),
+            computer: safeText(hostname()),
+            listScopes: true,
+        });
+        const answer =
+            (await host.runtime.prompt?.(
+                `${error.message} Sign in again to request:\n${dextoSignIn.signInRequestText(rows)}\nContinue? [y/N] `,
+                { secret: false }
+            )) ?? '';
+        return /^y(es)?$/iu.test(answer.trim());
+    });
 }
 
 function contextFor(
     host: CloudHost,
     globals: Globals,
-    output: CommandContext['output']
+    output: CommandContext['output'],
+    state: RunState
 ): CommandContext {
     const { overrides } = globals;
-    const connection = async (): Promise<Connection> => {
-        const resolved = await host.resolveConnection(overrides);
-        if (resolved !== null) return resolved;
-        throw new CommandFailure(
-            'needs_sign_in',
-            'Not signed in. Sign in, or set DEXTO_API_KEY to a developer key from your Cloud project.',
-            signInCommand({ overrides, runtime: host.runtime }, [])
+    const named = namedCloudProject(overrides, host.runtime.environment);
+    let checked: Promise<void> | null = null;
+    const connection = async (options?: { readonly pin: true }): Promise<Connection> => {
+        const pinned = state.pinned;
+        const resolved = await host.resolveConnection(
+            pinned === null ? overrides : { ...overrides, profile: pinned.profile }
         );
+        if (pinned !== null && (resolved === null || !matchesPinnedConnection(pinned, resolved)))
+            throw new CommandFailure(
+                'failed',
+                'Your Dexto account, project, or server changed during the command. Run it again.',
+                null
+            );
+        if (resolved === null)
+            throw new CommandFailure(
+                'needs_sign_in',
+                'Not signed in. Sign in, or set DEXTO_API_KEY to a developer key from your Cloud project.',
+                signInCommand({ overrides, runtime: host.runtime }, [])
+            );
+        // A key acts in its own project and ignores a named one; only a person's token names one.
+        if (named !== null && resolved.kind === 'oauth') {
+            checked ??= requireCloudProject(host.runtime, resolved, named);
+            await checked;
+        }
+        if (options?.pin === true && pinned === null && resolved.kind === 'oauth')
+            state.pinned = pinConnection(resolved);
+        else if (
+            pinned?.accountId === null &&
+            resolved.kind === 'oauth' &&
+            resolved.login.signedInAs !== null
+        )
+            state.pinned = pinConnection(resolved);
+        return resolved;
     };
     return {
         client: async () => {
@@ -324,6 +418,31 @@ function contextFor(
         ...(host.openLocalAgent === undefined ? {} : { openLocalAgent: host.openLocalAgent }),
         ...(host.syncLocalChat === undefined ? {} : { syncLocalChat: host.syncLocalChat }),
     };
+}
+
+/**
+ * Fails when --project or DEXTO_CLOUD_PROJECT names no Cloud project this sign-in acts in,
+ * before the command reaches Dexto: a command that acts in no Cloud project would ignore it.
+ */
+async function requireCloudProject(
+    runtime: CloudRuntime,
+    connection: Connection,
+    named: string
+): Promise<void> {
+    const client = createCloudClient({
+        apiBaseUrl: connection.apiBaseUrl,
+        token: connection.token,
+        cloudProject: null,
+        fetch: runtime.fetch,
+    });
+    const projects = (await unwrap(await client.GET('/v1/projects'))).data;
+    if (projects.some((project) => project.id === named)) return;
+    const yours = projects.map((project) => `${project.name} (${project.id})`).join(', ');
+    throw new CommandFailure(
+        'not_found',
+        `No Cloud project ${named}. Your Cloud projects: ${yours === '' ? 'none' : yours}. --project names a Cloud project; for a Dexto Project, use the command's --in-project or <project> instead.`,
+        'dexto cloud projects list'
+    );
 }
 
 /** A `/v1` refusal that names the scope the sign-in lacks; any other error as it is. */
@@ -366,7 +485,26 @@ export function reportError(
     fixOverride?: string
 ): number {
     const { runtime } = context;
-    const described = describeFailure(context, asMissingScope(context, error));
+    const original = error instanceof FailureWithDetails ? error.failure : error;
+    const base = describeFailure(context, asMissingScope(context, original));
+    const apiFailure =
+        original instanceof CloudApiError
+            ? original
+            : original instanceof CommandFailure && original.cause instanceof CloudApiError
+              ? original.cause
+              : null;
+    const cause = apiFailure === null ? base.details : apiFailure.details;
+    const described =
+        error instanceof FailureWithDetails
+            ? {
+                  ...base,
+                  ...(apiFailure === null ? {} : { apiCode: apiFailure.code }),
+                  details: {
+                      ...error.details,
+                      ...(cause === null || cause === undefined ? {} : { cause }),
+                  },
+              }
+            : base;
     const failure = fixOverride === undefined ? described : { ...described, fix: fixOverride };
     if (json) {
         const error = {
@@ -374,7 +512,7 @@ export function reportError(
             message: failure.message,
             ...(failure.fix === null ? {} : { fix: failure.fix }),
             ...(failure.apiCode === null ? {} : { api_code: failure.apiCode }),
-            ...(failure.details === null ? {} : { details: failure.details }),
+            ...(failure.details === null ? {} : { details: jsonKeys(failure.details) }),
         };
         runtime.writeError(
             /^dexto (?:connect|connections)(?: |$)/u.test(help.command)
@@ -392,7 +530,8 @@ export function reportError(
         runtime.writeError(
             `Error${failure.apiCode === null ? '' : ` (${safeText(failure.apiCode)})`}: ${safeText(failure.message)}\n`
         );
-        if (failure.details !== null) runtime.writeError(jsonResult(failure.details));
+        if (failure.details !== null && !(error instanceof CommandFailure))
+            runtime.writeError(jsonResult(failure.details));
         if (failure.fix !== null) runtime.writeError(`Run: ${safeText(failure.fix)}\n`);
     }
     return EXIT_CODES[failure.code];
@@ -409,7 +548,7 @@ function describeFailure(context: SignInContext, error: unknown): FailureReport 
     if (error instanceof UsageError || isParseArgsError(error))
         return report('usage', error.message, null, null, null);
     if (error instanceof CommandFailure)
-        return report(error.kind, error.message, error.fix, null, null);
+        return report(error.kind, error.message, error.fix, null, error.details);
     if (error instanceof CloudApiError) {
         if (error.status === 401)
             return report(
@@ -421,7 +560,10 @@ function describeFailure(context: SignInContext, error: unknown): FailureReport 
             );
         return report(
             error.status === 403
-                ? 'needs_permission'
+                ? // The account doesn't have the feature yet; a new sign-in won't help.
+                  error.code === 'feature_flag_denied'
+                    ? 'not_available'
+                    : 'needs_permission'
                 : error.status === 404
                   ? 'not_found'
                   : error.status === 400 || error.status === 413 || error.status === 422
@@ -634,31 +776,47 @@ function groupHelp(host: CloudHost, words: readonly string[]): string {
             '',
         ].join('\n');
     }
-    const commands = host.commands.filter((command) => startsWith(command.path, words));
-    const usages = commands.map((command) => usage(command));
-    const width = Math.max(...usages.map((line) => line.length));
     return [
         `Usage: dexto ${words.join(' ')} <command>`,
         '',
         'Commands:',
-        ...commands.map(
-            (command, index) => `  ${(usages[index] ?? '').padEnd(width)}  ${command.summary}`
-        ),
+        ...commandLines(host.commands.filter((command) => startsWith(command.path, words))),
         '',
     ].join('\n');
 }
 
 function groupHelpJson(host: CloudHost, words: readonly string[]): Record<string, unknown> {
     return {
-        commands: host.commands
-            .filter((command) => startsWith(command.path, words))
-            .map((command) => ({ summary: command.summary, usage: `dexto ${usage(command)}` })),
+        commands: commandsJson(host.commands.filter((command) => startsWith(command.path, words))),
         exit_codes: EXIT_CODE_MEANINGS,
         usage: `dexto ${words.join(' ')} <command>`,
     };
 }
 
-function commandHelp(command: Command): string {
+/** Each command's usage and summary, in aligned columns. */
+function commandLines(commands: readonly Command[]): string[] {
+    const usages = commands.map((command) => usage(command));
+    const width = Math.max(...usages.map((line) => line.length));
+    return commands.map(
+        (command, index) => `  ${(usages[index] ?? '').padEnd(width)}  ${command.summary}`
+    );
+}
+
+function commandsJson(commands: readonly Command[]): { summary: string; usage: string }[] {
+    return commands.map((command) => ({
+        summary: command.summary,
+        usage: `dexto ${usage(command)}`,
+    }));
+}
+
+/** The commands under this one, such as `import list` under `import`, so help can reach them. */
+function subcommands(host: CloudHost, command: Command): readonly Command[] {
+    return host.commands.filter(
+        (each) => each.path.length > command.path.length && startsWith(each.path, command.path)
+    );
+}
+
+function commandHelp(command: Command, children: readonly Command[]): string {
     if (signalOn())
         return signalPage(
             `dexto ${usage(command)}${command.options === undefined ? '' : ' [options]'}`,
@@ -683,7 +841,25 @@ function commandHelp(command: Command): string {
                     : [
                           {
                               title: 'json output',
-                              rows: [{ term: '', description: JSON.stringify(command.jsonOutput) }],
+                              rows: [
+                                  {
+                                      term: '',
+                                      description: JSON.stringify(
+                                          printedSchema(command.jsonOutput)
+                                      ),
+                                  },
+                              ],
+                          },
+                      ]),
+                ...(children.length === 0
+                    ? []
+                    : [
+                          {
+                              title: 'commands',
+                              rows: children.map((child) => ({
+                                  term: usage(child),
+                                  description: child.summary,
+                              })),
                           },
                       ]),
                 optionSection('global options', GLOBAL_OPTIONS),
@@ -700,14 +876,15 @@ function commandHelp(command: Command): string {
             : ['Examples:', ...command.examples.map((example) => `  ${example}`), '']),
         ...(command.jsonOutput === undefined
             ? []
-            : ['JSON output:', JSON.stringify(command.jsonOutput, null, 2), '']),
+            : ['JSON output:', JSON.stringify(printedSchema(command.jsonOutput), null, 2), '']),
+        ...(children.length === 0 ? [] : ['Commands:', ...commandLines(children), '']),
         'Global options:',
         ...optionLines(GLOBAL_OPTIONS),
         '',
     ].join('\n');
 }
 
-function commandHelpJson(command: Command): unknown {
+function commandHelpJson(command: Command, children: readonly Command[]): unknown {
     return {
         options: Object.entries({ ...command.options, ...GLOBAL_OPTIONS }).map(([name, spec]) => ({
             description: spec.description,
@@ -718,7 +895,10 @@ function commandHelpJson(command: Command): unknown {
         summary: command.summary,
         usage: `dexto ${usage(command)}`,
         ...(command.examples === undefined ? {} : { examples: command.examples }),
-        ...(command.jsonOutput === undefined ? {} : { json_output: command.jsonOutput }),
+        ...(command.jsonOutput === undefined
+            ? {}
+            : { json_output: printedSchema(command.jsonOutput) }),
+        ...(children.length === 0 ? {} : { commands: commandsJson(children) }),
     };
 }
 
