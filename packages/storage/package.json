@@ -1,6 +1,6 @@
 {
     "name": "@dexto/storage",
-    "version": "1.22.7",
+    "version": "1.23.0",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/truffle-ai/dexto.git",

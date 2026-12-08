@@ -5,7 +5,7 @@ import { appCommands } from './apps.js';
 const query = vi.hoisted(() => vi.fn());
 vi.mock('./workspace.js', () => ({ queryWorkspaceTool: query }));
 
-const [list, get, uninstalled] = appCommands;
+const [list, get, uninstalled, services] = appCommands;
 const app = {
     actionsAvailable: ['notes.create'],
     delivery: 'hosted-static',
@@ -52,11 +52,12 @@ function contextWith(scopes: readonly string[], json = true) {
 beforeEach(() => query.mockReset());
 
 describe('dexto apps', () => {
-    it('registers list, get, uninstalled, deploy and verify', () => {
+    it('registers list, get, uninstalled, services, deploy and verify', () => {
         expect(appCommands.map((command) => command.path.join(' '))).toEqual([
             'apps list',
             'apps get',
             'apps uninstalled',
+            'apps services',
             'apps deploy',
             'apps verify',
         ]);
@@ -115,6 +116,36 @@ describe('dexto apps', () => {
         expect(people.output.list).toHaveBeenCalledWith({ data: [] }, expect.any(Array));
     });
 
+    it('lists agent services, all or one, keeping input schemas in JSON', async () => {
+        const service = {
+            appId: 'writer',
+            collectionRef: 'dexto://acme/collections/drafts',
+            deploymentId: 'd1d1d1d1-0000-4000-8000-000000000001',
+            description: 'Draft a post.',
+            id: 'writing.draft',
+            inputSchema: { type: 'object', properties: { topic: { type: 'string' } } },
+            installId: 'a1a1a1a1-0000-4000-8000-000000000001',
+            title: 'Writer',
+        };
+        const value = { services: [service], untrustedContent: true };
+        const { context, output } = contextWith(['apps:read']);
+        query.mockResolvedValueOnce(value);
+        await services?.run(context, { positionals: [], values: {} });
+        expect(query).toHaveBeenLastCalledWith(context, 'dexto_agent_services_list', {});
+        expect(output.record).toHaveBeenCalledWith(value);
+
+        const people = contextWith(['apps:read'], false);
+        query.mockResolvedValueOnce({ services: [] });
+        await services?.run(people.context, {
+            positionals: [],
+            values: { service: 'writing.draft' },
+        });
+        expect(query).toHaveBeenLastCalledWith(people.context, 'dexto_agent_services_list', {
+            serviceId: 'writing.draft',
+        });
+        expect(people.output.list).toHaveBeenCalledWith({ data: [] }, expect.any(Array));
+    });
+
     it('needs an App id before calling', async () => {
         const { context } = contextWith(['apps:read']);
         await expect(get?.run(context, { positionals: [], values: {} })).rejects.toThrow('app_id');
@@ -126,7 +157,7 @@ describe('dexto apps', () => {
         await expect(list?.run(context, { positionals: [], values: {} })).rejects.toBeInstanceOf(
             MissingScopeFailure
         );
-        for (const command of [get, uninstalled])
+        for (const command of [get, uninstalled, services])
             await expect(
                 command?.run(context, { positionals: ['notes'], values: {} })
             ).rejects.toMatchObject({ scopes: ['apps:read'] });

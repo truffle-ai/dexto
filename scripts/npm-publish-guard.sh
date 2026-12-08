@@ -37,7 +37,7 @@ trap 'rm -f "${stderr_log}"' EXIT
 AUTH_ERROR='\b(E401|E403|ENEEDAUTH)\b|401 Unauthorized|403 Forbidden'
 
 if [[ "${NPM_AUTH:-token}" == oidc ]]; then
-    MESSAGE="npm trusted publishing rejected: check the package's Trusted Publisher settings on npmjs.com (repo truffle-ai/dexto, workflow changesets-publish.yml), see DEXTO-4672"
+    MESSAGE="npm trusted publishing rejected: check the package's Trusted Publisher settings on npmjs.com (repo truffle-ai/dexto, workflow changesets-publish.yml, environment npm-publish), see DEXTO-4672"
     UNAUTHENTICATED="${UNAUTHENTICATED}|404 Not Found - PUT"
     echo "npm auth: trusted publishing (OIDC), no token to check."
 elif ! user="$(npm whoami --registry "${REGISTRY}" 2>"${stderr_log}")"; then
