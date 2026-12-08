@@ -1,6 +1,11 @@
 {
   "name": "@dexto/agent-management",
-  "version": "1.19.8",
+  "version": "1.24.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/truffle-ai/dexto.git",
+    "directory": "packages/agent-management"
+  },
   "private": false,
   "type": "module",
   "main": "./dist/index.js",
