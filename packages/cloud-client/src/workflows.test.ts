@@ -177,6 +177,19 @@ describe('Cloud workflows', () => {
         ).rejects.toBeInstanceOf(CloudWaitTimeoutError);
     });
 
+    it('forwards a caller abort while a wait is in progress', async () => {
+        const { cloud, fetch } = mockedCloud(() => Response.json({ status: 'running' }));
+        const controller = new AbortController();
+        const reason = new Error('Caller stopped waiting');
+        const result = cloud.agents.runs.wait(
+            { agentId: 'a', sessionId: 's', runId: 'r' },
+            { signal: controller.signal }
+        );
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+        controller.abort(reason);
+        await expect(result).rejects.toBe(reason);
+    });
+
     it('bounds waiting and respects caller cancellation', async () => {
         const { cloud, fetch } = mockedCloud(() => Response.json({ status: 'running' }));
         const resource = { agentId: 'a', sessionId: 's', runId: 'r' };

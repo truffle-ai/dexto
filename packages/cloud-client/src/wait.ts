@@ -24,12 +24,16 @@ export async function waitFor<T>(
     if (!Number.isSafeInteger(intervalMs) || intervalMs < 1 || intervalMs > 2_147_483_647)
         throw new RangeError('intervalMs must be a positive timer duration.');
 
-    const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(new CloudWaitTimeoutError(timeoutMs)), timeoutMs);
-    const signal =
-        options.signal === undefined
-            ? timeout.signal
-            : AbortSignal.any([options.signal, timeout.signal]);
+    const caller = options.signal;
+    caller?.throwIfAborted();
+    const controller = new AbortController();
+    const onCallerAbort = () => controller.abort(caller?.reason);
+    caller?.addEventListener('abort', onCallerAbort, { once: true });
+    const timer = setTimeout(
+        () => controller.abort(new CloudWaitTimeoutError(timeoutMs)),
+        timeoutMs
+    );
+    const { signal } = controller;
 
     async function poll(): Promise<T> {
         for (;;) {
@@ -57,6 +61,7 @@ export async function waitFor<T>(
         return await Promise.race([poll(), aborted]);
     } finally {
         clearTimeout(timer);
+        caller?.removeEventListener('abort', onCallerAbort);
         if (rejectOnAbort !== undefined) signal.removeEventListener('abort', rejectOnAbort);
     }
 }
