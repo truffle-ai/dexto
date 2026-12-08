@@ -232,6 +232,11 @@ const deployFolder: Command = {
     options: {
         ...AGENT_DEPLOY_OPTIONS,
         ...deployFunction.options,
+        'no-promote': {
+            description:
+                'Sites and Functions only: deploy a preview to promote later, instead of making it live. An Agent has no staged preview; --dry-run validates it without creating one.',
+            type: 'boolean',
+        },
     },
     summary: 'Deploy an Agent, Site, or Function folder according to its dexto.json manifest.',
     examples: ['dexto cloud deploy ./my-agent --dry-run', 'dexto cloud deploy ./my-site --json'],
