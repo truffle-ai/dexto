@@ -26,6 +26,7 @@ const DEVICE = {
     verificationUri: 'https://app.dexto.ai/auth/device',
     verificationUriComplete: null,
     expiresInSeconds: 600,
+    expiresAt: '2026-11-30T18:10:00.000Z',
     organization: 'acme',
     scopes: ['cloud:read', 'sessions:write', 'projects:write'],
     computer: 'sams-laptop',

@@ -80,6 +80,10 @@ const approvedLocalOnly = [
     'accounts list',
     'accounts remove',
     'accounts use',
+    'admin credits grant',
+    'admin credits list',
+    'admin login',
+    'admin logout',
     'chat local',
     'chat move',
     'chat watch',
@@ -103,6 +107,9 @@ describe('CLI and MCP capability parity', () => {
         const inventoried = [
             ...Object.keys(inventory.commands),
             ...Object.keys(inventory.actionCommands),
+            ...Object.keys(inventory.compositeCommands),
+            // Admin MCP tools, not the Dexto MCP catalog: Cloud checks them against the admin MCP.
+            ...Object.keys(inventory.adminCommands),
             ...inventory.localOnly
                 .filter((entry) => entry.registry === 'cloud')
                 .map((entry) => entry.command),
@@ -111,8 +118,17 @@ describe('CLI and MCP capability parity', () => {
         expect(new Set(inventoried).size).toBe(inventoried.length);
         expect(
             inventoried.sort(),
-            'add the verb to commands/localOnly/exceptions in cli-mcp-parity.json and vendor it to dexto-cloudflare'
+            'add the verb to commands/actionCommands/localOnly/exceptions in cli-mcp-parity.json and vendor it to dexto-cloudflare'
         ).toEqual(registered.sort());
+    });
+
+    it('maps deployment compositions to existing commands', () => {
+        const verbs = new Set([
+            ...Object.keys(inventory.commands),
+            ...inventory.exceptions.flatMap((gap) => gap.commands),
+        ]);
+        for (const parts of Object.values(inventory.compositeCommands))
+            expect(parts.every((part) => verbs.has(part))).toBe(true);
     });
 
     it('partitions vendored tools into real coverage and passthrough-only debt', () => {

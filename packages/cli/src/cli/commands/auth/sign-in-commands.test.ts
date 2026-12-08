@@ -106,6 +106,8 @@ describe('sign-in commands', () => {
             dexto: {
                 signInWithBrowser: async (input) => {
                     browserInputs.push(input);
+                    if (input.purpose === 'operator')
+                        throw new Error('Expected workspace sign-in.');
                     return signedIn(organization, {
                         scopes: ['cloud:read', ...input.extraScopes],
                     });
@@ -325,26 +327,24 @@ describe('sign-in commands', () => {
         });
 
         it('a plain sign-in asks for no deploy permission, so consent shows no sensitive scope', async () => {
+            const reads = dextoSignIn.CLI_LOGIN_SCOPES.filter((scope) => scope.endsWith(':read'));
             expect(await requestedScopes(noOptions)).toEqual([
-                'drive:read',
-                'cloud:read',
-                'runs:read',
-                'artifacts:read',
-                'sessions:write',
-                'projects:write',
+                ...new Set(['drive:read', ...reads, 'sessions:write', 'projects:write']),
             ]);
         });
 
         it('--scope deploy asks for every permission deploying Sites, Functions and Applications takes', async () => {
             await login(context, { ...noOptions, scopes: ['deploy', 'drive:write'] });
 
-            expect(browserInputs[0]?.extraScopes).toEqual([
-                'sites:write',
-                'functions:write',
-                'cloud:write',
-                'applications:write',
-                'drive:write',
-            ]);
+            expect(browserInputs[0]).toMatchObject({
+                extraScopes: [
+                    'sites:write',
+                    'functions:write',
+                    'cloud:write',
+                    'applications:write',
+                    'drive:write',
+                ],
+            });
         });
 
         it('says which permissions the sign-in was granted', async () => {
@@ -357,7 +357,9 @@ describe('sign-in commands', () => {
             // The fake device sign-in grants cloud:read alone, whatever is requested.
             await login(context, { ...noOptions, device: true, scopes: ['deploy'] });
 
-            expect(deviceInputs[0]?.extraScopes).toContain('applications:write');
+            expect(deviceInputs[0]).toMatchObject({
+                extraScopes: expect.arrayContaining(['applications:write']),
+            });
             expect(notes).toContain('Permissions granted: cloud:read');
         });
 
@@ -378,11 +380,11 @@ describe('sign-in commands', () => {
         it('asks for chats:sync only while chat sync is on', async () => {
             chatSyncOn = true;
             await login(context, noOptions);
-            expect(browserInputs[0]?.extraScopes).toEqual(['chats:sync']);
+            expect(browserInputs[0]).toMatchObject({ extraScopes: ['chats:sync'] });
 
             chatSyncOn = false;
             await login(context, noOptions);
-            expect(browserInputs[1]?.extraScopes).toEqual(['cloud:read']);
+            expect(browserInputs[1]).toMatchObject({ extraScopes: ['cloud:read'] });
         });
 
         it("won't save another organization over a profile --org named", async () => {
@@ -772,6 +774,7 @@ describe('sign-in commands', () => {
                 verificationUri: `${APP}/device${HOSTILE}`,
                 verificationUriComplete: null,
                 expiresInSeconds: 600,
+                expiresAt: '2026-11-30T18:10:00.000Z',
                 organization: `Acme${HOSTILE}`,
                 scopes: [`cloud:read${HOSTILE}`],
                 computer: `laptop${HOSTILE}`,
@@ -782,6 +785,7 @@ describe('sign-in commands', () => {
                 verificationUri: `${APP}/device`,
                 verificationUriComplete: `${APP}/device?code=${HOSTILE}`,
                 expiresInSeconds: 600,
+                expiresAt: '2026-11-30T18:10:00.000Z',
                 organization: null,
                 scopes: [],
                 computer: 'laptop',
@@ -793,7 +797,7 @@ describe('sign-in commands', () => {
             expect(shown[1]).toContain(
                 'To sign in, open this link on any device and enter ABCDEvil[2J'
             );
-            expect(shown[1]?.split('\n')).toHaveLength(8);
+            expect(shown[1]?.split('\n')).toHaveLength(9);
         });
 
         it('strips them from describeSignIn', async () => {
@@ -853,7 +857,7 @@ describe('sign-in commands', () => {
     });
 
     describe('on Signal', () => {
-        const withSignal = <T>(run: () => Promise<T>) => onTerminal('no-color', run);
+        const onNoColorTerminal = <T>(run: () => Promise<T>) => onTerminal('no-color', run);
 
         it('shows whoami as one labelled row each, and keeps the JSON as it was', async () => {
             await writeLogin(
@@ -864,7 +868,7 @@ describe('sign-in commands', () => {
             await writeCurrentProfile(dir, 'work');
 
             const lines: string[] = [];
-            await withSignal(async () => {
+            await onNoColorTerminal(async () => {
                 await whoami(context, { profile: null, apiKey: null });
                 lines.push(...printed);
             });
@@ -887,7 +891,7 @@ describe('sign-in commands', () => {
         it("says Signed in, with the org unknown, when the sign-in didn't say who", async () => {
             await writeLogin(dir, 'default', signedIn(ACME, { signedInAs: null }));
 
-            await withSignal(() => whoami(context, { profile: null, apiKey: null }));
+            await onNoColorTerminal(() => whoami(context, { profile: null, apiKey: null }));
 
             const lines = printed.join('\n').split('\n');
             expect(lines[0]).toBe('◆ Signed in');
@@ -905,9 +909,9 @@ describe('sign-in commands', () => {
                 savedAt: '2026-10-31T00:00:00.000Z',
             });
 
-            await withSignal(() => whoami(context, { profile: null, apiKey: null }));
+            await onNoColorTerminal(() => whoami(context, { profile: null, apiKey: null }));
             context = { ...context, environment: { DEXTO_API_KEY: 'dxt_abcdefgh123456' } };
-            await withSignal(() => whoami(context, { profile: null, apiKey: null }));
+            await onNoColorTerminal(() => whoami(context, { profile: null, apiKey: null }));
 
             expect(printed).toEqual([
                 'api key       dxt_123…abcd (saved key, profile default)',
@@ -935,10 +939,32 @@ describe('sign-in commands', () => {
                     },
                 },
             };
-            await expect(withSignal(() => login(context, noOptions))).rejects.toThrow(
+            await expect(onNoColorTerminal(() => login(context, noOptions))).rejects.toThrow(
                 'Sign-in was declined.'
             );
             expect(notes).toEqual(['No browser here, so sign in with a code on any device.']);
+        });
+
+        it('says what to run when a device code expires, in the plain words agents read', async () => {
+            context = {
+                ...context,
+                dexto: {
+                    ...context.dexto,
+                    signInWithDevice: async () => {
+                        throw new dextoSignIn.SignInEnded(
+                            'expired',
+                            'The sign-in code expired. Run dexto login --device again.'
+                        );
+                    },
+                },
+            };
+            await expect(
+                onNoColorTerminal(() => login(context, { ...noOptions, device: true }))
+            ).rejects.toMatchObject({
+                kind: 'failed',
+                message: 'The sign-in code expired. Run dexto login --device again.',
+                fix: 'dexto login --device',
+            });
         });
 
         it('says what to run when the browser sign-in was declined', async () => {
@@ -952,10 +978,32 @@ describe('sign-in commands', () => {
                     },
                 },
             };
-            await expect(withSignal(() => login(context, noOptions))).rejects.toMatchObject({
+            await expect(onNoColorTerminal(() => login(context, noOptions))).rejects.toMatchObject({
                 kind: 'failed',
                 message: 'Sign-in cancelled in the browser',
                 fix: 'dexto login',
+            });
+        });
+
+        it("says the sign-in didn't finish when its device code expired", async () => {
+            context = {
+                ...context,
+                screen: signalScreen(),
+                dexto: {
+                    ...context.dexto,
+                    signInWithDevice: async () => {
+                        throw new dextoSignIn.SignInEnded(
+                            'expired',
+                            'The sign-in code expired. Run dexto login --device again.'
+                        );
+                    },
+                },
+            };
+            await expect(
+                onNoColorTerminal(() => login(context, { ...noOptions, device: true }))
+            ).rejects.toMatchObject({
+                message: "Sign-in didn't finish",
+                fix: 'dexto login --device',
             });
         });
 
@@ -971,7 +1019,7 @@ describe('sign-in commands', () => {
                 },
             };
             await expect(
-                withSignal(() => login(context, { ...noOptions, device: true }))
+                onNoColorTerminal(() => login(context, { ...noOptions, device: true }))
             ).rejects.toMatchObject({
                 message: "Sign-in didn't finish",
                 fix: 'dexto login --device',

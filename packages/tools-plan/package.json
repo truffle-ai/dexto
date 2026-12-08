@@ -1,6 +1,11 @@
 {
     "name": "@dexto/tools-plan",
-    "version": "1.21.3",
+    "version": "1.24.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/truffle-ai/dexto.git",
+        "directory": "packages/tools-plan"
+    },
     "description": "Implementation planning tools with session-linked plans",
     "type": "module",
     "main": "./dist/index.js",
