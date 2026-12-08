@@ -111,8 +111,8 @@ Use `@` to reference files and resources:
 - **List or search**: `dexto chat list [--status S] [--query WORDS] [--imported-from SOURCE] [--limit N] [--after CURSOR]`, newest first, with each chat's status and how its last run ended
 - **Read one**: `dexto chat get "$CHAT_ID" [--limit N] [--after CURSOR]`, its status and latest messages; `--after` reads older ones
 - **Models**: `dexto chat models`, the models a chat can start on or switch to, and how each is paid for
-- **Start and follow**: `dexto chat start "message" --wait`, `dexto chat follow "$CHAT_ID"`
-- **Continue one**: `dexto chat send "$CHAT_ID" "message" [--follow-up] [--model ID] [--wait] --yes` steers its current turn, or with `--follow-up` queues the message for after it; an idle chat starts its next turn. `--wait` prints only what follows your message
+- **Start and follow**: `dexto chat start "message" [--attach PATH]... --wait`, `dexto chat follow "$CHAT_ID"`
+- **Continue one**: `dexto chat send "$CHAT_ID" "message" [--attach PATH]... [--follow-up] [--model ID] [--wait] --yes` steers its current turn, or with `--follow-up` queues the message for after it; an idle chat starts its next turn. `--wait` prints only what follows your message
 - **Stop its run**: `dexto chat cancel "$CHAT_ID" --yes`; the chat stays, and an idle one returns `cancelled: false`
 - **Delete one**: `dexto chat delete "$CHAT_ID" --yes` deletes one of your own cloud chats, with its computer and stored outputs; it can't be undone. `--local` deletes a chat on this machine (and its synced copy) instead
 - **Fork one**: `dexto chat fork "$CHAT_ID" [--message "$MESSAGE_ID"] --yes` creates a new chat through the chosen message, or the latest when omitted. Use `--dry-run` to preview the call without sending it.

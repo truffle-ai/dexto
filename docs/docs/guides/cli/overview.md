@@ -170,12 +170,13 @@ dexto chat get "$CHAT_ID" --limit 50 --json
 
 #### `chat send`
 
-Message a cloud chat. While it works, the message steers its current turn; `--follow-up` queues it for after that turn instead. An idle chat starts its next turn with it. `--wait` follows the turn your message joins and prints only what comes after it. It asks before sending; pass `--yes` when nobody can answer.
+Message a cloud chat. While it works, the message steers its current turn; `--follow-up` queues it for after that turn instead. An idle chat starts its next turn with it. `--wait` follows the turn your message joins and prints only what comes after it. It asks before sending; pass `--yes` when nobody can answer. `--attach <path>`, repeatable, sends local files with the message; `chat start` takes it too. Files are uploaded first, so a missing file or a refused upload sends nothing.
 
 ```bash
 dexto chat send "$CHAT_ID" "Also update the docs" --yes
 dexto chat send "$CHAT_ID" "Now run the tests" --wait --json --yes
 dexto chat send "$CHAT_ID" "Then open a PR" --follow-up --yes
+dexto chat send "$CHAT_ID" "Summarize this report" --attach ./report.pdf --json --yes
 ```
 
 #### `chat continue`

@@ -33,6 +33,7 @@ import {
     type LocalChatSource,
 } from '../../import/transcript.js';
 import { queryWorkspaceTool, WorkspaceToolFailure } from './workspace.js';
+import { ATTACH_OPTION, attachedFiles, uploadChatAttachments } from './chat-attachments.js';
 import { requireLoginScopes } from './deploys.js';
 import { safeJson } from '@dexto/tui/signal-text';
 import { importClaudeExport } from './claude-export.js';
@@ -682,10 +683,12 @@ const send: Command = {
             description:
                 'Wait for the turn your message joins to finish; --json prints NDJSON. Not with --follow-up.',
         },
+        ...ATTACH_OPTION,
         ...YES_OPTION,
     },
     examples: [
         'dexto chat send "$CHAT_ID" "Also update the docs" --yes',
+        'dexto chat send "$CHAT_ID" "Summarize this report" --attach ./report.pdf --json --yes',
         'dexto chat send "$CHAT_ID" "Now run the tests" --wait --json --yes',
         'dexto chat send "$CHAT_ID" "Then open a PR" --follow-up --yes',
     ],
@@ -701,6 +704,7 @@ const send: Command = {
                 '--wait follows the turn your message joins; a --follow-up starts later. Send it, then run dexto chat follow.'
             );
         const deadline = followDeadline(input);
+        const files = await attachedFiles(input);
         await requireLoginScopes(
             context,
             wait ? ['sessions:write', 'sessions:read'] : ['sessions:write']
@@ -710,7 +714,8 @@ const send: Command = {
             flag(input, 'yes'),
             `Send this message to the chat ${sessionId}?`
         );
-        // Read before sending: a failed read leaves nothing sent.
+        // Upload and read before sending: a failed upload or read leaves nothing sent.
+        const uploads = await uploadChatAttachments(context, files);
         const cursor = wait ? await latestCursor(context, sessionId) : null;
         // Send once. The wait below only reads, so a failed read never sends again.
         const raw = await queryWorkspaceTool(context, 'dexto_chat_send', {
@@ -718,6 +723,7 @@ const send: Command = {
             message,
             queue: followUp ? 'follow-up' : 'steer',
             ...(model === undefined ? {} : { model }),
+            ...(uploads.length === 0 ? {} : { uploads }),
         });
         const parsed = ChatSendResultSchema.safeParse(raw);
         if (!parsed.success)
@@ -975,7 +981,7 @@ const start: Command = {
     path: ['chat', 'start'],
     arguments: '<message>',
     summary:
-        'Start a cloud chat, optionally attaching your connected computer and choosing a browser profile. Requires sessions:write.',
+        'Start a cloud chat, optionally with local files attached, your connected computer and a browser profile. Requires sessions:write.',
     options: {
         ...FOLLOW_OPTIONS,
         wait: {
@@ -1015,8 +1021,14 @@ const start: Command = {
             description:
                 'Repository context: owner/repository or an HTTPS repository URL. Does not connect or clone it. Example: dexto chat start "Fix the bug" --repository truffle-ai/dexto',
         },
+        ...ATTACH_OPTION,
         ...YES_OPTION,
     },
+    examples: [
+        'dexto chat start "Fix the failing test" --json',
+        'dexto chat start "What is in this picture?" --attach ./screenshot.png --wait --json',
+        'dexto chat start "Compare these" --attach ./a.pdf --attach ./b.pdf --json',
+    ],
     async run(context, input) {
         const message = argument(input, 0, 'message');
         const deadline = followDeadline(input);
@@ -1029,7 +1041,8 @@ const start: Command = {
             title: 'title',
             repository: 'repository',
         });
-        const args: Record<string, string | boolean> = { message };
+        const files = await attachedFiles(input);
+        const args: Record<string, string | boolean | string[]> = { message };
         for (const [flagName, field] of choices) {
             const value = stringOption(input, flagName);
             if (value !== undefined) args[field] = value;
@@ -1046,6 +1059,8 @@ const start: Command = {
             );
             if (args.browserProfileId !== undefined) args.confirm = true;
         }
+        // Upload first: a failed upload leaves no chat started.
+        if (files.length > 0) args.uploads = await uploadChatAttachments(context, files);
         // Start once. Subsequent bounded reads never retry a billable start.
         const raw = await queryWorkspaceTool(context, 'dexto_chat_start', args);
         if (flag(input, 'wait')) {
