@@ -1,6 +1,7 @@
 // `projects`: your Dexto Projects, their coordinators and their chats, over the Dexto MCP.
 // Cloud build projects are a different thing and live under `cloud projects`.
 
+import type { dextoSignIn } from '@dexto/agent-management';
 import { z } from 'zod';
 
 import { CommandFailure } from '../../failure.js';
@@ -29,6 +30,7 @@ const ProjectSchema = z
     .object({
         id: z.string(),
         name: z.string(),
+        handle: z.string().optional(),
         description: z.string().nullable(),
         coordinator: z
             .object({
@@ -38,10 +40,19 @@ const ProjectSchema = z
             })
             .passthrough(),
         pinnedAt: z.string().nullable(),
+        archivedAt: z.string().nullable().optional(),
         updatedAt: z.string(),
     })
     .passthrough();
 const ProjectResultSchema = z.object({ project: ProjectSchema }).passthrough();
+const ArchiveOutputSchema = z.union([
+    ProjectResultSchema,
+    z.object({
+        dryRun: z.literal(true),
+        tool: z.string(),
+        arguments: z.object({ project: z.string() }),
+    }),
+]);
 
 const ChatStartedSchema = z
     .object({
@@ -102,9 +113,14 @@ function projectLine(project: z.output<typeof ProjectSchema>): string {
 
 const list: Command = {
     path: ['projects', 'list'],
-    examples: ['dexto projects list --json'],
-    summary: 'List your Projects, optionally only those matching words or imported from a tool.',
+    summary: 'List your active Projects, or archived Projects with --archived.',
+    examples: ['dexto projects list --archived --json'],
+    jsonOutput: {
+        description: 'Matching Project records.',
+        schema: z.toJSONSchema(z.object({ data: z.array(ProjectSchema) })),
+    },
     options: {
+        archived: { type: 'boolean', description: 'List only archived Projects.' },
         query: {
             type: 'string',
             valueName: 'TEXT',
@@ -125,6 +141,7 @@ const list: Command = {
             await queryWorkspaceTool(context, 'dexto_projects_list', {
                 ...(query === undefined ? {} : { query }),
                 ...(importedFrom === undefined ? {} : { importedFrom }),
+                ...(flag(input, 'archived') ? { archived: true } : {}),
             }),
             'Project list'
         );
@@ -140,7 +157,7 @@ const list: Command = {
 
 const get: Command = {
     path: ['projects', 'get'],
-    examples: ['dexto projects get "$PROJECT_ID" --json'],
+    examples: ['dexto projects get "$PROJECT" --json'],
     arguments: PROJECT_ARGUMENT,
     summary: 'Show a Project, by id or link: its settings, coordinator and folder.',
     async run(context, input) {
@@ -156,9 +173,121 @@ const get: Command = {
     },
 };
 
+async function changeArchiveState(
+    context: CommandContext,
+    input: CommandInput,
+    action: 'archive' | 'restore'
+): Promise<void> {
+    const project = argument(input, 0, 'project');
+    const tool = action === 'archive' ? 'dexto_project_archive' : 'dexto_project_restore';
+    await requireLoginScopes(context, ['projects:write', 'automations:write']);
+    if (flag(input, 'dry-run')) {
+        context.output.result(
+            { dryRun: true, tool, arguments: { project } },
+            `Would ${action} Project ${project}.`
+        );
+        return;
+    }
+    const effect =
+        action === 'archive'
+            ? 'Its active Loops will pause.'
+            : 'Loops paused by archiving may resume.';
+    await requireConsent(
+        context,
+        flag(input, 'yes'),
+        `${action === 'archive' ? 'Archive' : 'Restore'} Project ${project}? ${effect}`
+    );
+    const result = parsed(
+        ProjectResultSchema,
+        await queryWorkspaceTool(context, tool, { project }),
+        'Project'
+    );
+    context.output.result(
+        result,
+        `${action === 'archive' ? 'Archived' : 'Restored'} Project ${projectLine(result.project)}.`
+    );
+}
+
+const archive: Command = {
+    path: ['projects', 'archive'],
+    arguments: PROJECT_ARGUMENT,
+    summary: 'Archive a Project and pause its active Loops.',
+    examples: ['dexto projects archive "$PROJECT" --yes --json'],
+    jsonOutput: {
+        description: 'Project after archiving, or the proposed dry-run call.',
+        schema: z.toJSONSchema(ArchiveOutputSchema),
+    },
+    options: {
+        'dry-run': {
+            type: 'boolean',
+            description: 'Show the operation without changing the Project.',
+        },
+        ...YES_OPTION,
+    },
+    async run(context, input) {
+        await changeArchiveState(context, input, 'archive');
+    },
+};
+
+const restore: Command = {
+    path: ['projects', 'restore'],
+    arguments: PROJECT_ARGUMENT,
+    summary: 'Restore an archived Project and resume eligible Loops paused by its archiving.',
+    examples: ['dexto projects restore "$PROJECT" --yes --json'],
+    jsonOutput: {
+        description: 'Project after restoring, or the proposed dry-run call.',
+        schema: z.toJSONSchema(ArchiveOutputSchema),
+    },
+    options: {
+        'dry-run': {
+            type: 'boolean',
+            description: 'Show the operation without changing the Project.',
+        },
+        ...YES_OPTION,
+    },
+    async run(context, input) {
+        await changeArchiveState(context, input, 'restore');
+    },
+};
+
 const DESCRIPTION_OPTION = {
     description: { type: 'string', valueName: 'TEXT', description: 'What the Project is for.' },
 } as const;
+
+const REPOSITORY_OPTION = {
+    repository: {
+        type: 'string',
+        valueName: 'OWNER/NAME',
+        description:
+            "GitHub repository its chats start with, from your Environment for it or a new one Dexto builds. Its chats' computer time is billed; needs computers:write.",
+    },
+} as const;
+
+/**
+ * The scopes a Project write needs, and what its call adds: naming a repository may build an
+ * Environment and runs chats on billed computers, so it is a money call the person agrees to.
+ */
+function repositoryCall(input: CommandInput): {
+    scopes: dextoSignIn.CliLoginScope[];
+    fields: { repository?: string; confirm?: true };
+} {
+    const repository = stringOption(input, 'repository');
+    return repository === undefined
+        ? { scopes: ['projects:write'], fields: {} }
+        : {
+              scopes: ['projects:write', 'computers:write'],
+              fields: { repository, confirm: true },
+          };
+}
+
+/** `Created Project Web (id), handle web-2.`: its handle in addresses, which may have a suffix. */
+function createdText(project: z.output<typeof ProjectSchema>): string {
+    const handle =
+        project.handle === undefined
+            ? ''
+            : `, handle ${project.handle}. Change it with dexto projects update ${project.id} --handle NEW`;
+    return `Created Project ${projectLine(project)}${handle}. Brief its coordinator with dexto projects run ${project.id} "<message>".`;
+}
 
 const create: Command = {
     path: ['projects', 'create'],
@@ -172,27 +301,33 @@ const create: Command = {
             valueName: 'ZONE',
             description: 'IANA time zone for its schedules, such as Europe/London.',
         },
+        ...REPOSITORY_OPTION,
         ...YES_OPTION,
     },
     async run(context, input) {
         const name = argument(input, 0, 'name');
         const description = stringOption(input, 'description');
         const timezone = stringOption(input, 'timezone');
-        await requireLoginScopes(context, ['projects:write']);
-        await requireConsent(context, flag(input, 'yes'), `Create the Project ${name}?`);
+        const repository = repositoryCall(input);
+        await requireLoginScopes(context, repository.scopes);
+        await requireConsent(
+            context,
+            flag(input, 'yes'),
+            repository.fields.repository === undefined
+                ? `Create the Project ${name}?`
+                : `Create the Project ${name} for ${repository.fields.repository}? Its chats' computer time is billed.`
+        );
         const { project } = parsed(
             ProjectResultSchema,
             await queryWorkspaceTool(context, 'dexto_project_create', {
                 name,
                 ...(description === undefined ? {} : { description }),
                 ...(timezone === undefined ? {} : { timezone }),
+                ...repository.fields,
             }),
             'Project'
         );
-        context.output.result(
-            { project },
-            `Created Project ${projectLine(project)}. Brief its coordinator with dexto projects run ${project.id} "<message>".`
-        );
+        context.output.result({ project }, createdText(project));
     },
 };
 
@@ -203,6 +338,7 @@ function updateFields(input: CommandInput): Record<string, unknown> {
     const startPolicy = choiceOption(input, 'start-policy', START_POLICIES);
     const dailyCap = integerOption(input, 'daily-cap');
     const quietDays = integerOption(input, 'quiet-days');
+    const handle = stringOption(input, 'handle');
     if (dailyCap !== undefined && (dailyCap < 1 || dailyCap > 200))
         throw new UsageError('--daily-cap must be between 1 and 200.');
     if (quietDays !== undefined && (quietDays < 1 || quietDays > 90))
@@ -216,21 +352,26 @@ function updateFields(input: CommandInput): Record<string, unknown> {
         ...(startPolicy === undefined ? {} : { coordinatorStartPolicy: startPolicy }),
         ...(dailyCap === undefined ? {} : { coordinatorDailyChatCap: dailyCap }),
         ...(quietDays === undefined ? {} : { quietDays }),
+        ...(handle === undefined ? {} : { handle }),
         ...(flag(input, 'pin') ? { pinned: true } : {}),
         ...(flag(input, 'unpin') ? { pinned: false } : {}),
     };
     if (description !== undefined && flag(input, 'clear-description'))
         throw new UsageError('Pass --description or --clear-description, not both.');
-    if (Object.keys(fields).length === 0)
+    if (Object.keys(fields).length === 0 && stringOption(input, 'repository') === undefined)
         throw new UsageError('Pass at least one field to change.');
     return fields;
 }
 
 const update: Command = {
     path: ['projects', 'update'],
-    examples: ['dexto projects update "$PROJECT_ID" --name "Research archive" --yes --json'],
     arguments: PROJECT_ARGUMENT,
-    summary: "Change a Project's name, description, pin, or how its coordinator starts chats.",
+    summary:
+        "Change a Project's name, handle, description, pin, repository, or how its coordinator starts chats.",
+    examples: [
+        'dexto projects update "$PROJECT" --repository acme/web --yes --json',
+        'dexto projects update "$PROJECT" --handle web --yes --json',
+    ],
     options: {
         name: { type: 'string', valueName: 'NAME', description: 'A new name.' },
         ...DESCRIPTION_OPTION,
@@ -246,6 +387,13 @@ const update: Command = {
             valueName: 'N',
             description: 'Most chats the coordinator may start in any 24 hours (1-200).',
         },
+        handle: {
+            type: 'string',
+            valueName: 'HANDLE',
+            description:
+                'Its short name in addresses, 2-40 lowercase letters, digits and dashes; the old one keeps working.',
+        },
+        ...REPOSITORY_OPTION,
         'quiet-days': {
             type: 'string',
             valueName: 'N',
@@ -258,11 +406,22 @@ const update: Command = {
     async run(context, input) {
         const project = argument(input, 0, 'project');
         const fields = updateFields(input);
-        await requireLoginScopes(context, ['projects:write']);
-        await requireConsent(context, flag(input, 'yes'), `Change the Project ${project}?`);
+        const repository = repositoryCall(input);
+        await requireLoginScopes(context, repository.scopes);
+        await requireConsent(
+            context,
+            flag(input, 'yes'),
+            repository.fields.repository === undefined
+                ? `Change the Project ${project}?`
+                : `Start the Project ${project}'s new chats from ${repository.fields.repository}? Their computer time is billed.`
+        );
         const result = parsed(
             ProjectResultSchema,
-            await queryWorkspaceTool(context, 'dexto_project_update', { project, ...fields }),
+            await queryWorkspaceTool(context, 'dexto_project_update', {
+                project,
+                ...fields,
+                ...repository.fields,
+            }),
             'Project'
         );
         context.output.result(result, `Updated Project ${projectLine(result.project)}.`);
@@ -271,7 +430,7 @@ const update: Command = {
 
 const remove: Command = {
     path: ['projects', 'delete'],
-    examples: ['dexto projects delete "$PROJECT_ID" --chats keep --yes --json'],
+    examples: ['dexto projects delete "$PROJECT" --chats keep --yes --json'],
     arguments: PROJECT_ARGUMENT,
     summary: "Delete a Project, keeping its chats or deleting them with it. It can't be undone.",
     options: {
@@ -310,7 +469,7 @@ const remove: Command = {
 
 const move: Command = {
     path: ['projects', 'move'],
-    examples: ['dexto projects move "$CHAT_ID" "$PROJECT_ID" --yes --json'],
+    examples: ['dexto projects move "$CHAT_ID" "$PROJECT" --yes --json'],
     arguments: '<chat> [project]',
     summary: 'Move a chat into a Project, or with --out take it out of its Project.',
     options: {
@@ -360,7 +519,7 @@ const MODEL_OPTIONS = {
 
 const start: Command = {
     path: ['projects', 'start'],
-    examples: ['dexto projects start "$PROJECT_ID" "Summarize the latest research" --json'],
+    examples: ['dexto projects start "$PROJECT" "Summarize the latest research" --json'],
     arguments: `${PROJECT_ARGUMENT} <brief>`,
     summary:
         "Start a chat in a Project with a brief it can act on alone. The Project's start policy and daily cap apply.",
@@ -430,7 +589,7 @@ const start: Command = {
 
 const run: Command = {
     path: ['projects', 'run'],
-    examples: ['dexto projects run "$PROJECT_ID" "Plan the next steps" --yes --json'],
+    examples: ['dexto projects run "$PROJECT" "Plan the next steps" --yes --json'],
     arguments: `${PROJECT_ARGUMENT} <message>`,
     summary:
         "Message a Project's coordinator, opening it if needed. It steers the coordinator's current turn unless --follow-up.",
@@ -520,7 +679,7 @@ const InstalledSchema = z
 
 const installRecipe: Command = {
     path: ['projects', 'install-recipe'],
-    examples: ['dexto projects install-recipe "$PROJECT_ID" "$RECIPE_ID" --yes --json'],
+    examples: ['dexto projects install-recipe "$PROJECT" "$RECIPE_ID" --yes --json'],
     arguments: `${PROJECT_ARGUMENT} <recipe>`,
     summary:
         'Install a Loop recipe in a Project (its id or link), or resume it when paused, keeping its edits. It schedules future runs; nothing runs now.',
@@ -565,6 +724,8 @@ const installRecipe: Command = {
 export const chatProjectCommands: readonly Command[] = [
     list,
     get,
+    archive,
+    restore,
     create,
     update,
     remove,
