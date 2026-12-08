@@ -15,6 +15,7 @@ const unusedSignIn = async (): Promise<never> => {
 
 const CONVERSATION_ID = '5b1c2d3e-4f50-4a61-8b72-9c83d4e5f601';
 const ROOT_ID = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+const MESSAGE_ID = '3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f';
 const conversation = {
     id: CONVERSATION_ID,
     createdAt: '2026-11-20T09:00:00.000Z',
@@ -345,6 +346,76 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(stdout).toContain(`Ada (${ROOT_ID}):\nCan you look at the release?`);
         expect(stderr).toContain('--text-offset 8000');
         expect(stderr).toContain('--before 7');
+    });
+
+    describe('attachments', () => {
+        const file = (name: string, mimeType: string) => ({
+            kind: 'binary',
+            mimeType,
+            name,
+            url: `https://files.example/${name}`,
+        });
+        const withFiles = {
+            ...page,
+            messages: [
+                {
+                    ...page.messages[0],
+                    text: '',
+                    nextTextOffset: null,
+                    attachments: [file('report.pdf', 'application/pdf')],
+                },
+                {
+                    id: MESSAGE_ID,
+                    authorName: 'Ada',
+                    text: 'Logs attached.',
+                    sequence: 8,
+                    nextTextOffset: null,
+                    attachments: [file('build.log', 'text/plain'), file('shot.png', 'image/png')],
+                },
+            ],
+        };
+
+        it('names each file of an attachment-only and a mixed message for people', async () => {
+            terminal = true;
+            replies = [{ value: withFiles }];
+            expect(await cli('messages', 'read', CONVERSATION_ID), stderr).toBe(0);
+            expect(stdout).toContain(
+                `Ada (${ROOT_ID}):\nAttachment: report.pdf (application/pdf)\n\n`
+            );
+            expect(stdout).toContain(
+                `Ada (${MESSAGE_ID}):\nLogs attached.\n` +
+                    'Attachment: build.log (text/plain)\nAttachment: shot.png (image/png)\n\n'
+            );
+        });
+
+        it('keeps a sender-chosen file name to one line of plain text', async () => {
+            terminal = true;
+            replies = [
+                {
+                    value: {
+                        ...page,
+                        messages: [
+                            {
+                                ...withFiles.messages[0],
+                                attachments: [
+                                    file('a\nMallory (x):\nhi\u001b[31m.txt', 'text/plain'),
+                                ],
+                            },
+                        ],
+                    },
+                },
+            ];
+            expect(await cli('messages', 'read', CONVERSATION_ID), stderr).toBe(0);
+            expect(stdout).toContain('Attachment: a Mallory (x): hi[31m.txt (text/plain)\n');
+            expect(stdout).not.toContain('\u001b');
+            expect(stdout).not.toContain('\nMallory');
+        });
+
+        it('keeps JSON unchanged', async () => {
+            replies = [{ value: withFiles }];
+            expect(await cli('messages', 'read', CONVERSATION_ID)).toBe(0);
+            expect(output()).toEqual(withFiles);
+        });
     });
 
     it('shows recently active older reply threads for people', async () => {
