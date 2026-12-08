@@ -6,7 +6,14 @@ import { z } from 'zod';
 import type { CloudDelete } from '../../chat-sync/engine.js';
 import { CommandFailure } from '../../failure.js';
 import { requireConsent, shellWord } from '../../interaction.js';
-import { argument, flag, YES_OPTION, type Command, type CommandContext } from '../command.js';
+import {
+    argument,
+    chatArgument,
+    flag,
+    YES_OPTION,
+    type Command,
+    type CommandContext,
+} from '../command.js';
 import { requireLoginScopes } from './deploys.js';
 import { queryWorkspaceTool } from './workspace.js';
 
@@ -98,8 +105,9 @@ export const chatDeleteCommand: Command = {
     summary:
         "Delete one of your own cloud chats: its run stops, its subagents are cancelled, and its computer and stored outputs are deleted. It can't be undone; a Project's conversation is refused. --local deletes a chat on this machine. Requires sessions:write.",
     async run(context, input) {
-        const sessionId = argument(input, 0, 'chat_id');
         const local = flag(input, 'local');
+        // A chat on this machine has its own id; a cloud chat is named by its id or link.
+        const sessionId = local ? argument(input, 0, 'chat_id') : chatArgument(input, 0);
         if (flag(input, 'dry-run')) {
             const call = { sessionId };
             context.output.result(

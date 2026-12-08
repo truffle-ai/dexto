@@ -38,7 +38,7 @@ import {
     runWorkspaceApp,
     type WorkspaceApp,
 } from './commands/workspace-apps.js';
-import { createOutput, type OutputFormat } from './output.js';
+import { createOutput, jsonKeys, printedSchema, type OutputFormat } from './output.js';
 import { guardRuntime, unfiltered, type CloudRuntime } from './runtime.js';
 import { forStream, safeText, signalOn } from '@dexto/tui/signal-text';
 import { jsonResult } from '../output.js';
@@ -512,7 +512,7 @@ export function reportError(
             message: failure.message,
             ...(failure.fix === null ? {} : { fix: failure.fix }),
             ...(failure.apiCode === null ? {} : { api_code: failure.apiCode }),
-            ...(failure.details === null ? {} : { details: failure.details }),
+            ...(failure.details === null ? {} : { details: jsonKeys(failure.details) }),
         };
         runtime.writeError(
             /^dexto (?:connect|connections)(?: |$)/u.test(help.command)
@@ -841,7 +841,14 @@ function commandHelp(command: Command, children: readonly Command[]): string {
                     : [
                           {
                               title: 'json output',
-                              rows: [{ term: '', description: JSON.stringify(command.jsonOutput) }],
+                              rows: [
+                                  {
+                                      term: '',
+                                      description: JSON.stringify(
+                                          printedSchema(command.jsonOutput)
+                                      ),
+                                  },
+                              ],
                           },
                       ]),
                 ...(children.length === 0
@@ -869,7 +876,7 @@ function commandHelp(command: Command, children: readonly Command[]): string {
             : ['Examples:', ...command.examples.map((example) => `  ${example}`), '']),
         ...(command.jsonOutput === undefined
             ? []
-            : ['JSON output:', JSON.stringify(command.jsonOutput, null, 2), '']),
+            : ['JSON output:', JSON.stringify(printedSchema(command.jsonOutput), null, 2), '']),
         ...(children.length === 0 ? [] : ['Commands:', ...commandLines(children), '']),
         'Global options:',
         ...optionLines(GLOBAL_OPTIONS),
@@ -888,7 +895,9 @@ function commandHelpJson(command: Command, children: readonly Command[]): unknow
         summary: command.summary,
         usage: `dexto ${usage(command)}`,
         ...(command.examples === undefined ? {} : { examples: command.examples }),
-        ...(command.jsonOutput === undefined ? {} : { json_output: command.jsonOutput }),
+        ...(command.jsonOutput === undefined
+            ? {}
+            : { json_output: printedSchema(command.jsonOutput) }),
         ...(children.length === 0 ? {} : { commands: commandsJson(children) }),
     };
 }

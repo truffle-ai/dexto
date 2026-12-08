@@ -167,7 +167,7 @@ describe('dexto apps records update', () => {
                 confirm: true,
             },
         ]);
-        expect(JSON.parse(stdout)).toEqual({ ref: REF, version: 'v2', requestId: REQUEST });
+        expect(JSON.parse(stdout)).toEqual({ ref: REF, version: 'v2', request_id: REQUEST });
     });
 
     it('picks a request id when none is given and prints it with the new version', async () => {

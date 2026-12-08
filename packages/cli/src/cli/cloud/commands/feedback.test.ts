@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const TOKEN = 'access-feedback-secret';
@@ -161,7 +162,7 @@ describe('dexto feedback submit', () => {
                 auth: `Bearer ${TOKEN}`,
             },
         ]);
-        expect(JSON.parse(stdout)).toEqual({ ...RECEIPT, requestId: 'report-1' });
+        expect(JSON.parse(stdout)).toEqual(jsonKeys({ ...RECEIPT, requestId: 'report-1' }));
         expect(stderr).toContain('Request id: report-1');
     });
 
@@ -177,7 +178,7 @@ describe('dexto feedback submit', () => {
         expect(calls[0]?.arguments).toEqual(REPORT);
         // Printed before the call, so a retry after a lost response can reuse it.
         expect(stderr).toContain(`Request id: ${requestId}`);
-        expect(JSON.parse(stdout)).toEqual({ ...RECEIPT, requestId });
+        expect(JSON.parse(stdout)).toEqual(jsonKeys({ ...RECEIPT, requestId }));
     });
 
     it('sends a retry under the same request id it is given', async () => {
@@ -228,9 +229,9 @@ describe('dexto feedback submit', () => {
 
         expect(calls).toHaveLength(0);
         expect(JSON.parse(stdout)).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_feedback_submit',
-            requestId: 'report-3',
+            request_id: 'report-3',
             arguments: REPORT,
         });
     });

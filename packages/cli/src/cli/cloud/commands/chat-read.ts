@@ -17,6 +17,7 @@ import {
     type Command,
     type CommandContext,
     type CommandInput,
+    chatArgument,
 } from '../command.js';
 import { requireLoginScopes } from './deploys.js';
 import { queryWorkspaceTool } from './workspace.js';
@@ -247,7 +248,7 @@ const get: Command = {
         'dexto chat get "$CHAT_ID" --after "$CURSOR" --json',
     ],
     async run(context, input) {
-        const sessionId = argument(input, 0, 'chat_id');
+        const sessionId = chatArgument(input, 0);
         const args = { sessionId, ...pageArgs(input) };
         await requireLoginScopes(context, ['sessions:read']);
         const page = await readChatPage(context, args);
@@ -320,8 +321,9 @@ const history: Command = {
         'dexto chat history "$CHAT_ID" --local --json',
     ],
     async run(context, input) {
-        const sessionId = argument(input, 0, 'chat_id');
-        if (flag(input, 'local')) return localHistory(context, sessionId);
+        // A chat on this machine has its own id; a cloud chat is named by its id or link.
+        if (flag(input, 'local')) return localHistory(context, argument(input, 0, 'chat_id'));
+        const sessionId = chatArgument(input, 0);
         await requireLoginScopes(context, ['sessions:read']);
         // Each page is in order and pages go back in time, so older pages go in front.
         let page = await readChatPage(context, { sessionId, limit: 50 }).catch((error: unknown) => {

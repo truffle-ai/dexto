@@ -387,7 +387,7 @@ describe('dexto cloud', () => {
         expect(await runCloud(host, [...argv, '--dry-run', '--json'])).toBe(0);
         expect(JSON.parse(stdout)).toMatchObject({
             arguments: { slug: 'orders', title: 'Orders', cloudProjectId: project },
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_application_create',
         });
         expect(requests).toHaveLength(0);
