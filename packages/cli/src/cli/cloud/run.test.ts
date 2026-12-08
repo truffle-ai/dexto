@@ -231,10 +231,7 @@ describe('dexto cloud', () => {
         expect(JSON.parse(stdout)).toEqual(PROJECTS);
     });
 
-    it.each([
-        [['chat', 'move', 'local-chat', '--to', 'cloud', '--json']],
-        [['connect', 'linear', '--json']],
-    ])('holds %j out of 2.0: usage exit 2, no request, no local agent', async (argv) => {
+    it('holds chat move out of 2.0: usage exit 2, no request, no local agent', async () => {
         await dextoAccounts.writeLogin(dir, 'default', signedIn());
         host = {
             ...host,
@@ -243,19 +240,50 @@ describe('dexto cloud', () => {
             },
         };
 
-        expect(await runCloud(host, argv)).toBe(2);
+        expect(
+            await runCloud(host, ['chat', 'move', 'local-chat', '--to', 'cloud', '--json'])
+        ).toBe(2);
         expect(stdout).toBe('');
         expect(requests).toHaveLength(0);
     });
 
-    it('registers neither held command, and keeps their released neighbours', () => {
+    it('holds chat move while registering connector sign-in', () => {
         const registered = host.commands.map((command) => command.path.join(' '));
 
         expect(registered).not.toContain('chat move');
-        expect(registered).not.toContain('connect');
         expect(registered).toEqual(
-            expect.arrayContaining(['chat watch', 'connect claude', 'connect codex'])
+            expect.arrayContaining(['chat watch', 'connect', 'connect claude', 'connect codex'])
         );
+    });
+
+    it('requires sign-in when starting a catalog connector while signed out', async () => {
+        expect(await runCloud(host, ['connect', 'linear', '--json'])).toBe(3);
+        expect(JSON.parse(stderr).error.code).toBe('needs_sign_in');
+        expect(requests).toHaveLength(0);
+    });
+
+    // --project is a global option, so applications create reads it after runCloud takes it.
+    it('applications create sends the global --project as its cloudProjectId', async () => {
+        const project = '6f1c2f2e-4c2d-4f8e-9b8a-0d7c5e3a2b1f';
+        const argv = ['applications', 'create', 'orders', 'Orders', '--project', project];
+
+        expect(await runCloud(host, [...argv, '--dry-run', '--json'])).toBe(0);
+        expect(JSON.parse(stdout)).toMatchObject({
+            arguments: { slug: 'orders', title: 'Orders', cloudProjectId: project },
+            dryRun: true,
+            tool: 'dexto_application_create',
+        });
+        expect(requests).toHaveLength(0);
+    });
+
+    it('applications create refuses a --project that is not a UUID: exit 2, nothing sent', async () => {
+        const argv = ['applications', 'create', 'orders', 'Orders', '--project', 'not-a-uuid'];
+
+        expect(await runCloud(host, [...argv, '--dry-run', '--json'])).toBe(2);
+        expect(stdout).toBe('');
+        expect(stderr).toContain('invalid_input');
+        expect(stderr).toContain('--project must be a UUID');
+        expect(requests).toHaveLength(0);
     });
 
     it('needs a sign-in: exit 3 with the command that fixes it', async () => {
@@ -300,6 +328,31 @@ describe('dexto cloud', () => {
             expect(granted).toEqual([]);
         }
     );
+
+    it('reports a feature the account does not have as not_available, with no sign-in fix', async () => {
+        await dextoAccounts.writeLogin(dir, 'default', signedIn());
+        reply = () =>
+            Response.json(
+                {
+                    error: {
+                        code: 'feature_flag_denied',
+                        message: 'This feature is not available for the current account.',
+                        requestId: 'req_1',
+                        retryable: false,
+                        details: { flagKey: 'managed_gpu', reason: 'not_granted' },
+                    },
+                },
+                { status: 403 }
+            );
+
+        const code = await runCloud(host, ['cloud', 'projects', 'create', 'New']);
+
+        expect(code).toBe(3);
+        const error = JSON.parse(stderr).error;
+        expect(error).toMatchObject({ code: 'not_available', api_code: 'feature_flag_denied' });
+        expect(error.fix).toBeUndefined();
+        expect(granted).toEqual([]);
+    });
 
     it.each([
         [['cloud', 'secrets', 'delete', 'sec_1', '--yes', '--table']],

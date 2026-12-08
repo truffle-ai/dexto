@@ -1,5 +1,5 @@
-// `apps`: inspect the Dexto Apps your sign-in reaches and the retained data of Apps you
-// uninstalled, and deploy a packaged App or check it against the installed one, over Dexto's typed
+// `apps`: inspect the Dexto Apps your sign-in reaches, the agent services they offer and the
+// retained data of Apps you uninstalled, and deploy a packaged App or check it against the installed one, over Dexto's typed
 // App tools. Running, opening, installing and removing data stay with those tools
 // (`workspace <app> <operation>` runs App actions).
 
@@ -13,6 +13,7 @@ import { z } from 'zod';
 import {
     argument,
     flag,
+    stringOption,
     UsageError,
     YES_OPTION,
     type Command,
@@ -30,7 +31,7 @@ const SCOPES = ['apps:read'] as const;
 export interface PackageKind {
     readonly label: string;
     readonly maxBytes: number;
-    readonly purpose: 'app-package' | 'application-package';
+    readonly purpose: 'app-package' | 'application-package' | 'function-package';
 }
 const APP_PACKAGE: PackageKind = {
     label: 'a Dexto App package',
@@ -131,6 +132,56 @@ const uninstalled: Command = {
     },
 };
 
+const ServiceSchema = z
+    .object({
+        appId: z.string(),
+        collectionRef: z.string().optional(),
+        deploymentId: z.string(),
+        description: z.string(),
+        id: z.string(),
+        installId: z.string(),
+        title: z.string(),
+    })
+    .passthrough();
+const ServicesSchema = z.object({ services: z.array(ServiceSchema) }).passthrough();
+
+const SERVICE_COLUMNS: readonly Column<z.output<typeof ServiceSchema>>[] = [
+    { header: 'service', value: (service) => service.id },
+    { header: 'app', value: (service) => service.title },
+    { header: 'install', value: (service) => service.installId },
+    { header: 'deployment', value: (service) => service.deploymentId },
+    { header: 'collection', value: (service) => service.collectionRef ?? '' },
+    { header: 'description', value: (service) => service.description },
+];
+
+const services: Command = {
+    path: ['apps', 'services'],
+    summary:
+        'List the agent services your installed Apps offer, each with the install and deployment to request it from a Project task (dexto projects tasks request-service).',
+    examples: ['dexto apps services --json', 'dexto apps services --service writing.draft --json'],
+    options: {
+        service: {
+            type: 'string',
+            valueName: 'ID',
+            description: 'Only this service, such as writing.draft.',
+        },
+    },
+    async run(context, input) {
+        const serviceId = stringOption(input, 'service');
+        await requireLoginScopes(context, SCOPES);
+        const result = ServicesSchema.parse(
+            await queryWorkspaceTool(
+                context,
+                'dexto_agent_services_list',
+                serviceId === undefined ? {} : { serviceId }
+            )
+        );
+        // JSON keeps each service's input schema; people get a table of where to send requests.
+        if (context.output.json) return context.output.record(result);
+        context.output.list({ data: result.services }, SERVICE_COLUMNS);
+    },
+};
+
 const PreparedSchema = z.object({
     headers: z.record(z.string(), z.string()),
     method: z.string(),
@@ -221,7 +272,12 @@ export async function readPackage(
         throw new UsageError(
             `${file} is ${formatBytes(found.size)}; ${kind.label} can be up to ${formatBytes(kind.maxBytes)}.`
         );
-    return new Uint8Array(await readFile(file));
+    const bytes = new Uint8Array(await readFile(file));
+    if (bytes.byteLength > kind.maxBytes)
+        throw new UsageError(
+            `${file} is ${formatBytes(bytes.byteLength)}; ${kind.label} can be up to ${formatBytes(kind.maxBytes)}.`
+        );
+    return bytes;
 }
 
 /** Uploads a package for its purpose and returns the path the deploy tools take. */
@@ -246,4 +302,4 @@ export async function uploadPackage(
     return prepared.data.path;
 }
 
-export const appCommands: readonly Command[] = [list, get, uninstalled, deploy, verify];
+export const appCommands: readonly Command[] = [list, get, uninstalled, services, deploy, verify];

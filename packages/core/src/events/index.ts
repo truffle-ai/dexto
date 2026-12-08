@@ -478,6 +478,8 @@ interface SessionEventMapBase {
         tokenUsage: TokenUsage;
         /** Stable assistant message ID for this response. */
         messageId?: string;
+        /** Request identity for the single model call that produced this response, when known. */
+        requestId?: string;
         /** Optional usage scope identifier for runtime-scoped metering. */
         usageScopeId?: string;
         /** Estimated cost in USD for this response, when pricing is available. */
