@@ -1,5 +1,74 @@
 # @dexto/cloud-client
 
+## 1.24.0
+
+### Minor Changes
+
+- ab44add: Add typed Cloud resource methods for models, agents, media, sandboxes, search, files, deployments, and other public APIs. Generate and validate structured output, stream model text and agent events, paginate lists lazily, and wait for background work with a deadline. The typed HTTP methods and existing authentication options remain available.
+
+## 1.23.0
+
+## 1.22.8
+
+## 1.22.7
+
+## 1.22.6
+
+## 1.22.5
+
+## 1.22.4
+
+## 1.22.3
+
+## 1.22.2
+
+## 1.22.1
+
+## 1.22.0
+
+### Minor Changes
+
+- dfeb7d4: Add a separately authorized operator CLI for bounded credit grants and grant history.
+
+## 1.21.6
+
+### Patch Changes
+
+- 550ae43: Add `dexto cloud environments` (`list`, `get`, `create`, `update`, `rebuild`, `builds list`, `builds get`) to manage Environments and their builds from the CLI, ported from the cli-2.0 line (DEXTO-3200). The `/v1` client types now include the Environment routes.
+- 550ae43: Set up a Project without hand-built calls (DEXTO-4503). `dexto cloud environments update "$ENVIRONMENT_ID" --setup-script setup.sh` replaces only an Environment's setup script and keeps the rest of its spec, sending nothing when the script is already saved. `dexto projects instructions set "$PROJECT" --file AGENTS.md` saves a Project's instructions as a new version of the `AGENTS.md` in its Project folder. Environment writes now ask for `cloud:write` before they send anything, and the `/v1` client types are synced with the served OpenAPI document.
+
+## 1.21.5
+
+## 1.21.4
+
+## 1.21.3
+
+## 1.21.2
+
+## 1.21.1
+
+## 1.21.0
+
+## 1.20.0
+
+## 1.19.10
+
+### Patch Changes
+
+- 97ca497: Show the server-provided Site address and create or update action before publishing, and support a dry run.
+
+## 1.19.9
+
+## 1.19.8
+
+## 1.19.7
+
+### Patch Changes
+
+- 1f9b644: `dexto publish --visibility restricted` publishes a Site that only you, Owners, Admins and people you share it with can open. The help and error text list the four visibilities, and the result says who can open the Site. The client's Site types include the `restricted` visibility.
+
+## 1.19.6
+
 ## 1.19.5
 
 ## 1.19.4
