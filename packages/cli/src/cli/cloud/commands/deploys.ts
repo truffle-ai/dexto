@@ -70,7 +70,8 @@ const DRY_RUN = {
 const AGENT_DEPLOY_OPTIONS = {
     ...DRY_RUN,
     'agent-id': {
-        description: 'Update this Agent explicitly. Otherwise use the folder’s deployment receipt.',
+        description:
+            'Bind an existing Agent to the manifest slug. Deploys normally use the Cloud project binding.',
         type: 'string',
         valueName: 'AGENT_ID',
     },
