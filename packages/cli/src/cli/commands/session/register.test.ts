@@ -19,7 +19,10 @@ it.each([
     ['computers'],
     ['agents', '--limit', '5'],
     ['browser-profiles'],
+    ['queue', 'list', 'chat-1', '--json'],
+    ['queue', 'cancel', 'chat-1', 'in-1', '--yes'],
     ['share', 'chat-1', 'view', '--yes'],
+    ['fork', 'chat-1', '--message', 'message-2', '--dry-run', '--json'],
 ])('registers public chat %s and forwards its arguments to the cloud engine', async (...args) => {
     const program = new Command().name('dexto').enablePositionalOptions().exitOverride();
     registerSessionCommand({

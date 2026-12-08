@@ -3,19 +3,27 @@ import { withAnalytics, safeExit } from '../../../analytics/wrapper.js';
 
 /** The top-level words the cloud command engine owns, and what each is for. */
 export const ENGINE_WORDS = {
+    admin: 'Operator sign-in, early access, people and credit grants',
+    apps: 'Inspect the Dexto Apps available to you and the data kept for uninstalled Apps',
     applications: 'Inspect your managed Applications, their releases and release logs',
     artifacts: 'Publish, list and open organization Artifacts',
-    autobots: 'List your AutoBots, see their status, and save, publish and talk to them',
+    autobots:
+        'List and hire AutoBots, the specialists that run their own work with you, and message them',
     import: 'Import local Claude Code and Codex chats',
-    connect: 'Sign in to a Claude or Codex subscription in Dexto Cloud',
+    connect: 'Sign in to a model subscription or connect a service in Dexto Cloud',
     channels: 'List and read your Dexto channels, and send messages to them',
+    messages: 'List and read your Dexto direct conversations',
+    issues: 'File bugs and requests to the Projects in your organization that take issues, and follow them',
     connections: 'List, inspect and disconnect model subscriptions',
+    subscriptions:
+        'Your Claude and ChatGPT subscription accounts: list, add, rename, turn on or off, sign in again and remove',
     login: 'Sign in to Dexto with your browser or a device code, or save an API key for CI',
     logout: 'End the sign-in on the server and forget it here',
     whoami: 'Show who Dexto commands act as',
     accounts: 'List, switch and remove saved sign-ins, one per account and organization',
     models: 'Models Dexto serves on your sign-in',
     notifications: 'List and read your Dexto notifications, and mark them read',
+    gpus: "Inspect your managed GPU profiles, sandboxes and their processes' logs",
     marketplace:
         'Find, install and publish Dexto Marketplace listings: AutoBot templates, Dexto Apps and Skills',
     billing: "Show the organization's credit balance and recent spending",
@@ -25,7 +33,10 @@ export const ENGINE_WORDS = {
         'Your Dexto Projects: list and change them, message their coordinators, start their chats',
     workspace: 'Use your Dexto workspace as yourself: its apps and tools, over the Dexto MCP',
     find: 'Find the command for something you want to do in Dexto',
+    resolve: 'Open a Dexto address or link: what it names, as you may reach it',
     docs: "Search Dexto's public documentation and read a page as Markdown",
+    feedback:
+        'Report a Dexto bug as you, with what happened, what you expected and how to reproduce it',
     loops: "List and inspect your account's, agents' and Projects' Loops and their runs",
     computer:
         'Share a server on one of your Dexto computers as a link, list its links and close them',
@@ -51,17 +62,16 @@ export function registerCloudCommand(program: Command): void {
             .allowUnknownOption()
             .allowExcessArguments()
             .argument('[args...]')
-            .action(async (args: string[]) => {
-                await withAnalytics(word, async () => {
-                    const [{ runCloud }, { nodeCloudHost }] = await Promise.all([
-                        import('../../cloud/run.js'),
-                        import('../../cloud/host.js'),
-                    ]);
-                    const code = await runCloud(nodeCloudHost(new AbortController().signal), [
-                        word,
-                        ...args,
-                    ]);
-                    safeExit(word, code);
-                })();
-            });
+            .action((args: string[]) => runEngineCommand(word, [word, ...args]));
+}
+
+/** Runs `argv` on the cloud command engine and exits with its code, recorded as `name`. */
+export async function runEngineCommand(name: string, argv: string[]): Promise<void> {
+    await withAnalytics(name, async () => {
+        const [{ runCloud }, { nodeCloudHost }] = await Promise.all([
+            import('../../cloud/run.js'),
+            import('../../cloud/host.js'),
+        ]);
+        safeExit(name, await runCloud(nodeCloudHost(new AbortController().signal), argv));
+    })();
 }
