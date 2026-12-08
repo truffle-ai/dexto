@@ -162,7 +162,7 @@ export const SystemPromptContributorsSchema = z
 // Add the union with transform - handles string | object input
 export const SystemPromptConfigSchema = z
     .union([
-        z.string().transform((str) => ({
+        z.string().transform((str): { contributors: ValidatedContributorConfig[] } => ({
             contributors: [
                 { id: 'inline', type: 'static' as const, content: str, priority: 0, enabled: true },
             ],

@@ -30,7 +30,7 @@ export class SystemPromptManager {
         this.logger = logger.createChild(DextoLogComponent.SYSTEM_PROMPT);
 
         // Filter enabled contributors and create contributor instances
-        const configured: readonly ValidatedContributorConfig[] = config.contributors;
+        const configured = config.contributors;
         const enabledContributors = configured.filter((c) => c.enabled !== false);
 
         const contributors: SystemPromptContributor[] = enabledContributors
