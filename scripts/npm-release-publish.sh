@@ -10,7 +10,8 @@
 # release.jsonl names first.
 #
 # It behaves as `changeset publish` does for the action: npm output goes to stderr, and stdout gets
-# one "New tag: <name>@<version>" line per published package, from which changesets/action pushes
+# one "New tag: <name>@<version>" line per published package, and each gets the local annotated git
+# tag `changeset publish` makes. From those lines changesets/action pushes
 # the git tags, creates the GitHub releases and sets its published outputs. A version npm already
 # has is skipped with a warning; any other failure fails the run after the other packages publish.
 set -uo pipefail
@@ -38,7 +39,13 @@ while read -r entry; do
     status=$?
     printf '%s\n' "${output}" >&2
     if [[ ${status} -eq 0 ]]; then
-        echo "New tag: ${name}@${version}"
+        # The annotated tag `changeset publish` makes (@changesets/git); changesets/action pushes it.
+        if git tag "${name}@${version}" -m "${name}@${version}" >&2; then
+            echo "New tag: ${name}@${version}"
+        else
+            echo "::error::${name}@${version} is published, but git tag ${name}@${version} failed." >&2
+            failed=1
+        fi
     elif grep -q "cannot publish over the previously published version" <<<"${output}"; then
         echo "::warning::${name}@${version} is already on npm; skipped." >&2
     else

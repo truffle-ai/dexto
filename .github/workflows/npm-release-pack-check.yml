@@ -44,8 +44,17 @@ jobs:
             - name: Dry-run the publish script on the tarballs
               env:
                   NPM_CONFIG_DRY_RUN: 'true'
+                  # changesets/action sets the git user in the release; the annotated tags need one.
+                  GIT_AUTHOR_NAME: npm-release-pack-check
+                  GIT_AUTHOR_EMAIL: npm-release-pack-check@users.noreply.github.com
+                  GIT_COMMITTER_NAME: npm-release-pack-check
+                  GIT_COMMITTER_EMAIL: npm-release-pack-check@users.noreply.github.com
               run: |
                   set -euo pipefail
                   tags="$(bash scripts/npm-release-publish.sh)"
                   echo "${tags}"
-                  [[ "$(grep -c '^New tag: ' <<<"${tags}")" -eq "$(wc -l <"${NPM_RELEASE_DIR}/release.jsonl")" ]]
+                  # One "New tag:" line and one local tag at HEAD per tarball, which changesets/action
+                  # pushes with `git push origin <tag>` in the release.
+                  expected="$(jq -r '"\(.name)@\(.version)"' "${NPM_RELEASE_DIR}/release.jsonl" | sort)"
+                  diff <(echo "${expected}") <(sed -n 's/^New tag: //p' <<<"${tags}" | sort)
+                  diff <(echo "${expected}") <(git tag --points-at HEAD | sort)
