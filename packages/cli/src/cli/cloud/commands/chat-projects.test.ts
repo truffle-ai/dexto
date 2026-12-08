@@ -206,6 +206,15 @@ describe('projects over the Dexto MCP', () => {
     });
 
     it.each(['archive', 'restore'])(
+        '%s refuses a malformed Project before calling',
+        async (action) => {
+            expect(await cli('projects', action, 'nope')).toBe(2);
+            expect(JSON.parse(stderr).error.code).toBe('invalid_input');
+            expect(calls).toEqual([]);
+        }
+    );
+
+    it.each(['archive', 'restore'])(
         '%s requires both write scopes and supports dry-run',
         async (action) => {
             await signIn(['automations:write']);

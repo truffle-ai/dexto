@@ -284,8 +284,14 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
         },
         examples: ['dexto admin users find "$EMAIL" --json'],
         jsonOutput: {
-            description: 'The people found, as the admin MCP users_list returns them.',
-            schema: z.toJSONSchema(z.object({ users: z.array(z.unknown()) }).passthrough()),
+            description: 'The people found, as the admin MCP users_list returns them, as a list.',
+            schema: z.toJSONSchema(
+                z.object({
+                    data: z.array(z.unknown()),
+                    has_more: z.literal(false),
+                    next_after: z.null(),
+                })
+            ),
         },
         async run(context, input) {
             const limit = boundedOption(input, 'limit', 1, 100);
@@ -309,14 +315,12 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
                         ...(limit === undefined ? {} : { limit }),
                     })
                 );
-            context.output.result(
-                result,
-                result.users.length === 0
-                    ? 'No one found.'
-                    : result.users
-                          .map((user) => `${user.id}  ${user.email ?? ''}  ${user.name ?? ''}`)
-                          .join('\n')
-            );
+            const { users, ...facts } = result;
+            context.output.list({ ...facts, data: users }, [
+                { header: 'id', value: (user) => user.id },
+                { header: 'email', value: (user) => user.email ?? '' },
+                { header: 'name', value: (user) => user.name ?? '' },
+            ]);
         },
     };
     return [list, get, grant, revoke, users];

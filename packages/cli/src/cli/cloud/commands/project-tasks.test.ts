@@ -187,6 +187,20 @@ describe('projects tasks over the Dexto MCP', () => {
         expect(output().task.open_ask).toEqual(jsonKeys(workerAsk));
     });
 
+    it.each([
+        [['list', 'nope']],
+        [['get', 'nope', TASK_ID]],
+        [['ask', 'nope', TASK_ID]],
+        [['request-service', 'nope', TASK_ID]],
+        [['service-result', 'nope', TASK_ID, '5e2b7c10-3d4a-4f8e-9b61-7a0c4b7e9f35']],
+        [['file', 'nope']],
+        [['close', 'nope', TASK_ID]],
+    ])('refuses a malformed Project before calling the server: %j', async (args) => {
+        expect(await cli('projects', 'tasks', ...args)).toBe(2);
+        expect(JSON.parse(stderr).error.code).toBe('invalid_input');
+        expect(calls).toEqual([]);
+    });
+
     it('checks the task id and the read permission before calling the server', async () => {
         expect(await cli('projects', 'tasks', 'get', PROJECT_ID, 'TASK-7')).toBe(2);
         expect(stderr).toContain('projects tasks list');

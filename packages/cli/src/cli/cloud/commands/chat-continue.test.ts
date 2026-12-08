@@ -36,13 +36,22 @@ function harness(format: 'json' | 'table') {
     const context = {
         runtime,
         output: createOutput(runtime, format),
-        invocation: ['chat', 'continue', 'chat-1', 'Next step', '--yes'],
+        invocation: [
+            'chat',
+            'continue',
+            '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+            'Next step',
+            '--yes',
+        ],
     } as unknown as CommandContext;
     return { context, stdout: () => stdout };
 }
 
 function input(values: CommandInput['values'] = {}): CommandInput {
-    return { positionals: ['chat-1', 'Next step'], values: { yes: true, ...values } };
+    return {
+        positionals: ['0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11', 'Next step'],
+        values: { yes: true, ...values },
+    };
 }
 
 function run(context: CommandContext, values: CommandInput['values'] = {}) {
@@ -50,7 +59,11 @@ function run(context: CommandContext, values: CommandInput['values'] = {}) {
     return command.run(context, input(values));
 }
 
-const session = { id: 'chat-1', title: 'Fix the bug', url: 'https://app.dexto.ai/chat/chat-1' };
+const session = {
+    id: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+    title: 'Fix the bug',
+    url: 'https://app.dexto.ai/chat/0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+};
 const accepted = {
     status: 'accepted',
     replayed: false,
@@ -78,7 +91,7 @@ describe('chat continue', () => {
             [
                 'dexto_chat_continue',
                 {
-                    sessionId: 'chat-1',
+                    sessionId: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
                     message: 'Next step',
                     idempotencyKey: 'next-1',
                     model: 'grok-4',
@@ -96,7 +109,7 @@ describe('chat continue', () => {
         expect(key).toMatch(/^cli-[0-9a-f-]{36}$/u);
         expect(query.mock.calls[0]?.[2]).not.toHaveProperty('model');
         expect(stdout()).toContain('Continued Fix the bug: run run-2.');
-        expect(stdout()).toContain('dexto chat follow chat-1');
+        expect(stdout()).toContain('dexto chat follow 0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11');
         expect(stdout()).toContain(`Idempotency key: ${String(key)}`);
     });
 
@@ -163,7 +176,7 @@ describe('chat continue', () => {
         expect(failure).toBeInstanceOf(CommandFailure);
         expect(failure).toMatchObject({
             kind: 'failed',
-            fix: `dexto chat continue chat-1 'Next step' --yes --idempotency-key ${String(sentKey())}`,
+            fix: `dexto chat continue 0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11 'Next step' --yes --idempotency-key ${String(sentKey())}`,
         });
     });
 
@@ -182,7 +195,7 @@ describe('chat continue', () => {
         const { context } = harness('json');
         query.mockRejectedValueOnce(new TypeError('fetch failed'));
         await expect(run(context, { 'idempotency-key': 'next-1' })).rejects.toMatchObject({
-            fix: "dexto chat continue chat-1 'Next step' --yes",
+            fix: "dexto chat continue 0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11 'Next step' --yes",
         });
     });
 

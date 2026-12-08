@@ -6,6 +6,7 @@ import { CommandFailure } from '../../failure.js';
 import { requireConsent, shellWord } from '../../interaction.js';
 import {
     argument,
+    chatArgument,
     flag,
     UsageError,
     YES_OPTION,
@@ -103,7 +104,7 @@ const list: Command = {
         schema: z.toJSONSchema(QueueListSchema),
     },
     async run(context, input) {
-        const sessionId = argument(input, 0, 'chat_id');
+        const sessionId = chatArgument(input, 0);
         await requireLoginScopes(context, ['sessions:read']);
         const queue = QueueSchema.parse(
             await queryWorkspaceTool(context, 'dexto_chat_queue_list', { sessionId })
@@ -130,13 +131,14 @@ const edit: Command = {
         schema: z.toJSONSchema(EditedSchema),
     },
     async run(context, input) {
+        const sessionId = chatArgument(input, 0);
         const message = argument(input, 2, 'message');
         // Dexto refuses blank words; say so before --dry-run shows a call that would fail.
         if (message.trim() === '') throw new UsageError('The message must not be blank.');
         const write: QueueWrite = {
             tool: 'dexto_chat_queue_edit',
             call: {
-                sessionId: argument(input, 0, 'chat_id'),
+                sessionId,
                 inputId: argument(input, 1, 'follow_up_id'),
                 message,
             },
@@ -163,7 +165,7 @@ const cancel: Command = {
         schema: z.toJSONSchema(CancelledSchema),
     },
     async run(context, input) {
-        const sessionId = argument(input, 0, 'chat_id');
+        const sessionId = chatArgument(input, 0);
         const inputId = argument(input, 1, 'follow_up_id');
         const write: QueueWrite = { tool: 'dexto_chat_queue_cancel', call: { sessionId, inputId } };
         if (flag(input, 'dry-run')) return showDryRun(context, write);

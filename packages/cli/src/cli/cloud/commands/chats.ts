@@ -797,7 +797,7 @@ const continueChat: Command = {
         schema: z.toJSONSchema(ChatContinueResultSchema),
     },
     async run(context, input) {
-        const sessionId = argument(input, 0, 'chat_id');
+        const sessionId = chatArgument(input, 0);
         const message = argument(input, 1, 'message');
         const model = stringOption(input, 'model');
         const given = stringOption(input, 'idempotency-key');

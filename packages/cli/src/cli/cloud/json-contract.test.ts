@@ -77,6 +77,7 @@ const SKIPPED: ReadonlySet<string> = new Set([
 
 /** List commands whose last word isn't `list`. */
 const OTHER_LISTS = [
+    'admin users find',
     'applications history',
     'applications operations',
     'apps services',
@@ -688,6 +689,14 @@ const CASES: readonly { argv: readonly string[]; replies: Record<string, unknown
         replies: {
             early_access_list: {
                 features: [{ feature: 'project_overview_stack', grantCount: 2, blockCount: 0 }],
+            },
+        },
+    },
+    {
+        argv: ['admin', 'users', 'find', 'ada'],
+        replies: {
+            users_list: {
+                users: [{ email: 'ada@example.com', id: ID, name: 'Ada', signedUpAt: AT }],
             },
         },
     },

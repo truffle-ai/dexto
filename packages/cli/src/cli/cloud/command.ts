@@ -161,6 +161,24 @@ export function chatArgument(input: CommandInput, index: number): string {
     return value;
 }
 
+const PROJECT_PATH = /\/desktop\/apps\/chat\/projects\/([^/?#]+)\/?(?:[?#].*)?$/u;
+
+/** The Project's id, from its id or its page's link, for tools that take only the id. */
+export function projectId(project: string): string {
+    const trimmed = project.trim();
+    const id = UUID.test(trimmed) ? trimmed : PROJECT_PATH.exec(trimmed)?.[1];
+    if (id === undefined || !UUID.test(id))
+        throw new CommandFailure('invalid_input', `${project} isn't a Project's id or link.`, null);
+    return id.toLowerCase();
+}
+
+/** The `<project>` argument as given, id or link, once it is checked to be one. */
+export function projectArgument(input: CommandInput): string {
+    const project = argument(input, 0, 'project');
+    projectId(project);
+    return project;
+}
+
 /** `--limit` and `--after`, which every list takes. */
 export const PAGE_OPTIONS = {
     after: {

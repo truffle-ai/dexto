@@ -16,6 +16,9 @@ const unusedSignIn = async (): Promise<never> => {
 
 type Call = { name: string; arguments: Record<string, unknown> };
 
+/** A well-formed chat id the server doesn't find. */
+const MISSING = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a';
+
 const refusal = (id: number, code: number, message: string, kind: string) => ({
     jsonrpc: '2.0',
     id,
@@ -30,7 +33,7 @@ const ok = (id: number, structuredContent: unknown) => ({
 
 /** The queue tools as the server answers them: `taken` is a follow-up a turn already took. */
 function reply(id: number, { name, arguments: args }: Call) {
-    if (args.sessionId === 'missing')
+    if (args.sessionId === MISSING)
         return refusal(id, -32004, 'Dexto session was not found.', 'not_found');
     if (args.inputId === 'taken')
         return refusal(
@@ -143,9 +146,20 @@ describe('dexto chat queue', () => {
     });
 
     it('lists the queue in run order, forwarding the chat id', async () => {
-        expect(await runCloud(host, ['chat', 'queue', 'list', 'chat-1', '--json'])).toBe(0);
+        expect(
+            await runCloud(host, [
+                'chat',
+                'queue',
+                'list',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                '--json',
+            ])
+        ).toBe(0);
         expect(calls).toEqual([
-            { name: 'dexto_chat_queue_list', arguments: { sessionId: 'chat-1' } },
+            {
+                name: 'dexto_chat_queue_list',
+                arguments: { sessionId: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11' },
+            },
         ]);
         expect(JSON.parse(stdout)).toEqual({
             data: [
@@ -155,49 +169,88 @@ describe('dexto chat queue', () => {
             has_more: false,
             next_after: null,
             paused: false,
-            session_id: 'chat-1',
+            session_id: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
         });
     });
 
     it('lists the queue as text at a terminal', async () => {
-        expect(await runCloud(host, ['chat', 'queue', 'list', 'chat-1', '--table'])).toBe(0);
+        expect(
+            await runCloud(host, [
+                'chat',
+                'queue',
+                'list',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                '--table',
+            ])
+        ).toBe(0);
         expect(stdout).toContain('1. in-1  Then run the tests');
         expect(stdout).toContain('2. in-2  And open a PR');
     });
 
     it('edits a waiting follow-up, forwarding chat, follow-up and words', async () => {
         expect(
-            await runCloud(host, ['chat', 'queue', 'edit', 'chat-1', 'in-1', 'New words', '--json'])
+            await runCloud(host, [
+                'chat',
+                'queue',
+                'edit',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                'in-1',
+                'New words',
+                '--json',
+            ])
         ).toBe(0);
         expect(calls).toEqual([
             {
                 name: 'dexto_chat_queue_edit',
-                arguments: { sessionId: 'chat-1', inputId: 'in-1', message: 'New words' },
+                arguments: {
+                    sessionId: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                    inputId: 'in-1',
+                    message: 'New words',
+                },
             },
         ]);
         expect(JSON.parse(stdout)).toEqual({
             follow_up: { id: 'in-1', message: 'New words', queued_at: 1 },
-            session_id: 'chat-1',
+            session_id: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
         });
     });
 
     it('cancels a waiting follow-up once agreed with --yes', async () => {
         expect(
-            await runCloud(host, ['chat', 'queue', 'cancel', 'chat-1', 'in-2', '--yes', '--json'])
+            await runCloud(host, [
+                'chat',
+                'queue',
+                'cancel',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                'in-2',
+                '--yes',
+                '--json',
+            ])
         ).toBe(0);
         expect(calls).toEqual([
             {
                 name: 'dexto_chat_queue_cancel',
-                arguments: { sessionId: 'chat-1', inputId: 'in-2' },
+                arguments: { sessionId: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11', inputId: 'in-2' },
             },
         ]);
-        expect(JSON.parse(stdout)).toEqual({ cancelled: true, id: 'in-2', session_id: 'chat-1' });
+        expect(JSON.parse(stdout)).toEqual({
+            cancelled: true,
+            id: 'in-2',
+            session_id: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+        });
     });
 
     it('asks before cancelling without --yes and cancels nothing', async () => {
-        expect(await runCloud(host, ['chat', 'queue', 'cancel', 'chat-1', 'in-2', '--json'])).toBe(
-            4
-        );
+        expect(
+            await runCloud(host, [
+                'chat',
+                'queue',
+                'cancel',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                'in-2',
+                '--json',
+            ])
+        ).toBe(4);
         const { error } = JSON.parse(stderr);
         expect(error.code).toBe('needs_confirmation');
         expect(error.fix).toContain('--yes');
@@ -206,16 +259,47 @@ describe('dexto chat queue', () => {
 
     it('cancels at a terminal once the person agrees', async () => {
         answer = 'y';
-        expect(await runCloud(host, ['chat', 'queue', 'cancel', 'chat-1', 'in-2', '--table'])).toBe(
-            0
-        );
+        expect(
+            await runCloud(host, [
+                'chat',
+                'queue',
+                'cancel',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                'in-2',
+                '--table',
+            ])
+        ).toBe(0);
         expect(calls).toHaveLength(1);
-        expect(stdout).toContain('Cancelled follow-up in-2 in chat-1.');
+        expect(stdout).toContain(
+            'Cancelled follow-up in-2 in 0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11.'
+        );
     });
 
     it.each([
-        ['edit', ['chat', 'queue', 'edit', 'chat-1', 'taken', 'New words', '--json']],
-        ['cancel', ['chat', 'queue', 'cancel', 'chat-1', 'taken', '--yes', '--json']],
+        [
+            'edit',
+            [
+                'chat',
+                'queue',
+                'edit',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                'taken',
+                'New words',
+                '--json',
+            ],
+        ],
+        [
+            'cancel',
+            [
+                'chat',
+                'queue',
+                'cancel',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                'taken',
+                '--yes',
+                '--json',
+            ],
+        ],
     ])('refuses to %s a follow-up a turn already took, in CLI terms', async (_, argv) => {
         expect(await runCloud(host, argv)).toBe(1);
         const { error } = JSON.parse(stderr);
@@ -223,20 +307,39 @@ describe('dexto chat queue', () => {
         expect(error.message).toBe(
             'Follow-up taken has already started: a turn took it from the queue, so it can no longer be edited or cancelled.'
         );
-        expect(error.fix).toBe('dexto chat queue list chat-1');
+        expect(error.fix).toBe('dexto chat queue list 0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11');
         expect(stdout).toBe('');
     });
 
     it.each([
         [
-            ['chat', 'queue', 'edit', 'chat-1', 'in-1', 'New words', '--dry-run'],
+            [
+                'chat',
+                'queue',
+                'edit',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                'in-1',
+                'New words',
+                '--dry-run',
+            ],
             'dexto_chat_queue_edit',
-            { sessionId: 'chat-1', inputId: 'in-1', message: 'New words' },
+            {
+                sessionId: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                inputId: 'in-1',
+                message: 'New words',
+            },
         ],
         [
-            ['chat', 'queue', 'cancel', 'chat-1', 'in-1', '--dry-run'],
+            [
+                'chat',
+                'queue',
+                'cancel',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                'in-1',
+                '--dry-run',
+            ],
             'dexto_chat_queue_cancel',
-            { sessionId: 'chat-1', inputId: 'in-1' },
+            { sessionId: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11', inputId: 'in-1' },
         ],
     ])('shows the call with --dry-run, without asking or making it', async (argv, tool, args) => {
         expect(await runCloud(host, argv)).toBe(0);
@@ -245,7 +348,7 @@ describe('dexto chat queue', () => {
     });
 
     it('fails as not found for a chat Dexto does not find', async () => {
-        expect(await runCloud(host, ['chat', 'queue', 'list', 'missing', '--json'])).toBe(5);
+        expect(await runCloud(host, ['chat', 'queue', 'list', MISSING, '--json'])).toBe(5);
         expect(JSON.parse(stderr).error.code).toBe('not_found');
     });
 
@@ -253,7 +356,15 @@ describe('dexto chat queue', () => {
         'refuses a blank edit message %j before showing or making the call',
         async (flags) => {
             expect(
-                await runCloud(host, ['chat', 'queue', 'edit', 'chat-1', 'in-1', '  ', ...flags])
+                await runCloud(host, [
+                    'chat',
+                    'queue',
+                    'edit',
+                    '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                    'in-1',
+                    '  ',
+                    ...flags,
+                ])
             ).toBe(2);
             expect(stdout).toBe('');
             expect(stderr).toContain('must not be blank');
@@ -261,26 +372,70 @@ describe('dexto chat queue', () => {
         }
     );
 
+    it.each([
+        [['list', 'nope']],
+        [['edit', 'nope', 'in-1', 'New words']],
+        [['cancel', 'nope', 'in-1', '--yes']],
+    ])('refuses a malformed chat id before calling Dexto: %j', async (args) => {
+        expect(await runCloud(host, ['chat', 'queue', ...args, '--json'])).toBe(2);
+        expect(JSON.parse(stderr).error.code).toBe('invalid_input');
+        expect(calls).toEqual([]);
+    });
+
     it('refuses missing arguments without calling Dexto', async () => {
-        expect(await runCloud(host, ['chat', 'queue', 'edit', 'chat-1', 'in-1'])).toBe(2);
-        expect(await runCloud(host, ['chat', 'queue', 'cancel', 'chat-1', '--yes'])).toBe(2);
+        expect(
+            await runCloud(host, [
+                'chat',
+                'queue',
+                'edit',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                'in-1',
+            ])
+        ).toBe(2);
+        expect(
+            await runCloud(host, [
+                'chat',
+                'queue',
+                'cancel',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                '--yes',
+            ])
+        ).toBe(2);
         expect(calls).toEqual([]);
     });
 
     it('needs sessions:write to edit or cancel, and sessions:read to list', async () => {
         await signIn(['sessions:read']);
-        expect(await runCloud(host, ['chat', 'queue', 'edit', 'chat-1', 'in-1', 'x'])).toBe(3);
+        expect(
+            await runCloud(host, [
+                'chat',
+                'queue',
+                'edit',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                'in-1',
+                'x',
+            ])
+        ).toBe(3);
         expect(JSON.parse(stderr).error.fix).toContain('sessions:write');
         stderr = '';
-        expect(await runCloud(host, ['chat', 'queue', 'cancel', 'chat-1', 'in-1', '--yes'])).toBe(
-            3
-        );
+        expect(
+            await runCloud(host, [
+                'chat',
+                'queue',
+                'cancel',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                'in-1',
+                '--yes',
+            ])
+        ).toBe(3);
         expect(JSON.parse(stderr).error.fix).toContain('sessions:write');
         expect(calls).toEqual([]);
 
         await signIn(['sessions:write']);
         stderr = '';
-        expect(await runCloud(host, ['chat', 'queue', 'list', 'chat-1'])).toBe(3);
+        expect(
+            await runCloud(host, ['chat', 'queue', 'list', '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11'])
+        ).toBe(3);
         expect(JSON.parse(stderr).error.fix).toContain('sessions:read');
         expect(calls).toEqual([]);
     });

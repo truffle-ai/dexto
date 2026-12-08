@@ -19,6 +19,7 @@
 - `subscriptions list`: `accounts` → `data`
 - `chat queue list`: `followUps` → `data`; `paused` and `session_id` stay beside it
 - `admin access list`: `features` → `data`
+- `admin users find`: `users` → `data`
 - `applications operations`, `applications history`: `operations` / `events` → `data`
 - `apps services`: `services` → `data`; `untrusted_content` stays beside it
 - `loops slack-destinations`: `destinations` → `data`; `message` stays beside it

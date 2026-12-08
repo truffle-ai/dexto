@@ -74,9 +74,9 @@ describe('dexto chat continue', () => {
                             replayed: calls.length > 1,
                             run: { id: 'run-2', status: 'queued' },
                             session: {
-                                id: 'chat-review',
+                                id: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
                                 title: 'Review',
-                                url: 'https://app.dexto.ai/chat/chat-review',
+                                url: 'https://app.dexto.ai/chat/0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
                             },
                             nextAction: 'Read progress with dexto_chat_get.',
                         },
@@ -125,7 +125,7 @@ describe('dexto chat continue', () => {
                 '--yes',
                 '--json',
                 '--',
-                'chat-review',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
                 '--help',
             ])
         ).toBe(1);
@@ -139,7 +139,10 @@ describe('dexto chat continue', () => {
         expect(await runCloud(host, argv)).toBe(0);
         expect(stderr).toBe('');
         expect(calls).toHaveLength(2);
-        expect(calls[0]).toMatchObject({ sessionId: 'chat-review', message: '--help' });
+        expect(calls[0]).toMatchObject({
+            sessionId: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+            message: '--help',
+        });
         expect(calls[1]).toEqual(calls[0]);
         expect(JSON.parse(stdout)).toMatchObject({
             replayed: true,
@@ -147,12 +150,20 @@ describe('dexto chat continue', () => {
         });
     });
 
+    it('refuses a malformed chat id before sending', async () => {
+        expect(
+            await runCloud(host, ['chat', 'continue', 'nope', 'Next step', '--yes', '--json'])
+        ).toBe(2);
+        expect(JSON.parse(stderr).error.code).toBe('invalid_input');
+        expect(calls).toEqual([]);
+    });
+
     it('prints the key it sent in terminal output', async () => {
         expect(
             await runCloud(host, [
                 'chat',
                 'continue',
-                'chat-review',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
                 'Next step',
                 '--yes',
                 '--table',

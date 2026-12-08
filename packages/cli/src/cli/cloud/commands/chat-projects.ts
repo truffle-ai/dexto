@@ -17,7 +17,8 @@ import {
     type Command,
     type CommandContext,
     type CommandInput,
-    UUID,
+    projectArgument,
+    projectId,
 } from '../command.js';
 import { requireLoginScopes } from './deploys.js';
 import { queryWorkspaceTool } from './workspace.js';
@@ -96,24 +97,6 @@ async function projectLink(context: CommandContext, project: string): Promise<st
     ).toString();
 }
 
-const PROJECT_PATH = /\/desktop\/apps\/chat\/projects\/([^/?#]+)\/?(?:[?#].*)?$/u;
-
-/** The Project's id, from its id or its page's link, for tools that take only the id. */
-function projectId(project: string): string {
-    const trimmed = project.trim();
-    const id = UUID.test(trimmed) ? trimmed : PROJECT_PATH.exec(trimmed)?.[1];
-    if (id === undefined || !UUID.test(id))
-        throw new CommandFailure('invalid_input', `${project} isn't a Project's id or link.`, null);
-    return id.toLowerCase();
-}
-
-/** The `<project>` argument as given, id or link, once it is checked to be one. */
-function projectArgument(input: CommandInput): string {
-    const project = argument(input, 0, 'project');
-    projectId(project);
-    return project;
-}
-
 function projectLine(project: z.output<typeof ProjectSchema>): string {
     return `${project.name} (${project.id})`;
 }
@@ -184,7 +167,7 @@ async function changeArchiveState(
     input: CommandInput,
     action: 'archive' | 'restore'
 ): Promise<void> {
-    const project = argument(input, 0, 'project');
+    const project = projectArgument(input);
     const tool = action === 'archive' ? 'dexto_project_archive' : 'dexto_project_restore';
     await requireLoginScopes(context, ['projects:write', 'automations:write']);
     if (flag(input, 'dry-run')) {

@@ -32,7 +32,7 @@ describe('dexto chat delete', () => {
 
     /** dexto_chat_delete as the server answers it: it finds only the caller's own chats. */
     const reply = (id: number, args: Record<string, unknown>) => {
-        if (args.sessionId !== 'chat-1')
+        if (args.sessionId !== '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11')
             return {
                 jsonrpc: '2.0',
                 id,
@@ -47,7 +47,10 @@ describe('dexto chat delete', () => {
             id,
             result: {
                 content: [{ type: 'text', text: 'ok' }],
-                structuredContent: { deleted: true, sessionId: 'chat-1' },
+                structuredContent: {
+                    deleted: true,
+                    sessionId: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                },
             },
         };
     };
@@ -151,12 +154,22 @@ describe('dexto chat delete', () => {
     });
 
     it('deletes your cloud chat with --yes --json over dexto_chat_delete', async () => {
-        expect(await runCloud(host, ['chat', 'delete', 'chat-1', '--yes', '--json'])).toBe(0);
-        expect(calls.map((call) => call.args)).toEqual([{ sessionId: 'chat-1' }]);
+        expect(
+            await runCloud(host, [
+                'chat',
+                'delete',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                '--yes',
+                '--json',
+            ])
+        ).toBe(0);
+        expect(calls.map((call) => call.args)).toEqual([
+            { sessionId: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11' },
+        ]);
         expect(JSON.parse(stdout)).toEqual({
             deleted: true,
             location: 'cloud',
-            session_id: 'chat-1',
+            session_id: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
         });
         expect(deletedLocally).toEqual([]);
     });
@@ -167,7 +180,7 @@ describe('dexto chat delete', () => {
             await runCloud(host, [
                 'chat',
                 'delete',
-                'chat-1',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
                 '--profile',
                 'second',
                 '--yes',
@@ -179,7 +192,14 @@ describe('dexto chat delete', () => {
     });
 
     it('asks first without --yes and deletes nothing', async () => {
-        expect(await runCloud(host, ['chat', 'delete', 'chat-1', '--json'])).toBe(4);
+        expect(
+            await runCloud(host, [
+                'chat',
+                'delete',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                '--json',
+            ])
+        ).toBe(4);
         const { error } = JSON.parse(stderr);
         expect(error.code).toBe('needs_confirmation');
         expect(error.message).toContain("can't be undone");
@@ -189,34 +209,67 @@ describe('dexto chat delete', () => {
 
     it('asks at a terminal and deletes once agreed, or not when declined', async () => {
         answer = 'n';
-        expect(await runCloud(host, ['chat', 'delete', 'chat-1', '--table'])).toBe(4);
+        expect(
+            await runCloud(host, [
+                'chat',
+                'delete',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                '--table',
+            ])
+        ).toBe(4);
         expect(calls).toEqual([]);
 
         answer = 'y';
-        expect(await runCloud(host, ['chat', 'delete', 'chat-1', '--table'])).toBe(0);
+        expect(
+            await runCloud(host, [
+                'chat',
+                'delete',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                '--table',
+            ])
+        ).toBe(0);
         expect(questions).toHaveLength(2);
-        expect(questions[1]).toContain('chat-1');
-        expect(calls.map((call) => call.args)).toEqual([{ sessionId: 'chat-1' }]);
-        expect(stdout).toContain('Deleted chat chat-1.');
+        expect(questions[1]).toContain('0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11');
+        expect(calls.map((call) => call.args)).toEqual([
+            { sessionId: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11' },
+        ]);
+        expect(stdout).toContain('Deleted chat 0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11.');
     });
 
     it('fails with a JSON not_found for an unknown chat or one you do not own', async () => {
-        expect(await runCloud(host, ['chat', 'delete', 'teammate-chat', '--yes', '--json'])).toBe(
-            5
-        );
+        expect(
+            await runCloud(host, [
+                'chat',
+                'delete',
+                '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a',
+                '--yes',
+                '--json',
+            ])
+        ).toBe(5);
         const { error } = JSON.parse(stderr);
         expect(error.code).toBe('not_found');
-        expect(error.message).toContain('You have no cloud chat teammate-chat.');
-        expect(error.fix).toBe('dexto chat delete teammate-chat --local --yes');
+        expect(error.message).toContain(
+            'You have no cloud chat 9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a.'
+        );
+        expect(error.fix).toBe(
+            'dexto chat delete 9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a --local --yes'
+        );
         expect(stdout).toBe('');
     });
 
     it('shows the call with --dry-run, without asking or making it', async () => {
-        expect(await runCloud(host, ['chat', 'delete', 'chat-1', '--dry-run'])).toBe(0);
+        expect(
+            await runCloud(host, [
+                'chat',
+                'delete',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                '--dry-run',
+            ])
+        ).toBe(0);
         expect(JSON.parse(stdout)).toEqual({
             dry_run: true,
             tool: 'dexto_chat_delete',
-            arguments: { sessionId: 'chat-1' },
+            arguments: { sessionId: '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11' },
         });
         expect(calls).toEqual([]);
     });
@@ -224,7 +277,9 @@ describe('dexto chat delete', () => {
     it('needs sessions:write before it asks', async () => {
         await signIn('default', 'access-default', ['sessions:read']);
         answer = 'y';
-        expect(await runCloud(host, ['chat', 'delete', 'chat-1'])).toBe(3);
+        expect(
+            await runCloud(host, ['chat', 'delete', '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11'])
+        ).toBe(3);
         expect(JSON.parse(stderr).error.fix).toContain('sessions:write');
         expect(questions).toEqual([]);
         expect(calls).toEqual([]);
@@ -245,13 +300,26 @@ describe('dexto chat delete', () => {
         });
     });
 
+    it('refuses a malformed cloud chat id before calling Dexto', async () => {
+        expect(await runCloud(host, ['chat', 'delete', 'nope', '--yes', '--json'])).toBe(2);
+        expect(JSON.parse(stderr).error.code).toBe('invalid_input');
+        expect(calls).toEqual([]);
+    });
+
     it('fails with not_found for --local when this machine has no such chat', async () => {
         expect(
-            await runCloud(host, ['chat', 'delete', 'chat-1', '--local', '--yes', '--json'])
+            await runCloud(host, [
+                'chat',
+                'delete',
+                '0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11',
+                '--local',
+                '--yes',
+                '--json',
+            ])
         ).toBe(5);
         const { error } = JSON.parse(stderr);
         expect(error.code).toBe('not_found');
-        expect(error.fix).toBe('dexto chat delete chat-1 --yes');
+        expect(error.fix).toBe('dexto chat delete 0b0e6a52-2c55-4c1d-8a43-2f3f7a9e1c11 --yes');
         expect(deletedLocally).toEqual([]);
         expect(deleteLocalChat).not.toHaveBeenCalled();
     });
