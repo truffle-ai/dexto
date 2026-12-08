@@ -95,8 +95,16 @@ describe('cloud secrets, web and data-deletions', () => {
             JSON.stringify({ slug: 'example', agent: { name: 'Example', instructions: 'Help.' } })
         );
         const id = '982c01ec-b549-413f-b5e2-3b9ddc4fa4f8';
-        reply = (url) =>
-            Response.json(
+        reply = (url) => {
+            if (new URL(url).searchParams.get('slug') === 'example') {
+                return Response.json({
+                    object: 'list',
+                    data: [],
+                    has_more: false,
+                    next_after: null,
+                });
+            }
+            return Response.json(
                 url.endsWith('/v1/projects')
                     ? {
                           object: 'list',
@@ -119,6 +127,7 @@ describe('cloud secrets, web and data-deletions', () => {
                           tools: [],
                       }
             );
+        };
         expect(await runCloud(host, ['cloud', 'deploy', folder, '--json']), stderr).toBe(0);
         expect(
             requests.map(({ method, url, headers }) => [
@@ -128,6 +137,7 @@ describe('cloud secrets, web and data-deletions', () => {
             ])
         ).toEqual([
             ['GET', '/v1/projects', null],
+            ['GET', '/v1/agents', null],
             ['POST', '/v1/agents', null],
         ]);
     });
