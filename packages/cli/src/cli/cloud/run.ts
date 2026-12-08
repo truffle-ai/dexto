@@ -376,7 +376,8 @@ function contextFor(
                 'Not signed in. Sign in, or set DEXTO_API_KEY to a developer key from your Cloud project.',
                 signInCommand({ overrides, runtime: host.runtime }, [])
             );
-        if (named !== null) {
+        // A key acts in its own project and ignores a named one; only a person's token names one.
+        if (named !== null && resolved.kind === 'oauth') {
             checked ??= requireCloudProject(host.runtime, resolved, named);
             await checked;
         }
@@ -412,7 +413,7 @@ function contextFor(
 }
 
 /**
- * Fails when --project or DEXTO_CLOUD_PROJECT names no Cloud project this sign-in or key acts in,
+ * Fails when --project or DEXTO_CLOUD_PROJECT names no Cloud project this sign-in acts in,
  * before the command reaches Dexto: a command that acts in no Cloud project would ignore it.
  */
 async function requireCloudProject(

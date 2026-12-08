@@ -243,7 +243,7 @@ describe('dexto cloud', () => {
         }
     );
 
-    it('checks a named project against the key, which acts only in its own', async () => {
+    it('ignores a named project for a key, which acts only in its own', async () => {
         reply = () => Response.json({ ...PROJECTS, data: PROJECTS.data.slice(0, 1) });
 
         expect(
@@ -257,10 +257,10 @@ describe('dexto cloud', () => {
                 'prj_side',
                 '--json',
             ])
-        ).toBe(5);
-        expect(JSON.parse(stderr).error.message).toMatch(
-            /^No Cloud project prj_side\. Your Cloud projects: Main \(prj_main\)\./u
-        );
+        ).toBe(0);
+        // No project check: the one request is the command's own, sent as the key alone.
+        expect(requests).toHaveLength(1);
+        expect(requests[0]?.headers.has('dexto-cloud-project')).toBe(false);
     });
 
     it('reads the key from stdin with --api-key -, keeping it out of the command line', async () => {
