@@ -12,6 +12,8 @@ import {
     type CommandContext,
     type CommandInput,
 } from '../command.js';
+import { jsonLine } from '../output.js';
+import { requireLoginScopes } from './deploys.js';
 import { queryWorkspaceTool, WorkspaceToolFailure } from './workspace.js';
 
 const Start = z.discriminatedUnion('outcome', [
@@ -55,7 +57,7 @@ const Finish = z.discriminatedUnion('outcome', [
         nextAction: z.string(),
     }),
 ]);
-const connectOptions = {
+export const connectOptions = {
     'no-browser': {
         type: 'boolean',
         description: 'Print the authorization URL without opening it.',
@@ -86,8 +88,19 @@ function resume(provider: string, attempt: string): string {
 function submitCode(attempt: string): string {
     return `${resume('claude', attempt)} --code -`;
 }
-function writeResult(context: CommandContext, value: unknown, text: string): void {
-    if (context.output.json) context.runtime.writeOutput(`${JSON.stringify(value)}\n`);
+/**
+ * Which subscription account a Claude or Codex sign-in is for (a new one by name, or an existing
+ * one by its id, signed in again), and the command that starts this sign-in again.
+ */
+export interface SignInStart {
+    readonly account: { readonly name: string } | { readonly sourceId: string } | null;
+    readonly command: string;
+}
+function claudeAgain(start: SignInStart, input: CommandInput, chat: string | undefined): string {
+    return `${start.command}${chat === undefined ? '' : ` --chat ${shellWord(chat)}`}${flag(input, 'console') ? ' --console' : ''}`;
+}
+export function writeResult(context: CommandContext, value: unknown, text: string): void {
+    if (context.output.json) context.runtime.writeOutput(jsonLine(value));
     else context.output.result(value, text);
 }
 async function showAuthorization(
@@ -106,156 +119,158 @@ const claude: Command = {
     path: ['connect', 'claude'],
     options: connectOptions,
     summary: 'Sign in to Claude Code in Cloud; credentials stay in Cloud.',
-    async run(context, input) {
-        let attempt = stringOption(input, 'attempt');
-        let started: Extract<Started, { provider: 'claude' }> | null = null;
-        let code = stringOption(input, 'code')?.trim();
-        if (code !== undefined && code !== '-')
-            throw new UsageError('Read the authorization code from stdin with --code -.');
-        if (attempt === undefined) {
-            const chat = stringOption(input, 'chat');
-            const session = stringOption(input, 'session');
-            if (chat !== undefined && session !== undefined)
-                throw new UsageError('Use either --chat or --session.');
-            let sessionId = chat ?? session;
-            for (let tries = 0; tries < 12; tries++) {
-                context.runtime.signal.throwIfAborted();
-                let next: StartResult;
-                try {
-                    next = Start.parse(
-                        await queryWorkspaceTool(context, 'dexto_connection_start', {
-                            provider: 'claude',
-                            ...(flag(input, 'console') ? { method: 'console' } : {}),
-                            ...(sessionId === undefined ? {} : { sessionId }),
-                        })
-                    );
-                } catch (error) {
-                    if (
-                        !(error instanceof WorkspaceToolFailure) ||
-                        error.data.sessionId === undefined
-                    )
-                        throw error;
-                    throw new CommandFailure(
-                        error.kind,
-                        `${error.message} Session: ${error.data.sessionId}.`,
-                        error.kind === 'not_found'
-                            ? 'dexto connect claude'
-                            : `dexto connect claude --chat ${shellWord(error.data.sessionId)}${flag(input, 'console') ? ' --console' : ''}`
-                    );
-                }
-                if (next.outcome === 'retry') {
-                    sessionId = next.sessionId;
-                    if (flag(input, 'no-wait') || tries === 11) {
-                        const nextCommand = `dexto connect claude --chat ${shellWord(sessionId)}${flag(input, 'console') ? ' --console' : ''}`;
-                        writeResult(
-                            context,
-                            { ...next, nextCommand },
-                            `Computer is warming. Next: ${nextCommand}`
-                        );
-                        return flag(input, 'no-wait') ? 0 : EXIT_CODES.waiting_on_person;
-                    }
-                    await context.runtime.sleep(next.retryAfterSeconds * 1000);
-                    continue;
-                }
-                if (next.provider !== 'claude')
-                    throw new Error('Dexto returned no Claude attempt.');
-                started = next;
-                attempt = next.attemptId;
-                await showAuthorization(context, input, started);
-                break;
-            }
-        }
-        if (attempt === undefined) throw new Error('Claude start returned no attempt.');
-        if (flag(input, 'no-wait')) {
-            if (started === null || !context.output.json)
-                writeResult(
-                    context,
-                    {
-                        outcome: 'started',
+    run: (context, input) =>
+        signInClaude(context, input, { account: null, command: 'dexto connect claude' }),
+};
+/** Claude's sign-in: start (or resume an attempt), show the URL, then save the pasted code. */
+export async function signInClaude(
+    context: CommandContext,
+    input: CommandInput,
+    start: SignInStart
+): Promise<number> {
+    let attempt = stringOption(input, 'attempt');
+    let started: Extract<Started, { provider: 'claude' }> | null = null;
+    let code = stringOption(input, 'code')?.trim();
+    if (code !== undefined && code !== '-')
+        throw new UsageError('Read the authorization code from stdin with --code -.');
+    if (attempt === undefined) {
+        const chat = stringOption(input, 'chat');
+        const session = stringOption(input, 'session');
+        if (chat !== undefined && session !== undefined)
+            throw new UsageError('Use either --chat or --session.');
+        let sessionId = chat ?? session;
+        for (let tries = 0; tries < 12; tries++) {
+            context.runtime.signal.throwIfAborted();
+            let next: StartResult;
+            try {
+                next = Start.parse(
+                    await queryWorkspaceTool(context, 'dexto_connection_start', {
                         provider: 'claude',
-                        attemptId: attempt,
-                        nextCommand: submitCode(attempt),
-                    },
-                    `Next: ${submitCode(attempt)}`
+                        ...(flag(input, 'console') ? { method: 'console' } : {}),
+                        ...(sessionId === undefined ? {} : { sessionId }),
+                        ...(start.account === null ? {} : { account: start.account }),
+                    })
                 );
-            return 0;
+            } catch (error) {
+                if (!(error instanceof WorkspaceToolFailure) || error.data.sessionId === undefined)
+                    throw error;
+                throw new CommandFailure(
+                    error.kind,
+                    `${error.message} Session: ${error.data.sessionId}.`,
+                    claudeAgain(
+                        start,
+                        input,
+                        error.kind === 'not_found' ? undefined : error.data.sessionId
+                    )
+                );
+            }
+            if (next.outcome === 'retry') {
+                sessionId = next.sessionId;
+                if (flag(input, 'no-wait') || tries === 11) {
+                    const nextCommand = claudeAgain(start, input, sessionId);
+                    writeResult(
+                        context,
+                        { ...next, nextCommand },
+                        `Computer is warming. Next: ${nextCommand}`
+                    );
+                    return flag(input, 'no-wait') ? 0 : EXIT_CODES.waiting_on_person;
+                }
+                await context.runtime.sleep(next.retryAfterSeconds * 1000);
+                continue;
+            }
+            if (next.provider !== 'claude') throw new Error('Dexto returned no Claude attempt.');
+            started = next;
+            attempt = next.attemptId;
+            await showAuthorization(context, input, started);
+            break;
         }
-        if (code === '-') code = (await context.runtime.readStdin()).trim();
-        if (
-            code === undefined &&
-            started !== null &&
-            !context.output.json &&
-            context.runtime.prompt !== null
-        )
-            code = (
-                await context.runtime.prompt('Paste Claude authorization code: ', { secret: true })
-            ).trim();
-        if ((code === undefined && started !== null) || code === '') {
+    }
+    if (attempt === undefined) throw new Error('Claude start returned no attempt.');
+    if (flag(input, 'no-wait')) {
+        if (started === null || !context.output.json)
             writeResult(
                 context,
                 {
-                    ...started,
-                    outcome: 'code_required',
+                    outcome: 'started',
+                    provider: 'claude',
                     attemptId: attempt,
                     nextCommand: submitCode(attempt),
                 },
-                `Claude needs the authorization code. Next: ${submitCode(attempt)}`
+                `Next: ${submitCode(attempt)}`
             );
-            return EXIT_CODES.waiting_on_person;
-        }
-        if (code?.startsWith('sk-ant-'))
-            throw new UsageError('API keys belong in dashboard Settings > Models.');
-        let finished: FinishResult;
-        for (let tries = 0; ; tries++) {
-            try {
-                finished = Finish.parse(
-                    await queryWorkspaceTool(context, 'dexto_connection_finish', {
-                        attemptId: attempt,
-                        ...(code === undefined ? {} : { code }),
-                    })
-                );
-                break;
-            } catch (error) {
-                if (!(error instanceof WorkspaceToolFailure)) throw error;
-                const hint = error.data.resume;
-                if (error.data.retryable && hint !== null) {
-                    attempt = hint.arguments.attemptId;
-                    if (tries >= 2)
-                        throw new CommandFailure(
-                            error.kind,
-                            error.message,
-                            error.fix ?? resume('claude', attempt)
-                        );
-                    code = undefined;
-                    await context.runtime.sleep(1000);
-                    continue;
-                }
-                const sessionId =
-                    error.data.sessionId ?? started?.sessionId ?? stringOption(input, 'session');
-                const dead = error.data.kind === 'not_found' || error.data.kind === 'invalid_state';
-                const fix = dead
-                    ? sessionId === undefined
-                        ? 'dexto connect claude'
-                        : `dexto connect claude --chat ${shellWord(sessionId)}${flag(input, 'console') ? ' --console' : ''}`
-                    : submitCode(attempt);
-                throw new CommandFailure(error.kind, error.message, error.fix ?? fix);
-            }
-        }
-        if (finished.outcome === 'connected') {
-            writeResult(context, finished, 'Claude connected.');
-            return 0;
-        }
-        // A replacement needs a new code, not a save-only retry.
-        const nextCommand = submitCode(finished.attemptId);
-        if (!context.output.json) await showAuthorization(context, input, finished);
+        return 0;
+    }
+    if (code === '-') code = (await context.runtime.readStdin()).trim();
+    if (
+        code === undefined &&
+        started !== null &&
+        !context.output.json &&
+        context.runtime.prompt !== null
+    )
+        code = (
+            await context.runtime.prompt('Paste Claude authorization code: ', { secret: true })
+        ).trim();
+    if ((code === undefined && started !== null) || code === '') {
         writeResult(
             context,
-            { ...finished, nextCommand },
-            `Code rejected. ${finished.url}\nNext: ${nextCommand}`
+            {
+                ...started,
+                outcome: 'code_required',
+                attemptId: attempt,
+                nextCommand: submitCode(attempt),
+            },
+            `Claude needs the authorization code. Next: ${submitCode(attempt)}`
         );
         return EXIT_CODES.waiting_on_person;
-    },
-};
+    }
+    if (code?.startsWith('sk-ant-'))
+        throw new UsageError('API keys belong in dashboard Settings > Models.');
+    let finished: FinishResult;
+    for (let tries = 0; ; tries++) {
+        try {
+            finished = Finish.parse(
+                await queryWorkspaceTool(context, 'dexto_connection_finish', {
+                    attemptId: attempt,
+                    ...(code === undefined ? {} : { code }),
+                })
+            );
+            break;
+        } catch (error) {
+            if (!(error instanceof WorkspaceToolFailure)) throw error;
+            const hint = error.data.resume;
+            if (error.data.retryable && hint !== null) {
+                attempt = hint.arguments.attemptId;
+                if (tries >= 2)
+                    throw new CommandFailure(
+                        error.kind,
+                        error.message,
+                        error.fix ?? resume('claude', attempt)
+                    );
+                code = undefined;
+                await context.runtime.sleep(1000);
+                continue;
+            }
+            const sessionId =
+                error.data.sessionId ?? started?.sessionId ?? stringOption(input, 'session');
+            const dead = error.data.kind === 'not_found' || error.data.kind === 'invalid_state';
+            const fix = dead ? claudeAgain(start, input, sessionId) : submitCode(attempt);
+            throw new CommandFailure(error.kind, error.message, error.fix ?? fix);
+        }
+    }
+    if (finished.outcome === 'connected') {
+        writeResult(context, finished, 'Claude connected.');
+        return 0;
+    }
+    // A replacement needs a new code, not a save-only retry.
+    const nextCommand = submitCode(finished.attemptId);
+    if (!context.output.json) await showAuthorization(context, input, finished);
+    writeResult(
+        context,
+        { ...finished, nextCommand },
+        `Code rejected. ${finished.url}\nNext: ${nextCommand}`
+    );
+    return EXIT_CODES.waiting_on_person;
+}
 const Wait = z.discriminatedUnion('outcome', [
     z.object({ outcome: z.literal('connected'), name: z.string(), nextAction: z.null() }),
     z.object({
@@ -271,6 +286,14 @@ const Wait = z.discriminatedUnion('outcome', [
         reason: z.literal('expired').optional(),
         nextAction: z.string(),
     }),
+    /** Cloud refused the login, for example a different ChatGPT account than the one named. */
+    z.object({
+        outcome: z.literal('refused'),
+        reason: z.string(),
+        message: z.string(),
+        attemptId: z.string(),
+        nextAction: z.string(),
+    }),
 ]);
 const codex: Command = {
     path: ['connect', 'codex'],
@@ -280,109 +303,121 @@ const codex: Command = {
         attempt: connectOptions.attempt,
     },
     summary: 'Sign in to Codex with a device code; credentials stay in Cloud.',
-    async run(context, input) {
-        let attempt = stringOption(input, 'attempt');
-        let started: Extract<Started, { provider: 'codex' }> | null = null;
-        let deadline: number | null = null;
-        if (attempt === undefined) {
-            const next = Start.parse(
-                await queryWorkspaceTool(context, 'dexto_connection_start', { provider: 'codex' })
-            );
-            if (next.outcome !== 'started' || next.provider !== 'codex')
-                throw new Error('Dexto returned no Codex attempt.');
-            started = next;
-            attempt = started.attemptId;
-            deadline = Date.parse(started.expiresAt);
-            if (!Number.isFinite(deadline))
-                throw new Error('Dexto returned an invalid Codex expiry.');
-            await showAuthorization(context, input, started);
-        }
-        if (flag(input, 'no-wait')) {
-            const nextCommand = resume('codex', attempt);
-            if (started === null || !context.output.json)
-                writeResult(
-                    context,
-                    {
-                        ...(started ?? {
-                            outcome: 'started',
-                            provider: 'codex',
-                            attemptId: attempt,
-                        }),
-                        nextCommand,
-                    },
-                    `Next: ${nextCommand}`
-                );
-            return 0;
-        }
-        for (let tries = 0; ; tries++) {
-            context.runtime.signal.throwIfAborted();
-            if (deadline !== null && Date.now() >= deadline) {
-                writeResult(
-                    context,
-                    {
-                        outcome: 'expired',
-                        attemptId: attempt,
-                        nextAction: 'dexto_connection_start',
-                        nextCommand: 'dexto connect codex',
-                    },
-                    'Expired. Next: dexto connect codex'
-                );
-                return EXIT_CODES.failed;
-            }
-            let waited: z.output<typeof Wait>;
-            try {
-                waited = Wait.parse(
-                    await queryWorkspaceTool(context, 'dexto_connection_wait', {
+    run: (context, input) =>
+        signInCodex(context, input, { account: null, command: 'dexto connect codex' }),
+};
+/** Codex's device sign-in for a ChatGPT account: start (or resume), then wait for approval. */
+export async function signInCodex(
+    context: CommandContext,
+    input: CommandInput,
+    start: SignInStart
+): Promise<number> {
+    let attempt = stringOption(input, 'attempt');
+    let started: Extract<Started, { provider: 'codex' }> | null = null;
+    let deadline: number | null = null;
+    if (attempt === undefined) {
+        const next = Start.parse(
+            await queryWorkspaceTool(context, 'dexto_connection_start', {
+                provider: 'codex',
+                ...(start.account === null ? {} : { account: start.account }),
+            })
+        );
+        if (next.outcome !== 'started' || next.provider !== 'codex')
+            throw new Error('Dexto returned no Codex attempt.');
+        started = next;
+        attempt = started.attemptId;
+        deadline = Date.parse(started.expiresAt);
+        if (!Number.isFinite(deadline)) throw new Error('Dexto returned an invalid Codex expiry.');
+        await showAuthorization(context, input, started);
+    }
+    if (flag(input, 'no-wait')) {
+        const nextCommand = resume('codex', attempt);
+        if (started === null || !context.output.json)
+            writeResult(
+                context,
+                {
+                    ...(started ?? {
+                        outcome: 'started',
                         provider: 'codex',
                         attemptId: attempt,
-                        timeoutSeconds:
-                            deadline === null
-                                ? 25
-                                : Math.min(
-                                      25,
-                                      Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
-                                  ),
-                    })
-                );
-            } catch (error) {
-                if (error instanceof MissingScopeFailure || !(error instanceof CommandFailure))
-                    throw error;
-                const fix =
-                    error.kind === 'not_found' || error.kind === 'invalid_input'
-                        ? 'dexto connect codex'
-                        : resume('codex', attempt);
-                throw new CommandFailure(error.kind, error.message, error.fix ?? fix);
-            }
-            if (waited.outcome === 'connected') {
-                writeResult(context, waited, 'Codex connected.');
-                return 0;
-            }
-            if (waited.outcome === 'expired_retry_sign_in') {
-                writeResult(
-                    context,
-                    { ...waited, nextCommand: 'dexto connect codex' },
-                    "Sign-in didn't finish. Run `dexto connect codex` again."
-                );
-                return EXIT_CODES.failed;
-            }
-            if (waited.outcome !== 'timeout' || tries === 119) {
-                const nextCommand =
-                    waited.outcome === 'timeout' ? resume('codex', attempt) : 'dexto connect codex';
-                writeResult(
-                    context,
-                    { ...waited, nextCommand },
-                    `${waited.outcome}. Next: ${nextCommand}`
-                );
-                return waited.outcome === 'timeout'
-                    ? EXIT_CODES.waiting_on_person
-                    : EXIT_CODES.failed;
-            }
-            await context.runtime.sleep(
-                deadline === null ? 1000 : Math.min(1000, Math.max(0, deadline - Date.now()))
+                    }),
+                    nextCommand,
+                },
+                `Next: ${nextCommand}`
             );
+        return 0;
+    }
+    for (let tries = 0; ; tries++) {
+        context.runtime.signal.throwIfAborted();
+        if (deadline !== null && Date.now() >= deadline) {
+            writeResult(
+                context,
+                {
+                    outcome: 'expired',
+                    attemptId: attempt,
+                    nextAction: 'dexto_connection_start',
+                    nextCommand: start.command,
+                },
+                `Expired. Next: ${start.command}`
+            );
+            return EXIT_CODES.failed;
         }
-    },
-};
+        let waited: z.output<typeof Wait>;
+        try {
+            waited = Wait.parse(
+                await queryWorkspaceTool(context, 'dexto_connection_wait', {
+                    provider: 'codex',
+                    attemptId: attempt,
+                    timeoutSeconds:
+                        deadline === null
+                            ? 25
+                            : Math.min(25, Math.max(0, Math.ceil((deadline - Date.now()) / 1000))),
+                })
+            );
+        } catch (error) {
+            if (error instanceof MissingScopeFailure || !(error instanceof CommandFailure))
+                throw error;
+            const fix =
+                error.kind === 'not_found' || error.kind === 'invalid_input'
+                    ? start.command
+                    : resume('codex', attempt);
+            throw new CommandFailure(error.kind, error.message, error.fix ?? fix);
+        }
+        if (waited.outcome === 'connected') {
+            writeResult(context, waited, 'Codex connected.');
+            return 0;
+        }
+        if (waited.outcome === 'refused') {
+            writeResult(
+                context,
+                { ...waited, nextCommand: start.command },
+                `${waited.message} Next: ${start.command}`
+            );
+            return EXIT_CODES.failed;
+        }
+        if (waited.outcome === 'expired_retry_sign_in') {
+            writeResult(
+                context,
+                { ...waited, nextCommand: start.command },
+                `Sign-in didn't finish. Run \`${start.command}\` again.`
+            );
+            return EXIT_CODES.failed;
+        }
+        if (waited.outcome !== 'timeout' || tries === 119) {
+            const nextCommand =
+                waited.outcome === 'timeout' ? resume('codex', attempt) : start.command;
+            writeResult(
+                context,
+                { ...waited, nextCommand },
+                `${waited.outcome}. Next: ${nextCommand}`
+            );
+            return waited.outcome === 'timeout' ? EXIT_CODES.waiting_on_person : EXIT_CODES.failed;
+        }
+        await context.runtime.sleep(
+            deadline === null ? 1000 : Math.min(1000, Math.max(0, deadline - Date.now()))
+        );
+    }
+}
 const connector: Command = {
     path: ['connect'],
     arguments: '<connector>',
@@ -502,6 +537,12 @@ const connector: Command = {
         return EXIT_CODES.waiting_on_person;
     },
 };
+/** What dexto_connection_disconnect answers. */
+export const Disconnected = z.object({
+    outcome: z.literal('disconnected'),
+    name: z.string(),
+    nextAction: z.string(),
+});
 const ConnectionRow = z.discriminatedUnion('kind', [
     z.object({
         kind: z.literal('connector'),
@@ -545,11 +586,12 @@ const list: Command = {
     path: ['connections', 'list'],
     summary: 'List your cloud connections and subscription sign-ins.',
     async run(context) {
-        const result = z
+        // Without it Cloud still lists the model sign-ins, silently leaving out every connector.
+        await requireLoginScopes(context, ['connections:read']);
+        const { connections } = z
             .object({ connections: z.array(ConnectionRow) })
             .parse(await queryWorkspaceTool(context, 'dexto_connections_list', {}));
-        if (context.output.json) return writeResult(context, result, '');
-        context.output.list({ data: result.connections }, [
+        context.output.list({ data: connections }, [
             { header: 'name', value: (r) => r.name },
             { header: 'kind', value: (r) => r.kind },
             { header: 'status', value: (r) => r.status },
@@ -562,6 +604,7 @@ const status: Command = {
     summary: 'Show the status of a cloud connection.',
     async run(context, input) {
         const name = argument(input, 0, 'name');
+        await requireLoginScopes(context, ['connections:read']);
         const row = ConnectionRow.parse(
             await queryWorkspaceTool(context, 'dexto_connection_get', { name })
         );
@@ -630,14 +673,137 @@ const disconnect: Command = {
             flag(input, 'yes'),
             `Disconnect ${name} for future cloud chats.`
         );
-        const result = z
-            .object({
-                outcome: z.literal('disconnected'),
-                name: z.string(),
-                nextAction: z.string(),
-            })
-            .parse(await queryWorkspaceTool(context, 'dexto_connection_disconnect', { name }));
+        const result = Disconnected.parse(
+            await queryWorkspaceTool(context, 'dexto_connection_disconnect', { name })
+        );
         writeResult(context, result, `Disconnected ${name}.`);
+    },
+};
+/** A GitHub connector row from dexto_connection_get, with the settings Cloud keeps for it. */
+const GithubConnection = z.object({
+    kind: z.literal('connector'),
+    name: z.string(),
+    id: z.string(),
+    provider: z.literal('github'),
+    status: z.string(),
+    settings: z.object({
+        pushAndOpenPrsAsDexto: z.boolean(),
+        reviewMergedPullRequests: z.boolean(),
+        dispatchableWorkflows: z.array(z.string()),
+    }),
+});
+type GithubSettings = z.output<typeof GithubConnection>['settings'];
+const GITHUB_SETTING_OPTIONS = {
+    'push-and-open-prs-as-dexto': {
+        type: 'string',
+        valueName: 'on|off',
+        description: 'Agents push and open pull requests as the Dexto GitHub App, never as you.',
+    },
+    'review-merged-pull-requests': {
+        type: 'string',
+        valueName: 'on|off',
+        description: 'Review merged pull requests in the repositories you added.',
+    },
+    'dispatchable-workflows': {
+        type: 'string',
+        valueName: 'FILES',
+        description:
+            'Comma-separated workflow files (up to 10) agents may dispatch as Dexto; "" clears the list.',
+    },
+    'dry-run': { type: 'boolean', description: 'Show the call without sending it.' },
+} satisfies NonNullable<Command['options']>;
+
+function settingsText(name: string, settings: GithubSettings): string {
+    const onOff = (value: boolean) => (value ? 'on' : 'off');
+    return [
+        `${name}:`,
+        `  push-and-open-prs-as-dexto: ${onOff(settings.pushAndOpenPrsAsDexto)}`,
+        `  review-merged-pull-requests: ${onOff(settings.reviewMergedPullRequests)}`,
+        `  dispatchable-workflows: ${settings.dispatchableWorkflows.join(',') || '-'}`,
+    ].join('\n');
+}
+
+function onOffOption(input: CommandInput, name: string): boolean | undefined {
+    const value = stringOption(input, name);
+    if (value === undefined) return undefined;
+    if (value === 'on' || value === 'off') return value === 'on';
+    throw new UsageError(`--${name} must be on or off.`);
+}
+
+/** The one setting a `set` names; Cloud changes exactly one per call. */
+function githubSetting(input: CommandInput) {
+    const push = onOffOption(input, 'push-and-open-prs-as-dexto');
+    const review = onOffOption(input, 'review-merged-pull-requests');
+    const workflows = stringOption(input, 'dispatchable-workflows');
+    const settings = [
+        ...(push === undefined ? [] : [{ pushAndOpenPrsAsDexto: push }]),
+        ...(review === undefined ? [] : [{ reviewMergedPullRequests: review }]),
+        ...(workflows === undefined
+            ? []
+            : [
+                  {
+                      dispatchableWorkflows: workflows
+                          .split(',')
+                          .map((each) => each.trim())
+                          .filter((each) => each !== ''),
+                  },
+              ]),
+    ];
+    const [setting] = settings;
+    if (setting === undefined || settings.length > 1)
+        throw new UsageError(
+            'Name exactly one of --push-and-open-prs-as-dexto, --review-merged-pull-requests or --dispatchable-workflows.'
+        );
+    return setting;
+}
+
+const githubSettingsGet: Command = {
+    path: ['connections', 'github-settings', 'get'],
+    arguments: '[name]',
+    summary:
+        'Show your GitHub connection settings (name or id from connections list; default github).',
+    examples: ['dexto connections github-settings get --json'],
+    async run(context, input) {
+        const name = input.positionals[0] ?? 'github';
+        await requireLoginScopes(context, ['connections:read']);
+        const reply = await queryWorkspaceTool(context, 'dexto_connection_get', { name });
+        // Cloud returns any owned connection by name; only a GitHub connector has these settings.
+        const found = ConnectionRow.parse(reply);
+        if (found.kind !== 'connector' || found.provider !== 'github')
+            throw new CommandFailure(
+                'not_found',
+                `${name} is not a GitHub connection.`,
+                'dexto connections list'
+            );
+        const row = GithubConnection.parse(reply);
+        writeResult(context, row, settingsText(row.name, row.settings));
+    },
+};
+
+const githubSettingsSet: Command = {
+    path: ['connections', 'github-settings', 'set'],
+    arguments: '[name]',
+    options: GITHUB_SETTING_OPTIONS,
+    summary:
+        'Change one GitHub connection setting: pushing and opening PRs as Dexto, merged-PR reviews, or dispatchable workflows.',
+    examples: [
+        'dexto connections github-settings set --push-and-open-prs-as-dexto on --json',
+        'dexto connections github-settings set --dispatchable-workflows pr-preview.yml,deploy.yml --json',
+        'dexto connections github-settings set "$CONNECTION_ID" --review-merged-pull-requests off --dry-run',
+    ],
+    async run(context, input) {
+        const call = { name: input.positionals[0] ?? 'github', setting: githubSetting(input) };
+        if (flag(input, 'dry-run'))
+            return writeResult(
+                context,
+                { dryRun: true, tool: 'dexto_github_settings_set', arguments: call },
+                `Would change ${call.name}: ${JSON.stringify(call.setting)}.`
+            );
+        await requireLoginScopes(context, ['connections:write']);
+        const row = GithubConnection.parse(
+            await queryWorkspaceTool(context, 'dexto_github_settings_set', call)
+        );
+        writeResult(context, row, settingsText(row.name, row.settings));
     },
 };
 // Keep the server's refusal text and exit kind, with a safe next command for every refusal.
@@ -648,6 +814,8 @@ export const connectionCommands: readonly Command[] = [
     list,
     status,
     disconnect,
+    githubSettingsGet,
+    githubSettingsSet,
 ].map((command) => ({
     ...command,
     async run(context, input) {

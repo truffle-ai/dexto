@@ -4,7 +4,7 @@ import { CommandFailure } from '../../failure.js';
 import { requireConsent, rerunWith } from '../../interaction.js';
 
 import { z } from 'zod';
-import { unwrap } from '@dexto/cloud-client';
+import { CloudApiError, unwrap } from '@dexto/cloud-client';
 import { readAppScopes } from '../app-scopes.js';
 
 import {
@@ -20,6 +20,7 @@ import {
     YES_OPTION,
     type Command,
     type CommandContext,
+    type CommandInput,
 } from '../command.js';
 
 const ToolSchema = z.object({
@@ -238,6 +239,8 @@ function toolFailure(
         text ||
         'The tool reported an error.';
     if (status === 'not_found') return new CommandFailure('not_found', message, null);
+    if (status === 'invalid_input' || status === 'invalid_arguments')
+        return new CommandFailure('invalid_input', message, null);
     const scopes =
         isJsonObject(value) && Array.isArray(value.requiredScopes) ? value.requiredScopes : [];
     if (status === 'consent_required' && scopes.length > 0)
@@ -245,17 +248,99 @@ function toolFailure(
     return new CommandFailure('failed', message, null);
 }
 
-/** Calls a workspace tool for its value, without printing it; the tool's own error fails. */
+/** The request ids the server keeps as sent; any other is replaced, losing the retry's id. */
+const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/u;
+
+/** A request id the person gave in `--<name>`, checked against what the server keeps. */
+export function requestIdOption(input: CommandInput, name: string): string | undefined {
+    const value = stringOption(input, name);
+    if (value !== undefined && !REQUEST_ID.test(value))
+        throw new UsageError(`--${name} takes 1 to 128 letters, digits, ".", "_" or "-".`);
+    return value;
+}
+
+/**
+ * Calls a workspace tool for its value, without printing it; the tool's own error fails.
+ * `requestId` names the request to the server, which keys a write's idempotency on it, so the same
+ * id sent again repeats the first call's effect instead of acting twice; null lets the server pick.
+ */
 export async function queryWorkspaceTool(
     context: CommandContext,
     name: string,
-    input: unknown
+    input: unknown,
+    requestId: string | null = null,
+    options?: { includeUnauthorizedDetails?: boolean; timeoutMs?: number }
 ): Promise<unknown> {
+    let status: number | undefined;
+    const call = (signal?: AbortSignal) =>
+        callMcp(
+            context,
+            'tools/call',
+            { arguments: input, name },
+            requestId,
+            options?.includeUnauthorizedDetails ?? false,
+            signal,
+            (responseStatus) => {
+                status = responseStatus;
+            }
+        );
+    const timeoutError = () => {
+        if (status === 401)
+            return new CommandFailure(
+                'needs_sign_in',
+                "Your sign-in can't reach the workspace. The 401 response timed out; sign in again to grant it.",
+                signInCommand(context, [])
+            );
+        if (status !== undefined && status >= 400)
+            return new CloudApiError({
+                status,
+                code: `http_${status}`,
+                message: `The workspace response timed out after HTTP ${status}. The outcome may be unknown; check before retrying a write.`,
+                requestId: null,
+                retryable: status >= 500,
+                details: null,
+                retryAfterSeconds: null,
+            });
+        return new CommandFailure(
+            'failed',
+            'The workspace request timed out. Its outcome may be unknown; check before retrying a write.',
+            null
+        );
+    };
     const result = ToolResultSchema.parse(
-        await callMcp(context, 'tools/call', { arguments: input, name })
+        options?.timeoutMs === undefined
+            ? await call()
+            : await withMcpDeadline(context.runtime.signal, options.timeoutMs, call, timeoutError)
     );
     if (result.isError === true) throw toolFailure(context, result);
     return toolValue(result);
+}
+
+/** Bound both the request and response body, while preserving interruption. */
+async function withMcpDeadline<T>(
+    signal: AbortSignal,
+    timeoutMs: number,
+    call: (signal: AbortSignal) => Promise<T>,
+    timeoutError: () => Error
+): Promise<T> {
+    if (signal.aborted) throw signal.reason;
+    const deadline = new AbortController();
+    const forwardAbort = () => deadline.abort(signal.reason);
+    signal.addEventListener('abort', forwardAbort, { once: true });
+    let rejectAbort: (reason: unknown) => void = () => {};
+    const aborted = new Promise<never>((_resolve, reject) => {
+        rejectAbort = reject;
+    });
+    const onAbort = () => rejectAbort(deadline.signal.reason);
+    deadline.signal.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => deadline.abort(timeoutError()), timeoutMs);
+    try {
+        return await Promise.race([call(deadline.signal), aborted]);
+    } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', forwardAbort);
+        deadline.signal.removeEventListener('abort', onAbort);
+    }
 }
 
 /** Calls a workspace tool for its structured result, without printing it. */
@@ -278,14 +363,43 @@ export async function readWorkspaceTool(
     }
 }
 
+const ResourceReadSchema = z.object({
+    contents: z.array(z.object({ blob: z.string().optional(), uri: z.string() }).passthrough()),
+});
+
+/** Reads one private workspace resource (an `artifact://` URI a tool returned) as its bytes. */
+export async function readWorkspaceResourceBytes(
+    context: CommandContext,
+    uri: string
+): Promise<Buffer> {
+    const { contents } = ResourceReadSchema.parse(
+        await callMcp(context, 'resources/read', { uri })
+    );
+    const blob = contents.find((content) => content.uri === uri)?.blob;
+    if (blob === undefined)
+        throw new CommandFailure('failed', `The workspace sent no file for ${uri}.`, null);
+    return Buffer.from(blob, 'base64');
+}
+
 let nextRequestId = 1;
 
 /**
  * One JSON-RPC request to the Dexto MCP with the person's token. It takes only a person's sign-in:
  * the workspace acts as a person, never as a project key.
  */
-async function callMcp(context: CommandContext, method: string, params: unknown): Promise<unknown> {
+async function callMcp(
+    context: CommandContext,
+    method: string,
+    params: unknown,
+    requestId: string | null = null,
+    includeUnauthorizedDetails = false,
+    signal?: AbortSignal,
+    observeStatus?: (status: number) => void
+): Promise<unknown> {
     const connection = await context.connection();
+    // A deadline can finish while connection resolution is still in flight. Do not start that
+    // request later.
+    signal?.throwIfAborted();
     if (connection.kind !== 'oauth')
         throw new CommandFailure(
             'needs_sign_in',
@@ -303,16 +417,46 @@ async function callMcp(context: CommandContext, method: string, params: unknown)
             accept: 'application/json, text/event-stream',
             authorization: `Bearer ${connection.token}`,
             'content-type': 'application/json',
+            ...(requestId === null ? {} : { 'x-request-id': requestId }),
         },
         method: 'POST',
-        signal: context.runtime.signal,
+        signal: signal ?? context.runtime.signal,
     });
-    if (response.status === 401)
+    observeStatus?.(response.status);
+    if (response.status === 401) {
+        let cause: unknown;
+        if (includeUnauthorizedDetails) {
+            const body: unknown = await response.json().catch(() => null);
+            const description =
+                isJsonObject(body) && typeof body.error_description === 'string'
+                    ? body.error_description
+                    : null;
+            const error =
+                isJsonObject(body) && typeof body.error === 'string'
+                    ? {
+                          error: {
+                              code: body.error,
+                              message: description ?? 'The workspace refused the sign-in.',
+                              ...(description === null
+                                  ? {}
+                                  : { details: { error_description: description } }),
+                          },
+                      }
+                    : body;
+            try {
+                await unwrap({ response, error });
+            } catch (failure) {
+                cause = failure;
+            }
+        }
         throw new CommandFailure(
             'needs_sign_in',
             "Your sign-in can't reach the workspace. Sign in again to grant it.",
-            signInCommand(context, [])
+            signInCommand(context, []),
+            null,
+            cause === undefined ? undefined : { cause }
         );
+    }
     if (!response.ok) {
         const error: unknown = await response.json().catch(() => null);
         return unwrap({ response, error });
@@ -360,6 +504,8 @@ function refusalFailure(
         (data.kind === undefined && /\bnot found\b/iu.test(error.message))
     )
         return new CommandFailure('not_found', error.message, null);
+    if (data.kind === 'not_available')
+        return new CommandFailure('not_available', error.message, null);
     if (data.kind === 'forbidden' || (data.kind === undefined && error.code === -32003))
         return new CommandFailure('needs_permission', error.message, null);
     if (

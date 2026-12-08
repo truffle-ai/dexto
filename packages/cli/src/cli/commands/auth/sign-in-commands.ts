@@ -20,6 +20,7 @@ type SignInPrompt = dextoSignIn.SignInPrompt;
 
 const {
     DEFAULT_PROFILE,
+    chooseCredential,
     forgetLogin,
     listAccounts: readAccounts,
     profileNameFor,
@@ -32,12 +33,23 @@ const {
     writeLogin,
 } = dextoAccounts;
 
+/**
+ * What `--scope deploy` asks for: deploying Sites, Functions and Applications, with their uploads.
+ * A plain sign-in leaves these out, as applications:write shows as sensitive at consent.
+ */
+const DEPLOY_SCOPES: readonly dextoSignIn.CliLoginScope[] = [
+    'sites:write',
+    'functions:write',
+    'cloud:write',
+    'applications:write',
+];
+
 /** Dexto's side of signing in, injected so commands can be tested without a server. */
 export interface DextoSignIn {
     readonly signInWithBrowser: (input: BrowserSignInInput) => Promise<OAuthLogin>;
     readonly signInWithDevice: (input: SignInInput) => Promise<OAuthLogin>;
     readonly endSignIn: (login: OAuthLogin) => Promise<EndedSignIn>;
-    readonly refreshSignIn: (login: OAuthLogin) => Promise<OAuthLogin>;
+    readonly refreshSignIn: (login: OAuthLogin, signal: AbortSignal) => Promise<OAuthLogin>;
     /** The Cloud projects the signed-in organization has. */
     readonly listProjects: (login: OAuthLogin) => Promise<readonly CloudProject[]>;
     /** Whether the public API accepts the key; false on 401. */
@@ -117,7 +129,11 @@ export interface LoginOptions {
     readonly apiKey: string | null;
 }
 
-export async function login(context: SignInContext, options: LoginOptions): Promise<void> {
+export async function login(
+    context: SignInContext,
+    options: LoginOptions,
+    beforeAuthorize?: SignInInput['beforeAuthorize']
+): Promise<void> {
     const named = options.profile ?? nonEmpty(context.environment.DEXTO_PROFILE);
     // --org names the profile and switches to it, unless --profile or DEXTO_PROFILE chose one.
     const switches = options.org !== null && named === null;
@@ -144,10 +160,15 @@ export async function login(context: SignInContext, options: LoginOptions): Prom
         extraScopes: [
             ...new Set([
                 ...(previous?.scopes ?? []).filter((scope) => scope !== CHAT_SYNC_SCOPE),
-                ...options.scopes.flatMap(splitList),
+                ...options.scopes
+                    .flatMap(splitList)
+                    .flatMap((scope): readonly string[] =>
+                        scope === 'deploy' ? DEPLOY_SCOPES : [scope]
+                    ),
                 ...((await context.chatSyncOn()) ? [CHAT_SYNC_SCOPE] : []),
             ]),
         ],
+        ...(beforeAuthorize === undefined ? {} : { beforeAuthorize }),
     };
     // A browser elsewhere can't reach this machine's loopback redirect, so use a code instead.
     const device = options.device || (options.browser && !context.canOpenBrowser);
@@ -161,9 +182,12 @@ export async function login(context: SignInContext, options: LoginOptions): Prom
             : await context.dexto.signInWithBrowser({ ...input, openBrowser: options.browser });
     } catch (error) {
         context.screen.settle(false);
-        throw context.screen.look === 'signal' ? signInEndedFailure(error, device) : error;
+        throw signInEndedFailure(error, device, context.screen.look);
     }
     context.screen.settle(true);
+    context.note(
+        `Permissions granted: ${signedIn.scopes.length === 0 ? 'none' : signedIn.scopes.map(safeText).join(' ')}`
+    );
 
     // A name made from --org can match another organization's profile: keep that sign-in.
     const savedOrganization = previous?.signedInAs?.organization ?? null;
@@ -206,10 +230,14 @@ export async function login(context: SignInContext, options: LoginOptions): Prom
     );
 }
 
-/** A sign-in that ended without signing in, as the Signal fault: what happened, then try again. */
-function signInEndedFailure(error: unknown, device: boolean): unknown {
+/**
+ * A sign-in that ended without signing in, with the command that starts again as its fix. Signal
+ * says what happened in its own words; plain output keeps the reason's words.
+ */
+function signInEndedFailure(error: unknown, device: boolean, look: SignInScreen['look']): unknown {
     if (!(error instanceof dextoSignIn.SignInEnded)) return error;
     const again = device ? 'dexto login --device' : 'dexto login';
+    if (look === 'plain') return new CommandFailure('failed', error.message, again);
     return new CommandFailure(
         'failed',
         error.reason === 'declined'
@@ -253,13 +281,18 @@ async function saveApiKey(context: SignInContext, profile: string, apiKey: strin
 
 /** Who the current profile acts as, in a few words, or null when signed out. */
 export async function describeSignIn(context: SignInContext): Promise<string | null> {
-    const environmentKey = nonEmpty(context.environment.DEXTO_API_KEY);
-    if (environmentKey !== null) return `API key ${maskApiKey(environmentKey)} from DEXTO_API_KEY`;
-    const profile = await resolveProfile(context.dir, null, context.environment);
-    const saved = await readLogin(context.dir, profile);
-    if (saved === null) return null;
-    const suffix = profile === DEFAULT_PROFILE ? '' : ` (profile ${profile})`;
-    if (saved.kind === 'api_key') return `API key ${maskApiKey(saved.apiKey)}${suffix}`;
+    const credential = await chooseCredential({
+        dir: context.dir,
+        apiKey: null,
+        profile: null,
+        environment: context.environment,
+    });
+    if (credential === null) return null;
+    if (credential.source === 'environment')
+        return `API key ${maskApiKey(credential.token)} from DEXTO_API_KEY`;
+    const suffix = credential.profile === DEFAULT_PROFILE ? '' : ` (profile ${credential.profile})`;
+    if (credential.kind === 'api_key') return `API key ${maskApiKey(credential.token)}${suffix}`;
+    const saved = credential.login;
     const who =
         saved.signedInAs === null
             ? safeText(saved.appUrl)
@@ -343,7 +376,7 @@ export async function whoami(
                 ? ' (from --api-key)'
                 : credential.source === 'environment'
                   ? ' (from DEXTO_API_KEY)'
-                  : `, profile ${credential.profile}`;
+                  : ` (saved key, profile ${credential.profile})`;
         context.result(
             { as: 'api_key', key: maskApiKey(credential.token), source: credential.source },
             field('api key', `${maskApiKey(credential.token)}${from}`)
@@ -351,9 +384,12 @@ export async function whoami(
         return;
     }
     const { login: saved } = credential;
+    if (nonEmpty(context.environment.DEXTO_API_KEY?.trim()) !== null)
+        context.note('DEXTO_API_KEY is set, but the saved sign-in comes first, so it is not used.');
     const text = signalOn()
         ? whoamiLines(credential.profile, saved).join('\n')
         : [
+              field('source', 'sign-in'),
               field('profile', credential.profile),
               field('account', safeText(saved.signedInAs?.account.email ?? 'unknown')),
               field(
@@ -368,6 +404,7 @@ export async function whoami(
     context.result(
         {
             as: 'person',
+            source: credential.source,
             profile: credential.profile,
             account: saved.signedInAs?.account ?? null,
             organization: saved.signedInAs?.organization ?? null,
@@ -401,7 +438,7 @@ export async function listAccounts(
         safeText(account.organization?.name ?? ''),
     ]);
     context.result(
-        { data: accounts },
+        { data: accounts, has_more: false, next_after: null },
         rows.length === 0 ? 'No saved sign-ins. Run dexto login.' : table(rows)
     );
 }
@@ -486,6 +523,9 @@ export function safeSignInPrompt(prompt: SignInPrompt): SignInPrompt {
             prompt.verificationUriComplete === null
                 ? null
                 : safeText(prompt.verificationUriComplete),
+        organization: prompt.organization === null ? null : safeText(prompt.organization),
+        scopes: prompt.scopes.map(safeText),
+        computer: safeText(prompt.computer),
     };
 }
 

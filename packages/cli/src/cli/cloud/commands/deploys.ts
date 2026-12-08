@@ -1,18 +1,19 @@
-// `cloud sites` and `cloud functions`: pack a project with its own packer (or, for a plain static
-// Site, the CLI's own), deploy, list and delete.
+// Deploy a Cloud folder according to its manifest, or choose a deployer explicitly.
 
 import { CommandFailure } from '../../failure.js';
 import { requireConsent } from '../../interaction.js';
 
-import { access, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import type { dextoSignIn } from '@dexto/agent-management';
 import { z } from 'zod';
 
 import {
     argument,
     flag,
+    isJsonObject,
     MissingScopeFailure,
     stringOption,
     UsageError,
@@ -22,25 +23,13 @@ import {
     YES_OPTION,
 } from '../command.js';
 import type { Column } from '../output.js';
-import { callV1 } from '../v1.js';
+import { callV1, v1Failure } from '../v1.js';
 
 type Kind = 'function' | 'site';
 
 const PACKER = path.join('.dexto', 'pack.mjs');
 const PROVIDERS = ['cloudflare-workers', 'aws-lambda'] as const;
 
-// A Site of pages only, which the CLI packs itself. Anything more (a Function, data, visitor sign-in)
-// needs the project's packer. The deploy route checks each value.
-const StaticSiteConfigSchema = z
-    .object({
-        $schema: z.string().optional(),
-        assets: z.string(),
-        slug: z.string(),
-        spaFallback: z.boolean().optional(),
-        title: z.string(),
-        visibility: z.string().optional(),
-    })
-    .strict();
 const PackageScriptsSchema = z.object({ scripts: z.object({ pack: z.string() }) });
 
 const SiteSchema = z.object({
@@ -70,7 +59,26 @@ const DeployedFunctionSchema = z.object({
     url: z.string().nullable(),
 });
 
+const DRY_RUN = {
+    'dry-run': {
+        description:
+            'Validate local files and built assets without running project pack scripts or publishing.',
+        type: 'boolean',
+    },
+} as const satisfies Record<string, OptionSpec>;
+
+const AGENT_DEPLOY_OPTIONS = {
+    ...DRY_RUN,
+    'agent-id': {
+        description:
+            'Bind an existing Agent to the manifest slug. Deploys normally use the Cloud project binding.',
+        type: 'string',
+        valueName: 'AGENT_ID',
+    },
+} as const satisfies Record<string, OptionSpec>;
+
 const DEPLOY_OPTIONS = {
+    ...DRY_RUN,
     'no-promote': {
         description: 'Deploy a preview to promote later, instead of making it live.',
         type: 'boolean',
@@ -87,12 +95,14 @@ const deploySite: Command = {
     options: DEPLOY_OPTIONS,
     path: ['cloud', 'sites', 'deploy'],
     summary:
-        'Pack the Site in dir (default: here) with its packer, or as static pages from dexto.json when it has none, and deploy it to the Cloud project; it goes live unless --no-promote.',
+        'Pack the Site in dir (default: here) and deploy it to the Cloud project; it goes live unless --no-promote.',
     async run(context, input) {
-        await requireLoginScopes(context, ['sites:write', 'cloud:write']);
+        if (!flag(input, 'dry-run'))
+            await requireLoginScopes(context, ['sites:write', 'cloud:write']);
         // Options are checked before packing, which can build and rewrite project files.
         const query = deployQuery(input, {});
-        const packed = await pack(context, input.positionals[0], 'site');
+        const packed = await pack(context, input.positionals[0], 'site', flag(input, 'dry-run'));
+        if (showedPackagePlan(context, input, 'site', packed)) return;
         const deployed = DeployedSiteSchema.parse(
             await callV1(context, 'POST', `/v1/sites/deployments?${query}`, packed)
         );
@@ -118,12 +128,19 @@ const deployFunction: Command = {
     summary:
         'Pack the Function in dir (default: here) with its packer and deploy it to the Cloud project; it goes live unless --no-promote.',
     async run(context, input) {
-        await requireLoginScopes(context, ['functions:write', 'cloud:write']);
+        if (!flag(input, 'dry-run'))
+            await requireLoginScopes(context, ['functions:write', 'cloud:write']);
         // Options are checked before packing, which can build and rewrite project files.
         const query = deployQuery(input, {
             access: flag(input, 'public') ? 'public' : 'private',
         });
-        const packed = await pack(context, input.positionals[0], 'function');
+        const packed = await pack(
+            context,
+            input.positionals[0],
+            'function',
+            flag(input, 'dry-run')
+        );
+        if (showedPackagePlan(context, input, 'function', packed)) return;
         const deployed = DeployedFunctionSchema.parse(
             await callV1(context, 'POST', `/v1/functions/deployments?${query}`, packed)
         );
@@ -139,6 +156,141 @@ const deployFunction: Command = {
         );
     },
 };
+
+const deployAgent: Command = {
+    arguments: '[dir]',
+    path: ['cloud', 'agents', 'deploy'],
+    options: AGENT_DEPLOY_OPTIONS,
+    summary:
+        'Deploy an Agent bundle, its private Functions, and its optional Site from dexto.json.',
+    examples: [
+        'dexto cloud agents deploy ./my-agent --dry-run',
+        'dexto cloud agents deploy ./my-agent --json',
+    ],
+    async run(context, input) {
+        const folder = path.resolve(input.positionals[0] ?? '.');
+        const agentId = stringOption(input, 'agent-id');
+        if (agentId !== undefined && !z.uuid().safeParse(agentId).success)
+            throw new UsageError('--agent-id must be an Agent ID.');
+        const tooling = await import('../../assets/cloud-deploy/agent-bundle.mjs');
+        const bundle = await tooling.pack(folder).catch((error: unknown) => {
+            throw new CommandFailure(
+                'invalid_input',
+                error instanceof Error ? error.message : String(error),
+                null
+            );
+        });
+        const plan = tooling.planAgentBundle(bundle);
+        if (flag(input, 'dry-run')) {
+            const operations = plan.localOperations.map(({ name }) => name);
+            context.output.result(
+                { kind: 'agent', ...plan },
+                `Would deploy Agent ${plan.slug}${operations.length === 0 ? '' : ` with Functions: ${operations.join(', ')}`}${plan.site === null ? '' : ` and Site ${plan.site}`}.`
+            );
+            return;
+        }
+
+        const scopes: dextoSignIn.CliLoginScope[] = ['cloud:write'];
+        if (plan.localOperations.length > 0) scopes.push('functions:write');
+        if (plan.site !== null)
+            scopes.push('sites:write', ...tooling.PROJECT_DEPLOYMENT_KEY_SCOPES);
+        if (plan.app) scopes.push('apps:write');
+        await requireLoginScopes(context, scopes);
+        const connection = await context.connection({ pin: true });
+        if (connection.kind === 'oauth' && connection.cloudProject === null)
+            throw new UsageError(
+                'Choose a Cloud project with --project or dexto cloud projects use.'
+            );
+        const deployed = await tooling.deployAgentBundle(bundle, {
+            stateDirectory: path.join(folder, '.dexto', 'agent-bundles'),
+            apiKey: connection.token,
+            origin: new URL(connection.apiBaseUrl).origin,
+            ...(connection.kind === 'oauth' && connection.cloudProject !== null
+                ? { cloudProject: connection.cloudProject }
+                : {}),
+            ...(agentId === undefined ? {} : { agentId }),
+            async fetch(url, init) {
+                const signal = context.runtime.signal;
+                const response = await context.runtime.fetch(url, {
+                    ...init,
+                    redirect: 'error',
+                    signal: init?.signal == null ? signal : AbortSignal.any([init.signal, signal]),
+                });
+                if (!response.ok) throw v1Failure(context, response.status, await response.text());
+                return response;
+            },
+        });
+        context.output.result(
+            { kind: 'agent', ...deployed },
+            `Deployed Agent ${deployed.agentId} (version ${deployed.version}) to ${deployed.endpoint}.${deployed.siteUrl === null ? '' : ` Site: ${deployed.siteUrl}`}${deployed.app === undefined ? '' : ` App: ${deployed.app.appId}.`}`
+        );
+    },
+};
+
+const deployFolder: Command = {
+    arguments: '[dir]',
+    path: ['cloud', 'deploy'],
+    options: {
+        ...AGENT_DEPLOY_OPTIONS,
+        ...deployFunction.options,
+    },
+    summary: 'Deploy an Agent, Site, or Function folder according to its dexto.json manifest.',
+    examples: ['dexto cloud deploy ./my-agent --dry-run', 'dexto cloud deploy ./my-site --json'],
+    async run(context, input) {
+        const folder = path.resolve(input.positionals[0] ?? '.');
+        const kind = await deploymentKind(folder);
+        const deployers = { agent: deployAgent, site: deploySite, function: deployFunction };
+        const deployer = deployers[kind];
+        for (const option of ['agent-id', 'no-promote', 'provider', 'public']) {
+            if (input.values[option] !== undefined && deployer.options?.[option] === undefined)
+                throw new UsageError(`--${option} is unavailable for a ${kind} deployment.`);
+        }
+        return await deployer.run(context, input);
+    },
+};
+
+export async function deploymentKind(folder: string): Promise<Kind | 'agent'> {
+    if (await exists(path.join(folder, 'plugin.json')))
+        throw new UsageError(
+            'This folder declares an installable Dexto App. Package it and use dexto apps deploy.'
+        );
+    const file = path.join(folder, 'dexto.json');
+    const contents = await readFile(file, 'utf8').catch((error: unknown) => {
+        if (isJsonObject(error) && error.code === 'ENOENT')
+            throw new UsageError(
+                `No dexto.json in ${folder}. Pass the folder that contains the manifest.`
+            );
+        throw error;
+    });
+    const config = parseJson(contents, file);
+    if (!isJsonObject(config)) throw new UsageError(`${file} must contain a JSON object.`);
+    if ('container' in config)
+        throw new UsageError(
+            'This folder declares a container Application. Package it and use dexto applications deploy.'
+        );
+    if ('agent' in config) {
+        if ('assets' in config || 'function' in config)
+            throw new UsageError(
+                'Keep the agent block at the root and put its Site and Functions in site/ and functions/.'
+            );
+        return 'agent';
+    }
+    if ('assets' in config) return 'site';
+    if ('function' in config) return 'function';
+    throw new UsageError(`${file} needs an agent, assets, or function field.`);
+}
+
+function showedPackagePlan(
+    context: CommandContext,
+    input: Parameters<Command['run']>[1],
+    kind: Kind,
+    packed: string
+): boolean {
+    if (!flag(input, 'dry-run')) return false;
+    const { slug } = z.object({ slug: z.string() }).parse(JSON.parse(packed));
+    context.output.result({ kind, slug }, `Would deploy ${kind} ${slug}.`);
+    return true;
+}
 
 const SITE_COLUMNS: readonly Column<z.output<typeof SiteSchema>>[] = [
     { header: 'id', value: (site) => site.id },
@@ -220,7 +372,7 @@ const listFunctions: Command = {
  */
 export async function requireLoginScopes(
     context: CommandContext,
-    scopes: readonly string[]
+    scopes: readonly dextoSignIn.CliLoginScope[]
 ): Promise<void> {
     const connection = await context.connection();
     if (connection.kind !== 'oauth') return;
@@ -249,25 +401,58 @@ function deployQuery(
     });
 }
 
-/**
- * Packs the project into a deploy request and returns it once it is the kind asked for. A project's
- * own packer, `.dexto/pack.mjs` or its `pack` script, runs into a temporary file; a project with
- * neither is packed here as a static Site.
- */
-async function pack(context: CommandContext, dir: string | undefined, kind: Kind): Promise<string> {
+/** Projects can override packing with a build script. Otherwise use the shared Dexto packer. */
+async function pack(
+    context: CommandContext,
+    dir: string | undefined,
+    kind: Kind,
+    dryRun: boolean
+): Promise<string> {
     const projectDir = path.resolve(dir ?? '.');
-    const packer = await projectPacker(projectDir);
-    context.output.note(`Packing ${projectDir} with ${packer?.name ?? 'the static Site packer'}…`);
-    const text =
-        packer === null
-            ? await packStaticSite(projectDir)
-            : await runPacker(context, projectDir, packer);
-    const packedKind = packageKind(text);
-    if (packedKind !== kind)
-        throw new UsageError(
-            `${projectDir} packs a ${packedKind}. Deploy it with dexto cloud ${packedKind}s deploy.`
-        );
-    return text;
+    const packer = dryRun ? null : await projectPacker(projectDir);
+    context.output.note(`Packing ${projectDir} with ${packer?.name ?? 'the Dexto packer'}…`);
+    const outputDir = await mkdtemp(path.join(tmpdir(), 'dexto-pack-'));
+    const outputPath = path.join(outputDir, 'deploy-request.json');
+    try {
+        if (packer === null) {
+            const { packProject } = await import('../../assets/cloud-deploy/agent-bundle.mjs');
+            await packProject({
+                expectedKind: kind,
+                projectDir,
+                outputPath,
+                writeProjectFiles: false,
+            }).catch((error: unknown) => {
+                throw new UsageError(error instanceof Error ? error.message : String(error));
+            });
+        } else {
+            const result = await context.runtime.runProcess(
+                packer.command,
+                [...packer.args, '--out', outputPath],
+                { cwd: projectDir }
+            );
+            if (result.exitCode !== 0)
+                throw new CommandFailure(
+                    'invalid_input',
+                    `Packing failed:\n${result.output.trim()}`,
+                    null
+                );
+        }
+        const text = await readFile(outputPath, 'utf8').catch(() => {
+            throw new CommandFailure(
+                'failed',
+                `The packer wrote no deploy request to ${outputPath}.`,
+                null
+            );
+        });
+        const packedKind = packageKind(text);
+        if (packedKind !== kind)
+            throw new UsageError(
+                `${projectDir} packs a ${packedKind}. Deploy it with dexto cloud ${packedKind}s deploy.`
+            );
+        return text;
+    } finally {
+        await rm(outputDir, { force: true, recursive: true });
+    }
 }
 
 type Packer = { name: string; command: string; args: readonly string[] };
@@ -285,99 +470,6 @@ async function projectPacker(projectDir: string): Promise<Packer | null> {
     return hasPackScript
         ? { name: 'pnpm run pack', command: 'pnpm', args: ['run', 'pack', '.'] }
         : null;
-}
-
-async function runPacker(
-    context: CommandContext,
-    projectDir: string,
-    packer: Packer
-): Promise<string> {
-    const outputDir = await mkdtemp(path.join(tmpdir(), 'dexto-pack-'));
-    const outputPath = path.join(outputDir, 'deploy-request.json');
-    try {
-        const packed = await context.runtime.runProcess(
-            packer.command,
-            [...packer.args, '--out', outputPath],
-            { cwd: projectDir }
-        );
-        if (packed.exitCode !== 0)
-            throw new CommandFailure(
-                'invalid_input',
-                `Packing failed:\n${packed.output.trim()}`,
-                null
-            );
-        return await readFile(outputPath, 'utf8').catch(() => {
-            throw new CommandFailure(
-                'failed',
-                `The packer wrote no deploy request to ${outputPath}.`,
-                null
-            );
-        });
-    } finally {
-        await rm(outputDir, { force: true, recursive: true });
-    }
-}
-
-/**
- * Packs a static Site from its `dexto.json` the way the Sites packer does: every file under
- * `assets`, served from `index.html`.
- */
-async function packStaticSite(projectDir: string): Promise<string> {
-    const configPath = path.join(projectDir, 'dexto.json');
-    const configText = await readFile(configPath, 'utf8').catch(() => {
-        throw new UsageError(
-            `${configPath} not found. A Site keeps its settings there: { "slug": "my-site", "title": "My site", "assets": "dist" }.`
-        );
-    });
-    const config = StaticSiteConfigSchema.safeParse(parseJson(configText, configPath));
-    if (!config.success)
-        throw new UsageError(
-            `${projectDir} has no packer (${PACKER} or a "pack" script in package.json), so it deploys as a static Site, whose dexto.json has only "slug", "title" and "assets" (and optionally "visibility" and "spaFallback"). For a Function, data or visitor sign-in, add ${PACKER} from the Sites skill.`
-        );
-    const { assets, slug, spaFallback, title, visibility } = config.data;
-    const assetsDir = path.resolve(projectDir, assets);
-    const fromProject = path.relative(projectDir, assetsDir);
-    if (fromProject === '' || fromProject.startsWith('..') || path.isAbsolute(fromProject))
-        throw new UsageError(
-            '"assets" in dexto.json must name the built pages folder inside the project, such as "dist".'
-        );
-    const indexPath = path.join(assetsDir, 'index.html');
-    const html = await readFile(indexPath, 'utf8').catch(() => {
-        throw new UsageError(`${indexPath} is missing: build the Site first.`);
-    });
-    if (/<(?:link|script)\b[^>]*(?:href|src)\s*=\s*["']\//iu.test(html))
-        throw new UsageError(
-            `${assets}/index.html must use relative asset URLs (Vite base "./"); previews serve Sites under a path.`
-        );
-    const pages = await Promise.all(
-        (await listFiles(assetsDir)).sort().map(async (file) => ({
-            contentBase64: (await readFile(file)).toString('base64'),
-            path: path.relative(assetsDir, file).split(path.sep).join('/'),
-        }))
-    );
-    return JSON.stringify({
-        assets: pages,
-        entrypoint: 'index.html',
-        runtime: { kind: 'static' },
-        schemaVersion: 1,
-        slug,
-        spaFallback: spaFallback ?? true,
-        title,
-        visibility: visibility ?? 'unlisted',
-    });
-}
-
-async function listFiles(dir: string): Promise<string[]> {
-    const entries = await readdir(dir, { withFileTypes: true });
-    const nested = await Promise.all(
-        entries.map(async (entry) => {
-            const file = path.join(dir, entry.name);
-            if (entry.isSymbolicLink())
-                throw new UsageError(`Built pages cannot contain symbolic links: ${file}`);
-            return entry.isDirectory() ? listFiles(file) : [file];
-        })
-    );
-    return nested.flat();
 }
 
 function parseJson(text: string, file: string): unknown {
@@ -406,6 +498,8 @@ async function exists(file: string): Promise<boolean> {
 }
 
 export const deployCommands: readonly Command[] = [
+    deployFolder,
+    deployAgent,
     deploySite,
     listSites,
     deleteSite,

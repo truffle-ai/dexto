@@ -1,10 +1,12 @@
 // Setting this machine up for Dexto models: whether they can run, and signing in so they can.
 
+import type { dextoSignIn } from '@dexto/agent-management';
+
 export { canUseDextoProvider } from '@dexto/agent-management';
 
 /**
  * Signs in to Dexto asking to spend credits (`cloud:write`), as choosing Dexto models needs. A
- * sign-in that only reads keeps what it had and gains that.
+ * sign-in keeps its granted scopes, asks for the normal Project/chat permissions, and adds that.
  */
 export async function signInForDextoModels(): Promise<void> {
     const [{ login }, { nodeSignInContext }] = await Promise.all([
@@ -16,7 +18,7 @@ export async function signInForDextoModels(): Promise<void> {
         org: null,
         device: false,
         browser: true,
-        scopes: ['cloud:write'],
+        scopes: ['cloud:write'] satisfies dextoSignIn.CliLoginScope[],
         apiKey: null,
     });
 }
