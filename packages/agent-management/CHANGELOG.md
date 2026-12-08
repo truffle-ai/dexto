@@ -1,5 +1,219 @@
 # @dexto/agent-management
 
+## 1.23.0
+
+### Minor Changes
+
+- cf21e1a: Add `dexto feedback submit` to send Dexto a structured bug report as you, from a JSON file, stdin or `--data`, and print its receipt with `--json`. The CLI now names the `feedback:write` sign-in scope.
+
+### Patch Changes
+
+- faff83d: Deploy an Agent bundle, Site, or Function with `dexto cloud deploy ./folder`. A bundle can publish private Function tools and an optional Site bound to the Agent version. Inspect the deploy with `--dry-run` and use `--json` in CI.
+- 85808af: `dexto gpus profiles|list|get|process|logs` inspect your Dexto-managed GPU profiles, sandboxes, processes and one bounded page of a process's stdout or stderr, with `--json`. They need the `gpu:read` permission, which the CLI can now ask for at sign-in.
+    - @dexto/core@1.23.0
+    - @dexto/llm@1.23.0
+    - @dexto/agent-config@1.23.0
+    - @dexto/tools-builtins@1.23.0
+
+## 1.22.8
+
+### Patch Changes
+
+- Updated dependencies [46883c5]
+    - @dexto/core@1.22.8
+    - @dexto/agent-config@1.22.8
+    - @dexto/tools-builtins@1.22.8
+    - @dexto/llm@1.22.8
+
+## 1.22.7
+
+### Patch Changes
+
+- Updated dependencies [dd1c029]
+    - @dexto/core@1.22.7
+    - @dexto/agent-config@1.22.7
+    - @dexto/tools-builtins@1.22.7
+    - @dexto/llm@1.22.7
+
+## 1.22.6
+
+### Patch Changes
+
+- Updated dependencies [b2423a4]
+- Updated dependencies [2f79955]
+    - @dexto/core@1.22.6
+    - @dexto/agent-config@1.22.6
+    - @dexto/tools-builtins@1.22.6
+    - @dexto/llm@1.22.6
+
+## 1.22.5
+
+### Patch Changes
+
+- Updated dependencies [63bb38a]
+- Updated dependencies [402e883]
+    - @dexto/core@1.22.5
+    - @dexto/agent-config@1.22.5
+    - @dexto/tools-builtins@1.22.5
+    - @dexto/llm@1.22.5
+
+## 1.22.4
+
+### Patch Changes
+
+- Updated dependencies [6a32494]
+    - @dexto/core@1.22.4
+    - @dexto/agent-config@1.22.4
+    - @dexto/tools-builtins@1.22.4
+    - @dexto/llm@1.22.4
+
+## 1.22.3
+
+### Patch Changes
+
+- 0bb051d: Add `dexto connections github-settings get` and `set` to show and change a GitHub connection's settings (push and open pull requests as Dexto, merged-PR reviews, dispatchable workflows) over `dexto_connection_get` and `dexto_github_settings_set`, with `--json` and `--dry-run` (DEXTO-4514). The CLI can now ask for the `connections:write` sign-in permission these changes need.
+    - @dexto/core@1.22.3
+    - @dexto/llm@1.22.3
+    - @dexto/agent-config@1.22.3
+    - @dexto/tools-builtins@1.22.3
+
+## 1.22.2
+
+### Patch Changes
+
+- bc4bf99: Add a CLI command to import a selected remote MCP server using OAuth or a saved Vault reference, and allow sign-in to request the import scope.
+    - @dexto/core@1.22.2
+    - @dexto/llm@1.22.2
+    - @dexto/agent-config@1.22.2
+    - @dexto/tools-builtins@1.22.2
+
+## 1.22.1
+
+### Patch Changes
+
+- d12c5fd: Add `dexto workspace functions list`, `get` and `invoke` to list the managed Functions you can reach, read one you own, and invoke one through Dexto's proxy (DEXTO-3487). `functions:invoke` joins `CLI_LOGIN_SCOPES`.
+- Updated dependencies [e7383ce]
+    - @dexto/core@1.22.1
+    - @dexto/agent-config@1.22.1
+    - @dexto/tools-builtins@1.22.1
+    - @dexto/llm@1.22.1
+
+## 1.22.0
+
+### Minor Changes
+
+- dfeb7d4: Operators sign in once to the admin MCP with `dexto admin login` (`--credits` adds credit grants) and manage per-person early access with `dexto admin access list|get|grant|revoke` and find people with `dexto admin users find`, each calling one admin MCP tool.
+- dfeb7d4: Add a separately authorized operator CLI for bounded credit grants and grant history.
+
+### Patch Changes
+
+- @dexto/core@1.22.0
+- @dexto/llm@1.22.0
+- @dexto/agent-config@1.22.0
+- @dexto/tools-builtins@1.22.0
+
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/core@1.21.6
+- @dexto/llm@1.21.6
+- @dexto/agent-config@1.21.6
+- @dexto/tools-builtins@1.21.6
+
+## 1.21.5
+
+### Patch Changes
+
+- e3bb41c: `dexto subscriptions add claude` and `sign-in` of a Claude account point a refusal at `dexto connect claude`; only a refused account id or name points at `dexto subscriptions list`, and a declined `remove` suggests nothing. `remove` checks the account exists before asking and names it in the question. A device sign-in code with under a minute left says "less than a minute".
+- Updated dependencies [d086378]
+    - @dexto/core@1.21.5
+    - @dexto/agent-config@1.21.5
+    - @dexto/tools-builtins@1.21.5
+    - @dexto/llm@1.21.5
+
+## 1.21.4
+
+### Patch Changes
+
+- 9c46e0f: `dexto projects update` takes `--repository` (start the Project's new chats from that GitHub repository's Environment) and `--handle`; `dexto projects create` takes `--repository` and says the handle the Project got. A repository is a billed call: it needs `computers:write` and `--yes`. `dexto login --device` now says when its code expires, and an expired code fails with `dexto login --device` as its fix in plain and JSON output too.
+    - @dexto/core@1.21.4
+    - @dexto/llm@1.21.4
+    - @dexto/agent-config@1.21.4
+    - @dexto/tools-builtins@1.21.4
+
+## 1.21.3
+
+### Patch Changes
+
+- 30dcdf5: Add `dexto workspace gigs publish` to publish a Dexto Gig as yourself, with its title, description, timeline, tags, optional budget and optional contract; it asks first, takes `--yes`, `--dry-run` and `--json`, and needs `gigs:write`.
+    - @dexto/core@1.21.3
+    - @dexto/llm@1.21.3
+    - @dexto/agent-config@1.21.3
+    - @dexto/tools-builtins@1.21.3
+
+## 1.21.2
+
+### Patch Changes
+
+- Updated dependencies [3b32b70]
+    - @dexto/core@1.21.2
+    - @dexto/agent-config@1.21.2
+    - @dexto/tools-builtins@1.21.2
+    - @dexto/llm@1.21.2
+
+## 1.21.1
+
+### Patch Changes
+
+- Updated dependencies [9c42c9c]
+    - @dexto/core@1.21.1
+    - @dexto/agent-config@1.21.1
+    - @dexto/tools-builtins@1.21.1
+    - @dexto/llm@1.21.1
+
+## 1.21.0
+
+### Minor Changes
+
+- e729ddd: Add `dexto applications create`, `deploy`, `rollback`, `release delete`, `suspend`, `resume`, `retire`, `purge` and `install` to manage a Dockerfile Application from the CLI. Each one asks first (or takes `--yes`), offers `--dry-run`, and needs the new `applications:write` sign-in scope; `purge` also takes `--confirm-application-id`.
+
+### Patch Changes
+
+- Updated dependencies [92d3f66]
+- Updated dependencies [e9283f4]
+    - @dexto/core@1.21.0
+    - @dexto/agent-config@1.21.0
+    - @dexto/tools-builtins@1.21.0
+    - @dexto/llm@1.21.0
+
+## 1.20.0
+
+### Minor Changes
+
+- c34d726: A saved `dexto login` sign-in now comes before `DEXTO_API_KEY`. Every command, Dexto models and the Dexto MCP pick a credential in one order: `--api-key`, then the profile's sign-in, then `DEXTO_API_KEY`, then a saved API key. A key left in the environment (for example in dexto 1.x's `~/.dexto/.env`) no longer overrides the sign-in.
+    - A sign-in that can no longer refresh (revoked or expired) now fails the command instead of falling back to `DEXTO_API_KEY`, and the error names the profile: "Your Dexto sign-in (profile <name>) has expired. Run dexto login, or pass --api-key." Dexto models and the Dexto MCP take no `--api-key`, so there it says only "Run dexto login." To go back to the key for good, run `dexto logout`.
+    - With only `DEXTO_API_KEY` set, Dexto models go through the same gateway path as a sign-in, to `DEXTO_PUBLIC_API_URL` (default `https://api.dexto.ai/v1`). `DEXTO_API_URL` and the agent config's `llm.baseURL` and `llm.apiKey` are ignored for `dexto-nova`.
+    - `dexto whoami` names the source. In `--json`, `source` is `flag`, `sign_in`, `environment` or `saved_key`; a saved API key was `login` before, and the signed-in result now has `source` too. In text, a saved key reads `(saved key, profile <name>)`, and a sign-in starts with a `source  sign-in` row.
+    - `CredentialSource` in `@dexto/agent-management` drops `login` for `sign_in` and `saved_key`; `chooseCredential` is new.
+
+### Patch Changes
+
+- @dexto/core@1.20.0
+- @dexto/llm@1.20.0
+- @dexto/agent-config@1.20.0
+- @dexto/tools-builtins@1.20.0
+
+## 1.19.10
+
+### Patch Changes
+
+- Updated dependencies [db49ce8]
+    - @dexto/core@1.19.10
+    - @dexto/agent-config@1.19.10
+    - @dexto/tools-builtins@1.19.10
+    - @dexto/llm@1.19.10
+
 ## 1.19.9
 
 ### Patch Changes
