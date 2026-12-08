@@ -640,6 +640,29 @@ describe('processStream (reasoning)', () => {
         });
     });
 
+    it('clears the compacting indicator when a compaction ends the turn with a fatal error', async () => {
+        const { getUi, setters } = createSetters();
+        setters.setUi((prev) => ({ ...prev, isCompacting: true, isProcessing: true }));
+        const error = Object.assign(
+            new Error('This chat is too long for small-model, and summarizing it to fit failed.'),
+            { code: 'context_compaction_failed' }
+        );
+
+        await processStream(
+            eventStream([{ name: 'llm:error', sessionId: 'test-session', error }]),
+            setters,
+            {
+                useStreaming: true,
+                autoApproveEditsRef: { current: false },
+                bypassPermissionsRef: { current: false },
+                eventBus: { emit: vi.fn() },
+            }
+        );
+
+        expect(getUi().isCompacting).toBe(false);
+        expect(getUi().isProcessing).toBe(false);
+    });
+
     it('shows the billing recovery overlay for insufficient credits', async () => {
         const { getMessages, getUi, setters } = createSetters();
 

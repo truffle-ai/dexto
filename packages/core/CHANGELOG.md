@@ -1,5 +1,111 @@
 # @dexto/core
 
+## 1.24.0
+
+### Patch Changes
+
+- @dexto/llm@1.24.0
+
+## 1.23.0
+
+### Patch Changes
+
+- @dexto/llm@1.23.0
+
+## 1.22.8
+
+### Patch Changes
+
+- 46883c5: Publish every @dexto/\* package and dexto through npm trusted publishing only, with provenance and no npm token (DEXTO-5355).
+    - @dexto/llm@1.22.8
+
+## 1.22.7
+
+### Patch Changes
+
+- dd1c029: Note in the @dexto/core README that releases carry npm provenance. This is the first release published through npm trusted publishing (DEXTO-4672).
+    - @dexto/llm@1.22.7
+
+## 1.22.6
+
+### Patch Changes
+
+- b2423a4: Preserve the model call request ID on its assistant message and response event when the response has exactly one model step.
+- 2f79955: A second compaction no longer forgets what the first one summarized. Re-compaction now writes the new summary from the existing summary, the messages that summary kept and the turns since, so facts from before the first compaction, and the turns it kept, still reach the model after the chat compacts again. Before, the new summary was written only from the messages after the existing one and then replaced it, so anything only the first summary held was lost.
+    - @dexto/llm@1.22.6
+
+## 1.22.5
+
+### Patch Changes
+
+- 63bb38a: Manual compaction keeps the history when its summary would not shrink the context, so `/compact` on a short chat no longer grows it.
+- 402e883: Let hosted runtimes require a named tool on a model step through the existing execution-control hook, with the same provider compatibility guard as required tool calls.
+    - @dexto/llm@1.22.5
+
+## 1.22.4
+
+### Patch Changes
+
+- 6a32494: A compaction summary that is too big for the model is now split in halves again and again until each part fits, instead of being retried in halves only once. A chat switched from a model with a large context window to a much smaller one (for example 1M to 200k tokens) now compacts before its first reply on the smaller model instead of stopping with `context_compaction_failed`. If a single message still does not fit, nothing is compacted and the full history is kept, as before.
+    - @dexto/llm@1.22.4
+
+## 1.22.3
+
+### Patch Changes
+
+- @dexto/llm@1.22.3
+
+## 1.22.2
+
+### Patch Changes
+
+- @dexto/llm@1.22.2
+
+## 1.22.1
+
+### Patch Changes
+
+- e7383ce: A failed compaction summary no longer compacts. The chat keeps its full history instead of a lossy fallback that kept only the last three user messages. A failed summary is retried once in two halves. If the history is over the model's context window and compaction still fails (for example, after switching to a smaller model), the turn stops before the model call with a clear `context_compaction_failed` error and leaves the history untouched. Before, that request was sent and failed with the provider's raw overflow error. The error is not retried automatically and emits no `context:compacted` event; its hints tell the person to send again or switch to a model with a larger window. The TUI clears its compacting indicator when a fatal error ends the turn.
+    - @dexto/llm@1.22.1
+
+## 1.22.0
+
+### Patch Changes
+
+- @dexto/llm@1.22.0
+
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/llm@1.21.6
+
+## 1.21.5
+
+### Patch Changes
+
+- d086378: On the Dexto gateway (`dexto-nova`), a step's `reasoning_details` (OpenAI's encrypted reasoning, Claude's signed thinking) are stored and sent once per assistant message, not once per tool call. OpenRouter's client gives each parallel tool call the step's whole `reasoning_details` and joins the parts' copies into the next request, so a step with N tool calls stored and resent its reasoning N times. History already stored that way is sent with each item once.
+    - @dexto/llm@1.21.5
+
+## 1.21.4
+
+### Patch Changes
+
+- @dexto/llm@1.21.4
+
+## 1.21.3
+
+### Patch Changes
+
+- @dexto/llm@1.21.3
+
+## 1.21.2
+
+### Patch Changes
+
+- 3b32b70: Prevent `toJSON` methods from bypassing redaction, preserve nested error details, and bound deeply nested safe serialization.
+    - @dexto/llm@1.21.2
+
 ## 1.21.1
 
 ### Patch Changes

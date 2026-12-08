@@ -1,5 +1,181 @@
 # @dexto/agent-management
 
+## 1.24.0
+
+### Minor Changes
+
+- 272efb7: Add `dexto workspace gigs` commands to search and read Dexto Gigs: search, get, posted, proposals, bids, match and thread. They need `gigs:read`, which `dexto login` now asks for.
+
+### Patch Changes
+
+- 9400b4e: `dexto login` now asks for every read permission the CLI's own commands need, including ones Dexto Cloud does not advertise, such as `artifacts:read`. After a fresh sign-in, `dexto artifacts list` and the other read-only commands work without `--scope`.
+    - @dexto/core@1.24.0
+    - @dexto/llm@1.24.0
+    - @dexto/agent-config@1.24.0
+    - @dexto/tools-builtins@1.24.0
+
+## 1.23.0
+
+### Minor Changes
+
+- cf21e1a: Add `dexto feedback submit` to send Dexto a structured bug report as you, from a JSON file, stdin or `--data`, and print its receipt with `--json`. The CLI now names the `feedback:write` sign-in scope.
+
+### Patch Changes
+
+- faff83d: Deploy an Agent bundle, Site, or Function with `dexto cloud deploy ./folder`. A bundle can publish private Function tools and an optional Site bound to the Agent version. Inspect the deploy with `--dry-run` and use `--json` in CI.
+- 85808af: `dexto gpus profiles|list|get|process|logs` inspect your Dexto-managed GPU profiles, sandboxes, processes and one bounded page of a process's stdout or stderr, with `--json`. They need the `gpu:read` permission, which the CLI can now ask for at sign-in.
+    - @dexto/core@1.23.0
+    - @dexto/llm@1.23.0
+    - @dexto/agent-config@1.23.0
+    - @dexto/tools-builtins@1.23.0
+
+## 1.22.8
+
+### Patch Changes
+
+- Updated dependencies [46883c5]
+    - @dexto/core@1.22.8
+    - @dexto/agent-config@1.22.8
+    - @dexto/tools-builtins@1.22.8
+    - @dexto/llm@1.22.8
+
+## 1.22.7
+
+### Patch Changes
+
+- Updated dependencies [dd1c029]
+    - @dexto/core@1.22.7
+    - @dexto/agent-config@1.22.7
+    - @dexto/tools-builtins@1.22.7
+    - @dexto/llm@1.22.7
+
+## 1.22.6
+
+### Patch Changes
+
+- Updated dependencies [b2423a4]
+- Updated dependencies [2f79955]
+    - @dexto/core@1.22.6
+    - @dexto/agent-config@1.22.6
+    - @dexto/tools-builtins@1.22.6
+    - @dexto/llm@1.22.6
+
+## 1.22.5
+
+### Patch Changes
+
+- Updated dependencies [63bb38a]
+- Updated dependencies [402e883]
+    - @dexto/core@1.22.5
+    - @dexto/agent-config@1.22.5
+    - @dexto/tools-builtins@1.22.5
+    - @dexto/llm@1.22.5
+
+## 1.22.4
+
+### Patch Changes
+
+- Updated dependencies [6a32494]
+    - @dexto/core@1.22.4
+    - @dexto/agent-config@1.22.4
+    - @dexto/tools-builtins@1.22.4
+    - @dexto/llm@1.22.4
+
+## 1.22.3
+
+### Patch Changes
+
+- 0bb051d: Add `dexto connections github-settings get` and `set` to show and change a GitHub connection's settings (push and open pull requests as Dexto, merged-PR reviews, dispatchable workflows) over `dexto_connection_get` and `dexto_github_settings_set`, with `--json` and `--dry-run` (DEXTO-4514). The CLI can now ask for the `connections:write` sign-in permission these changes need.
+    - @dexto/core@1.22.3
+    - @dexto/llm@1.22.3
+    - @dexto/agent-config@1.22.3
+    - @dexto/tools-builtins@1.22.3
+
+## 1.22.2
+
+### Patch Changes
+
+- bc4bf99: Add a CLI command to import a selected remote MCP server using OAuth or a saved Vault reference, and allow sign-in to request the import scope.
+    - @dexto/core@1.22.2
+    - @dexto/llm@1.22.2
+    - @dexto/agent-config@1.22.2
+    - @dexto/tools-builtins@1.22.2
+
+## 1.22.1
+
+### Patch Changes
+
+- d12c5fd: Add `dexto workspace functions list`, `get` and `invoke` to list the managed Functions you can reach, read one you own, and invoke one through Dexto's proxy (DEXTO-3487). `functions:invoke` joins `CLI_LOGIN_SCOPES`.
+- Updated dependencies [e7383ce]
+    - @dexto/core@1.22.1
+    - @dexto/agent-config@1.22.1
+    - @dexto/tools-builtins@1.22.1
+    - @dexto/llm@1.22.1
+
+## 1.22.0
+
+### Minor Changes
+
+- dfeb7d4: Operators sign in once to the admin MCP with `dexto admin login` (`--credits` adds credit grants) and manage per-person early access with `dexto admin access list|get|grant|revoke` and find people with `dexto admin users find`, each calling one admin MCP tool.
+- dfeb7d4: Add a separately authorized operator CLI for bounded credit grants and grant history.
+
+### Patch Changes
+
+- @dexto/core@1.22.0
+- @dexto/llm@1.22.0
+- @dexto/agent-config@1.22.0
+- @dexto/tools-builtins@1.22.0
+
+## 1.21.6
+
+### Patch Changes
+
+- @dexto/core@1.21.6
+- @dexto/llm@1.21.6
+- @dexto/agent-config@1.21.6
+- @dexto/tools-builtins@1.21.6
+
+## 1.21.5
+
+### Patch Changes
+
+- e3bb41c: `dexto subscriptions add claude` and `sign-in` of a Claude account point a refusal at `dexto connect claude`; only a refused account id or name points at `dexto subscriptions list`, and a declined `remove` suggests nothing. `remove` checks the account exists before asking and names it in the question. A device sign-in code with under a minute left says "less than a minute".
+- Updated dependencies [d086378]
+    - @dexto/core@1.21.5
+    - @dexto/agent-config@1.21.5
+    - @dexto/tools-builtins@1.21.5
+    - @dexto/llm@1.21.5
+
+## 1.21.4
+
+### Patch Changes
+
+- 9c46e0f: `dexto projects update` takes `--repository` (start the Project's new chats from that GitHub repository's Environment) and `--handle`; `dexto projects create` takes `--repository` and says the handle the Project got. A repository is a billed call: it needs `computers:write` and `--yes`. `dexto login --device` now says when its code expires, and an expired code fails with `dexto login --device` as its fix in plain and JSON output too.
+    - @dexto/core@1.21.4
+    - @dexto/llm@1.21.4
+    - @dexto/agent-config@1.21.4
+    - @dexto/tools-builtins@1.21.4
+
+## 1.21.3
+
+### Patch Changes
+
+- 30dcdf5: Add `dexto workspace gigs publish` to publish a Dexto Gig as yourself, with its title, description, timeline, tags, optional budget and optional contract; it asks first, takes `--yes`, `--dry-run` and `--json`, and needs `gigs:write`.
+    - @dexto/core@1.21.3
+    - @dexto/llm@1.21.3
+    - @dexto/agent-config@1.21.3
+    - @dexto/tools-builtins@1.21.3
+
+## 1.21.2
+
+### Patch Changes
+
+- Updated dependencies [3b32b70]
+    - @dexto/core@1.21.2
+    - @dexto/agent-config@1.21.2
+    - @dexto/tools-builtins@1.21.2
+    - @dexto/llm@1.21.2
+
 ## 1.21.1
 
 ### Patch Changes
