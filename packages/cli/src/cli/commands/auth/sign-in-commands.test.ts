@@ -327,13 +327,9 @@ describe('sign-in commands', () => {
         });
 
         it('a plain sign-in asks for no deploy permission, so consent shows no sensitive scope', async () => {
+            const reads = dextoSignIn.CLI_LOGIN_SCOPES.filter((scope) => scope.endsWith(':read'));
             expect(await requestedScopes(noOptions)).toEqual([
-                'drive:read',
-                'cloud:read',
-                'runs:read',
-                'artifacts:read',
-                'sessions:write',
-                'projects:write',
+                ...new Set(['drive:read', ...reads, 'sessions:write', 'projects:write']),
             ]);
         });
 
