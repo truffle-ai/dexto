@@ -6,6 +6,9 @@ export type FailureKind =
     | 'needs_confirmation'
     | 'needs_permission'
     | 'needs_sign_in'
+    // The account doesn't have the feature yet, such as an early-access one: no sign-in or
+    // permission the person can grant lets the call through.
+    | 'not_available'
     | 'not_found'
     | 'waiting_on_person';
 
@@ -16,6 +19,7 @@ export const EXIT_CODES = {
     needs_confirmation: 4,
     needs_permission: 3,
     needs_sign_in: 3,
+    not_available: 3,
     not_found: 5,
     waiting_on_person: 6,
     usage: 2,
@@ -36,12 +40,30 @@ export const EXIT_CODE_MEANINGS = {
 export class CommandFailure extends Error {
     readonly fix: string | null;
     readonly kind: FailureKind;
+    readonly details: unknown;
 
-    constructor(kind: FailureKind, message: string, fix: string | null) {
-        super(message);
+    constructor(
+        kind: FailureKind,
+        message: string,
+        fix: string | null,
+        details: unknown = null,
+        options?: ErrorOptions
+    ) {
+        super(message, options);
         this.name = 'CommandFailure';
         this.fix = fix;
         this.kind = kind;
+        this.details = details;
+    }
+}
+
+/** Adds command-specific details while retaining the original failure for the reporter. */
+export class FailureWithDetails extends Error {
+    constructor(
+        readonly failure: unknown,
+        readonly details: Record<string, unknown>
+    ) {
+        super(failure instanceof Error ? failure.message : 'The command failed.');
     }
 }
 
