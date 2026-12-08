@@ -120,6 +120,9 @@ jobs:
                   NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
               run: |
                   set -euo pipefail
+                  # Inline, not scripts/npm-publish-guard.sh: this job runs from cli-2.0 (DEXTO-4672).
+                  rejected="npm publish token rejected: replace NPM_TOKEN, see DEXTO-4672"
+                  npm whoami --registry https://registry.npmjs.org >/dev/null || { echo "::error title=npm token rejected::$rejected"; exit 1; }
                   while IFS=: read -r -u 3 dir version; do
                     name=$(node -p 'require("./" + process.argv[1] + "/package.json").name' "$dir")
                     v="${version}-beta.${BETA}"

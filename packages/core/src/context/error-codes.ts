@@ -34,6 +34,7 @@ export enum ContextErrorCode {
     COMPACTION_VALIDATION = 'context_compaction_validation',
     COMPACTION_MISSING_LLM = 'context_compaction_missing_llm',
     COMPACTION_PROVIDER_ALREADY_REGISTERED = 'context_compaction_provider_already_registered',
+    COMPACTION_FAILED = 'context_compaction_failed',
 
     // Message lookup errors
     MESSAGE_NOT_FOUND = 'context_message_not_found',
