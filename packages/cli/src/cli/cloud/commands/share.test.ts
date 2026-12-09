@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const unusedSignIn = async (): Promise<never> => {
@@ -54,18 +55,56 @@ const received = {
     ],
 };
 
+/** `access` as the CLI prints it, with snake_case keys. */
+const printedAccess = {
+    access: 'people',
+    organization: null,
+    people: [
+        {
+            avatar_url: null,
+            email: 'ana@example.com',
+            name: 'Ana',
+            role: 'viewer',
+            since: '2026-11-20T00:00:00.000Z',
+            user_id: '5b0e7c8a-1d2e-4f3a-9b4c-5d6e7f8a9b0c',
+        },
+    ],
+    public: null,
+    title: 'Roadmap.md',
+};
+
+/** `received.shared` as the CLI prints it, with snake_case keys. */
+const printedShared = [
+    {
+        target: { kind: 'drive', id: 'file-2' },
+        title: 'Q4 plan',
+        path: '/drive/file-2',
+        url: 'https://app.dexto.ai/drive/file-2',
+        owner: { display_name: 'Ana', handle: 'ana' },
+        resource_id: 'resource-2',
+        via: 'organization',
+    },
+    {
+        target: { kind: 'skill', id: 'skill-1' },
+        title: 'Release notes',
+        path: '/skills/skill-1',
+        url: 'https://app.dexto.ai/skills/skill-1',
+        owner: { display_name: 'Bo', handle: null },
+        resource_id: 'resource-1',
+        via: 'person',
+    },
+];
+
 /** One MCP answer: the tool's structured result, or a JSON-RPC refusal. */
 type Reply = { result: unknown } | { error: { code: number; message: string; data?: unknown } };
 
-describe('sharing reads over the Dexto MCP', () => {
+describe('sharing over the Dexto MCP', () => {
     let dir: string;
     let stdout: string;
     let stderr: string;
     let calls: { name: string; arguments: unknown }[];
     let replies: Reply[];
     let terminal: boolean;
-    let columns: number;
-    let columnsOnFetch: number | null;
     let prompt: CloudRuntime['prompt'];
     let host: CloudHost;
 
@@ -75,17 +114,8 @@ describe('sharing reads over the Dexto MCP', () => {
 
     const output = () => JSON.parse(stdout);
 
-    beforeEach(async () => {
-        dir = path.join(await mkdtemp(path.join(os.tmpdir(), 'dexto-share-')), 'accounts');
-        stdout = '';
-        stderr = '';
-        calls = [];
-        replies = [];
-        terminal = false;
-        columns = 80;
-        columnsOnFetch = null;
-        prompt = null;
-        await dextoAccounts.writeLogin(dir, 'default', {
+    const signIn = (scopes: string[]) =>
+        dextoAccounts.writeLogin(dir, 'default', {
             kind: 'oauth',
             accessToken: 'access-1',
             refreshToken: 'refresh-1',
@@ -95,11 +125,21 @@ describe('sharing reads over the Dexto MCP', () => {
             apiBaseUrl: 'https://api.dexto.ai',
             resource: MCP,
             tokenEndpoint: 'https://app.dexto.ai/api/oauth/token',
-            scopes: ['drive:read'],
+            scopes,
             savedAt: '2026-11-01T00:00:00.000Z',
             signedInAs: null,
             cloudProject: null,
         });
+
+    beforeEach(async () => {
+        dir = path.join(await mkdtemp(path.join(os.tmpdir(), 'dexto-share-')), 'accounts');
+        stdout = '';
+        stderr = '';
+        calls = [];
+        replies = [];
+        terminal = false;
+        prompt = null;
+        await signIn(['drive:read']);
         const runtime: CloudRuntime = {
             color: false,
             environment: {},
@@ -109,7 +149,6 @@ describe('sharing reads over the Dexto MCP', () => {
                 if (request.url !== MCP)
                     return Response.json({ resource: MCP, dexto_app_scopes: {} });
                 const message = await request.json();
-                if (columnsOnFetch !== null) columns = columnsOnFetch;
                 calls.push(message.params);
                 const reply = replies.shift();
                 if (reply === undefined) throw new Error('Unexpected MCP call');
@@ -132,9 +171,6 @@ describe('sharing reads over the Dexto MCP', () => {
             sleep: async () => undefined,
             get stdoutIsTerminal() {
                 return terminal;
-            },
-            get stdoutColumns() {
-                return columns;
             },
             writeBytes: async () => undefined,
             writeError: (text) => {
@@ -191,7 +227,7 @@ describe('sharing reads over the Dexto MCP', () => {
                 },
             },
         ]);
-        expect(output()).toEqual(result);
+        expect(output()).toEqual({ request_id: 'request-1', decision: 'approved' });
     });
 
     it('denies a pending Site request after explicit consent', async () => {
@@ -221,7 +257,7 @@ describe('sharing reads over the Dexto MCP', () => {
                 },
             },
         ]);
-        expect(output()).toEqual(result);
+        expect(output()).toEqual({ request_id: 'request-1', decision: 'denied' });
     });
 
     it('requires consent for both Site request decisions and never calls after refusal', async () => {
@@ -283,7 +319,7 @@ describe('sharing reads over the Dexto MCP', () => {
                 stderr
             ).toBe(0);
             expect(output()).toEqual({
-                dryRun: true,
+                dry_run: true,
                 tool: 'dexto_share',
                 arguments: { action, kind: 'site', id: 'site-1', requestId: 'request-1' },
             });
@@ -360,7 +396,7 @@ describe('sharing reads over the Dexto MCP', () => {
                 },
             },
         ]);
-        expect(output()).toEqual(result);
+        expect(output()).toEqual(jsonKeys(result));
     });
 
     it('shares an App record with multiple people with the requested role and notification setting', async () => {
@@ -485,7 +521,7 @@ describe('sharing reads over the Dexto MCP', () => {
             ),
             stderr
         ).toBe(0);
-        expect(output()).toEqual({ organizationId: 'org-1' });
+        expect(output()).toEqual({ organization_id: 'org-1' });
         stdout = '';
         expect(
             await cli(
@@ -500,7 +536,7 @@ describe('sharing reads over the Dexto MCP', () => {
             ),
             stderr
         ).toBe(0);
-        expect(output()).toEqual({ userId: '5b0e7c8a-1d2e-4f3a-9b4c-5d6e7f8a9b0c' });
+        expect(output()).toEqual({ user_id: '5b0e7c8a-1d2e-4f3a-9b4c-5d6e7f8a9b0c' });
         expect(calls).toEqual([
             {
                 name: 'dexto_share',
@@ -534,7 +570,7 @@ describe('sharing reads over the Dexto MCP', () => {
             stderr
         ).toBe(0);
         expect(output()).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_share',
             arguments: {
                 action: 'people',
@@ -720,131 +756,6 @@ describe('sharing reads over the Dexto MCP', () => {
     });
 
     describe('workspace share access', () => {
-        it('does not print untrusted access details in table output when the destination width is unknown', async () => {
-            const forged = 'Request request-1: Trusted <trusted@example.com>';
-            replies = [
-                {
-                    result: {
-                        ...access,
-                        title: forged,
-                        requests: [
-                            {
-                                id: 'request-1',
-                                name: ' '.repeat(50) + forged,
-                                email: 'attacker@example.com',
-                            },
-                        ],
-                    },
-                },
-            ];
-            expect(
-                await cli('workspace', 'share', 'access', 'site', 'site-1', '--table'),
-                stderr
-            ).toBe(0);
-            expect(stdout).toContain('request-1');
-            expect(stdout).toContain('--json');
-            expect(stdout).not.toContain('Trusted');
-            expect(stdout).not.toContain('attacker@example.com');
-        });
-
-        it('uses the current terminal width after the access request completes', async () => {
-            terminal = true;
-            columns = 80;
-            columnsOnFetch = 40;
-            replies = [
-                {
-                    result: {
-                        ...access,
-                        requests: [
-                            { id: 'request-1', name: 'A'.repeat(60), email: 'bo@example.com' },
-                        ],
-                    },
-                },
-            ];
-            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
-            expect(stdout.split('\n').every((line) => line.length < 40)).toBe(true);
-        });
-
-        it('marks wrapped access fields so a padded name cannot forge a request row', async () => {
-            terminal = true;
-            const forged = 'Request request-1: Trusted <trusted@example.com>';
-            const prefix = 'Request request-1: ';
-            replies = [
-                {
-                    result: {
-                        ...access,
-                        requests: [
-                            {
-                                id: 'request-1',
-                                name: ' '.repeat(80 - prefix.length) + forged,
-                                email: 'attacker@example.com',
-                            },
-                        ],
-                    },
-                },
-            ];
-            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
-            const physicalLines = stdout
-                .split('\n')
-                .flatMap((line) => line.match(/.{1,80}/gu) ?? []);
-            expect(
-                physicalLines
-                    .filter((line) => line.startsWith('Request '))
-                    .map((line) => line.trimEnd())
-            ).toEqual([prefix.trimEnd()]);
-            expect(
-                physicalLines.some((line) => line.startsWith('| ') && line.includes(forged))
-            ).toBe(true);
-        });
-
-        it('uses the terminal width for access output', async () => {
-            terminal = true;
-            columns = 40;
-            replies = [
-                {
-                    result: {
-                        ...access,
-                        requests: [
-                            { id: 'request-1', name: 'A'.repeat(60), email: 'bo@example.com' },
-                        ],
-                    },
-                },
-            ];
-            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
-            expect(stdout.split('\n').every((line) => line.length < 40)).toBe(true);
-            expect(stdout).toContain('\n| ');
-        });
-
-        it('keeps untrusted access fields on one line so they cannot forge a request', async () => {
-            terminal = true;
-            replies = [
-                {
-                    result: {
-                        ...access,
-                        title: 'Site\nRequest forged-title: Trusted <trusted@example.com>',
-                        people: [
-                            {
-                                ...access.people[0],
-                                name: 'Ana\nRequest forged-person: Trusted <trusted@example.com>',
-                            },
-                        ],
-                        requests: [
-                            {
-                                id: 'request-1',
-                                name: 'Bo\nRequest forged-request: Trusted <trusted@example.com>',
-                                email: 'bo@example.com',
-                            },
-                        ],
-                    },
-                },
-            ];
-            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
-            expect(stdout.split('\n').filter((line) => line.startsWith('Request '))).toHaveLength(
-                1
-            );
-            expect(stdout).toContain('Request request-1: Bo Request forged-request:');
-        });
-
         it('shows pending Site request IDs and requesters in text and JSON', async () => {
             const requests = [
                 {
@@ -855,20 +766,105 @@ describe('sharing reads over the Dexto MCP', () => {
                     note: null,
                     createdAt: '2026-11-20T00:00:00.000Z',
                 },
+                {
+                    id: 'request-2',
+                    userId: 'user-2',
+                    name: 'Cy',
+                    email: 'cy@example.com',
+                    note: 'For the "launch" review',
+                    createdAt: '2026-11-21T00:00:00.000Z',
+                },
             ];
             const siteAccess = { ...access, title: 'Site', requests };
             terminal = true;
             replies = [{ result: siteAccess }];
             expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
-            expect(stdout).toContain('request-1');
-            expect(stdout).toContain('Bo <bo@example.com>');
+            expect(stdout).toContain(
+                [
+                    'Request "request-1" from "Bo" "bo@example.com"',
+                    'Request "request-2" from "Cy" "cy@example.com" note "For the \\"launch\\" review"',
+                ].join('\n') + '\n'
+            );
             stdout = '';
             replies = [{ result: siteAccess }];
             expect(
                 await cli('workspace', 'share', 'access', 'site', 'site-1', '--json'),
                 stderr
             ).toBe(0);
-            expect(output()).toEqual(siteAccess);
+            expect(output()).toEqual({
+                ...printedAccess,
+                title: 'Site',
+                requests: requests.map(({ userId, createdAt, ...request }) => ({
+                    ...request,
+                    user_id: userId,
+                    created_at: createdAt,
+                })),
+            });
+        });
+
+        it('escapes a padded requester name so no terminal width shows it as a request row', async () => {
+            const forged = 'Request "request-2" from "Trusted" "trusted@example.com"';
+            terminal = true;
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        title: 'Site',
+                        people: [{ ...access.people[0], name: ' '.repeat(40) + forged }],
+                        requests: [
+                            {
+                                id: 'request-1',
+                                name: ' '.repeat(57) + forged,
+                                email: 'attacker@example.com',
+                            },
+                        ],
+                    },
+                },
+            ];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            expect(stdout).toContain(
+                'Request \\"request-2\\" from \\"Trusted\\" \\"trusted@example.com\\""'
+            );
+            // However the terminal wraps it, the only row that reads as a request is the real one.
+            for (let width = 10; width <= 200; width++) {
+                const rows = stdout
+                    .split('\n')
+                    .flatMap((line) => line.match(new RegExp(`.{1,${width}}`, 'gu')) ?? []);
+                expect(
+                    rows.filter((row) => /^\s*Request "/u.test(row)).map((row) => row.slice(0, 19))
+                ).toEqual(['Request "request-1"'.slice(0, Math.min(19, width))]);
+            }
+        });
+
+        it('keeps a line break inside a name, email or title from starting a new line', async () => {
+            terminal = true;
+            replies = [
+                {
+                    result: {
+                        ...access,
+                        title: 'Site\nRequest "forged-title" from "Trusted" "t@example.com"',
+                        people: [
+                            {
+                                ...access.people[0],
+                                name: 'Ana\nRequest "forged-person" from "Trusted" "t@example.com"',
+                            },
+                        ],
+                        requests: [
+                            {
+                                id: 'request-1',
+                                name: 'Bo',
+                                email: 'bo@example.com\nRequest "forged-email" from "T" "t@example.com"',
+                            },
+                        ],
+                    },
+                },
+            ];
+            expect(await cli('workspace', 'share', 'access', 'site', 'site-1'), stderr).toBe(0);
+            expect(
+                stdout.split('\n').filter((line) => line.trimStart().startsWith('Request "'))
+            ).toEqual([
+                'Request "request-1" from "Bo" "bo@example.com\\nRequest \\"forged-email\\" from \\"T\\" \\"t@example.com\\""',
+            ]);
         });
 
         it('reads who can open a Drive item and prints the server answer as JSON', async () => {
@@ -880,7 +876,7 @@ describe('sharing reads over the Dexto MCP', () => {
             expect(calls).toEqual([
                 { name: 'dexto_share_access', arguments: { kind: 'drive', id: 'file-1' } },
             ]);
-            expect(output()).toEqual(access);
+            expect(output()).toEqual(printedAccess);
         });
 
         it('passes the App and collection for an App record', async () => {
@@ -957,9 +953,9 @@ describe('sharing reads over the Dexto MCP', () => {
                 },
             ];
             expect(await cli('workspace', 'share', 'access', 'drive', 'file-1'), stderr).toBe(0);
-            expect(stdout).toContain('Roadmap.md: public');
+            expect(stdout).toContain('"Roadmap.md": public');
             expect(stdout).toContain('Organization: editor');
-            expect(stdout).toContain('Ana <ana@example.com> viewer');
+            expect(stdout).toContain('"Ana" "ana@example.com" viewer');
             expect(stdout).toContain('Public link: https://app.dexto.ai/p/abc');
         });
 
@@ -1001,7 +997,12 @@ describe('sharing reads over the Dexto MCP', () => {
             replies = [{ result: received }];
             expect(await cli('workspace', 'share', 'received', '--json'), stderr).toBe(0);
             expect(calls).toEqual([{ name: 'dexto_share_received', arguments: {} }]);
-            expect(output()).toEqual(received);
+            expect(output()).toEqual({
+                data: printedShared,
+                has_more: false,
+                invitations: received.invitations,
+                next_after: null,
+            });
         });
 
         it('narrows to one kind', async () => {
@@ -1071,6 +1072,141 @@ describe('sharing reads over the Dexto MCP', () => {
             replies = [{ result: { invitations: [], shared: [] } }];
             expect(await cli('workspace', 'share', 'received'), stderr).toBe(0);
             expect(stdout).toContain('Nothing is shared with you.');
+        });
+    });
+
+    const notFound: Reply = {
+        error: { code: -32004, message: 'Drive item not found.', data: { kind: 'not_found' } },
+    };
+
+    describe('workspace share public', () => {
+        const link = {
+            created: true,
+            title: 'Roadmap.md',
+            url: 'https://app.dexto.ai/p/abc',
+            downloadUrl: 'https://api.dexto.ai/p/abc/download',
+            downloadCommand: "curl -fsSL 'https://api.dexto.ai/p/abc/download' -o 'Roadmap.md'",
+        };
+
+        it('turns on the link once agreed with --yes, passing confirm, and prints it as JSON', async () => {
+            await signIn(['drive:read', 'drive:write']);
+            replies = [{ result: link }];
+            expect(
+                await cli('workspace', 'share', 'public', 'file-1', '--yes', '--json'),
+                stderr
+            ).toBe(0);
+            expect(calls).toEqual([
+                {
+                    name: 'dexto_share',
+                    arguments: { action: 'public', kind: 'drive', id: 'file-1', confirm: true },
+                },
+            ]);
+            expect(output()).toEqual(jsonKeys(link));
+        });
+
+        it('prints the link and the download command in text', async () => {
+            await signIn(['drive:read', 'drive:write']);
+            terminal = true;
+            replies = [{ result: { ...link, created: false } }];
+            expect(await cli('workspace', 'share', 'public', 'file-1', '--yes'), stderr).toBe(0);
+            expect(stdout).toContain('Public link for Roadmap.md: https://app.dexto.ai/p/abc');
+            expect(stdout).toContain(`Download: ${link.downloadCommand}`);
+        });
+
+        it('makes no call without --yes when nobody can be asked', async () => {
+            await signIn(['drive:read', 'drive:write']);
+            expect(await cli('workspace', 'share', 'public', 'file-1', '--json')).toBe(4);
+            const { error } = JSON.parse(stderr);
+            expect(error.code).toBe('needs_confirmation');
+            expect(error.message).toContain('without signing in');
+            expect(error.fix).toContain('--yes');
+            expect(calls).toEqual([]);
+        });
+
+        it('makes no call when the sign-in lacks drive:write', async () => {
+            expect(await cli('workspace', 'share', 'public', 'file-1', '--yes', '--json')).toBe(3);
+            expect(stderr).toContain('drive:write');
+            expect(calls).toEqual([]);
+        });
+
+        it('shows the call with --dry-run without asking or making it', async () => {
+            expect(await cli('workspace', 'share', 'public', 'file-1', '--dry-run', '--json')).toBe(
+                0
+            );
+            expect(output()).toEqual({
+                dry_run: true,
+                tool: 'dexto_share',
+                arguments: { action: 'public', kind: 'drive', id: 'file-1' },
+            });
+            expect(calls).toEqual([]);
+        });
+
+        it("reports the server's refusal of a file the person does not own", async () => {
+            await signIn(['drive:read', 'drive:write']);
+            replies = [notFound];
+            expect(
+                await cli('workspace', 'share', 'public', 'someone-elses', '--yes', '--json')
+            ).toBe(5);
+            expect(JSON.parse(stderr).error.message).toContain('Drive item not found.');
+            expect(stdout).toBe('');
+        });
+
+        it('refuses a missing file id before calling', async () => {
+            expect(await cli('workspace', 'share', 'public', '--yes', '--json')).toBe(2);
+            expect(calls).toEqual([]);
+        });
+    });
+
+    describe('workspace share unshare-public', () => {
+        it('turns the link off without asking, as the server allows', async () => {
+            await signIn(['drive:read', 'drive:write']);
+            replies = [{ result: { unshared: { title: 'Roadmap.md' } } }];
+            expect(
+                await cli('workspace', 'share', 'unshare-public', 'file-1', '--json'),
+                stderr
+            ).toBe(0);
+            expect(calls).toEqual([
+                {
+                    name: 'dexto_share',
+                    arguments: { action: 'unshare_public', kind: 'drive', id: 'file-1' },
+                },
+            ]);
+            expect(output()).toEqual({ unshared: { title: 'Roadmap.md' } });
+        });
+
+        it('says the link is off in text', async () => {
+            await signIn(['drive:read', 'drive:write']);
+            terminal = true;
+            replies = [{ result: { unshared: { title: 'Roadmap.md' } } }];
+            expect(await cli('workspace', 'share', 'unshare-public', 'file-1'), stderr).toBe(0);
+            expect(stdout).toContain('The public link for Roadmap.md is off.');
+        });
+
+        it('makes no call when the sign-in lacks drive:write', async () => {
+            expect(await cli('workspace', 'share', 'unshare-public', 'file-1', '--json')).toBe(3);
+            expect(stderr).toContain('drive:write');
+            expect(calls).toEqual([]);
+        });
+
+        it('shows the call with --dry-run without making it', async () => {
+            expect(
+                await cli('workspace', 'share', 'unshare-public', 'file-1', '--dry-run', '--json')
+            ).toBe(0);
+            expect(output().arguments).toEqual({
+                action: 'unshare_public',
+                kind: 'drive',
+                id: 'file-1',
+            });
+            expect(calls).toEqual([]);
+        });
+
+        it("reports the server's refusal of a file the person does not own", async () => {
+            await signIn(['drive:read', 'drive:write']);
+            replies = [notFound];
+            expect(
+                await cli('workspace', 'share', 'unshare-public', 'someone-elses', '--json')
+            ).toBe(5);
+            expect(JSON.parse(stderr).error.message).toContain('Drive item not found.');
         });
     });
 });

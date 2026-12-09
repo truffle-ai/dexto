@@ -29,8 +29,6 @@ export interface CloudRuntime {
     readonly sleep: (ms: number) => Promise<void>;
     /** Picks JSON or tables by default, and keeps a download's bytes off a terminal. */
     readonly stdoutIsTerminal: boolean;
-    /** Current terminal width, when known. */
-    readonly stdoutColumns?: number;
     /** Raw bytes to stdout, such as a downloaded file. */
     readonly writeBytes: (chunk: Uint8Array) => Promise<void>;
     readonly writeError: (text: string) => void;
@@ -63,9 +61,6 @@ export function guardRuntime(runtime: CloudRuntime): CloudRuntime {
     const { prompt } = runtime;
     return {
         ...runtime,
-        get stdoutColumns() {
-            return runtime.stdoutColumns ?? 0;
-        },
         prompt:
             prompt === null ? null : (question, options) => prompt(safeLines(question), options),
         unfiltered: runtime,
@@ -97,9 +92,6 @@ export interface ProcessResult {
 
 export function nodeCloudRuntime(signal: AbortSignal): CloudRuntime {
     return {
-        get stdoutColumns() {
-            return process.stdout.columns ?? 0;
-        },
         color: process.stdout.isTTY === true && chalk.level > 0,
         environment: process.env,
         fetch: globalThis.fetch.bind(globalThis),

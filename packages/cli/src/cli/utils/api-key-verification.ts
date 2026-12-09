@@ -89,6 +89,7 @@ async function verifyOpenAI(apiKey: string): Promise<VerificationResult> {
  * Verify Anthropic API key using a minimal messages request
  */
 async function verifyAnthropic(apiKey: string): Promise<VerificationResult> {
+    const model = 'claude-haiku-4-5';
     // Anthropic doesn't have a models endpoint, so we make a minimal request
     // that will fail fast if the key is invalid
     const response = await fetch('https://api.anthropic.com/v1/messages', {
@@ -99,7 +100,7 @@ async function verifyAnthropic(apiKey: string): Promise<VerificationResult> {
             'anthropic-version': '2023-06-01',
         },
         body: JSON.stringify({
-            model: 'claude-3-5-haiku-20241022',
+            model,
             max_tokens: 1,
             messages: [{ role: 'user', content: 'hi' }],
         }),
@@ -107,7 +108,7 @@ async function verifyAnthropic(apiKey: string): Promise<VerificationResult> {
 
     // 200 = success, 400 = bad request (but key is valid), 401/403 = invalid key
     if (response.ok || response.status === 400) {
-        return { success: true, modelUsed: 'claude-3-5-haiku-20241022' };
+        return { success: true, modelUsed: model };
     }
 
     const error = await parseErrorResponse(response);
