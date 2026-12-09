@@ -180,7 +180,7 @@ dexto chat send "$CHAT_ID" "Then open a PR" --follow-up --yes
 
 #### `chat continue`
 
-Continue an inactive chat you own with its context and artifacts, optionally on another model from `chat models`. It needs `sessions:write` and asks first; pass `--yes` when nobody can answer. `--idempotency-key` names the continuation, and the result prints the key used (one is picked when you give none): running again with the same key and message returns the turn it already started instead of a second one, so a failure that leaves the outcome unknown prints the command to rerun with it. A chat that is still running is not continued: it fails with its status and next action, and `chat send` messages it instead.
+Continue an inactive chat you own with its context and artifacts, optionally on another model from `chat models` (`--model`, with `--source` to name the source it runs on). It needs `sessions:write` and asks first; pass `--yes` when nobody can answer. `--idempotency-key` names the continuation, and the result prints the key used (one is picked when you give none): running again with the same key and message returns the turn it already started instead of a second one, so a failure that leaves the outcome unknown prints the command to rerun with it. A chat that is still running is not continued: it fails with its status and next action, and `chat send` messages it instead.
 
 ```bash
 dexto chat continue "$CHAT_ID" "Pick up where you left off" --yes
@@ -198,10 +198,11 @@ dexto chat cancel "$CHAT_ID" --yes
 
 #### `chat models`
 
-List the models your chats can start on or switch to, and how each can be paid for.
+List the sources your chats can run on (`dexto` for Dexto credits, a provider key, or one of your ChatGPT or Claude accounts), each with its models; `current` is the source and model a new chat uses. Pass a source's id as `--source` to `chat start`, or with `--model` to `chat send` and `chat continue`.
 
 ```bash
 dexto chat models
+dexto chat start "Fix the bug" --source dexto --model "$MODEL_ID"
 ```
 
 #### `chat history`

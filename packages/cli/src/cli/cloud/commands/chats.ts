@@ -662,6 +662,14 @@ function consentContext(context: CommandContext) {
     };
 }
 
+/** --source, which on a running chat only switches it together with --model. */
+function sourceOption(input: CommandInput, model: string | undefined): string | undefined {
+    const source = stringOption(input, 'source');
+    if (source !== undefined && model === undefined)
+        throw new UsageError('--source switches the chat together with --model; add --model.');
+    return source;
+}
+
 const send: Command = {
     path: ['chat', 'send'],
     arguments: '<chat_id> <message>',
@@ -677,6 +685,12 @@ const send: Command = {
             type: 'string',
             valueName: 'ID',
             description: 'Switch the chat to this model from dexto chat models.',
+        },
+        source: {
+            type: 'string',
+            valueName: 'ID',
+            description:
+                'With --model, the source from dexto chat models the chat runs on from now.',
         },
         wait: {
             type: 'boolean',
@@ -694,6 +708,7 @@ const send: Command = {
         const sessionId = chatArgument(input, 0);
         const message = argument(input, 1, 'message');
         const model = stringOption(input, 'model');
+        const sourceId = sourceOption(input, model);
         const followUp = flag(input, 'follow-up');
         const wait = flag(input, 'wait');
         // A follow-up joins a turn that has not started, so there is no turn to wait on yet.
@@ -719,6 +734,7 @@ const send: Command = {
             message,
             queue: followUp ? 'follow-up' : 'steer',
             ...(model === undefined ? {} : { model }),
+            ...(sourceId === undefined ? {} : { sourceId }),
         });
         const parsed = ChatSendResultSchema.safeParse(raw);
         if (!parsed.success)
@@ -778,6 +794,11 @@ const continueChat: Command = {
             valueName: 'ID',
             description: 'Switch the chat to this model from dexto chat models first.',
         },
+        source: {
+            type: 'string',
+            valueName: 'ID',
+            description: 'With --model, the source from dexto chat models the chat continues on.',
+        },
         'idempotency-key': {
             type: 'string',
             valueName: 'KEY',
@@ -800,6 +821,7 @@ const continueChat: Command = {
         const sessionId = chatArgument(input, 0);
         const message = argument(input, 1, 'message');
         const model = stringOption(input, 'model');
+        const sourceId = sourceOption(input, model);
         const given = stringOption(input, 'idempotency-key');
         const idempotencyKey = given ?? `cli-${randomUUID()}`;
         await requireLoginScopes(context, ['sessions:write']);
@@ -816,6 +838,7 @@ const continueChat: Command = {
                     message,
                     idempotencyKey,
                     ...(model === undefined ? {} : { model }),
+                    ...(sourceId === undefined ? {} : { sourceId }),
                 })
             );
         } catch (error) {
@@ -1004,10 +1027,11 @@ const start: Command = {
             valueName: 'ID',
             description: 'Model from dexto chat models.',
         },
-        route: {
+        source: {
             type: 'string',
-            valueName: 'ROUTE',
-            description: 'Payment route for the chosen model.',
+            valueName: 'ID',
+            description:
+                'Source to run on, from dexto chat models: dexto, a provider key or one of your ChatGPT or Claude accounts. Alone, its own model.',
         },
         title: { type: 'string', valueName: 'TEXT', description: 'Short chat title.' },
         repository: {
@@ -1026,7 +1050,7 @@ const start: Command = {
             'browser-profile': 'browserProfileId',
             agent: 'agentId',
             model: 'model',
-            route: 'route',
+            source: 'sourceId',
             title: 'title',
             repository: 'repository',
         });

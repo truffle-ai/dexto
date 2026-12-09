@@ -142,6 +142,24 @@ describe('chat send', () => {
         expect(JSON.parse(stdout())).toEqual(queued);
     });
 
+    it('switches the source with --source as sourceId', async () => {
+        const { context } = harness('json');
+        query.mockResolvedValueOnce(queued);
+        await command('send').run(
+            context,
+            input([CHAT_ID, 'Go on'], { model: 'grok-4', source: 'dexto', yes: true })
+        );
+        expect(query.mock.calls[0]?.[2]).toMatchObject({ model: 'grok-4', sourceId: 'dexto' });
+    });
+
+    it('refuses --source without --model before sending', async () => {
+        const { context } = harness('json');
+        await expect(
+            command('send').run(context, input([CHAT_ID, 'Go on'], { source: 'dexto', yes: true }))
+        ).rejects.toThrow('--source switches the chat together with --model');
+        expect(query).not.toHaveBeenCalled();
+    });
+
     it('queues with --follow-up and says so', async () => {
         const { context, stdout } = harness('table');
         query.mockResolvedValueOnce({
