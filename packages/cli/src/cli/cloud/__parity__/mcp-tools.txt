@@ -769,7 +769,6 @@
           "message": {},
           "model": {},
           "repository": {},
-          "route": {},
           "sourceId": {},
           "title": {},
           "uploads": {},
@@ -1672,6 +1671,9 @@
         "properties": {
           "access": {},
           "confirm": {},
+          "draftId": {},
+          "files": {},
+          "final": {},
           "uploadPath": {}
         }
       },
@@ -2057,6 +2059,36 @@
     },
     {
       "inputSchema": {
+        "properties": {
+          "name": {}
+        }
+      },
+      "name": "dexto_postgres_create"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "access": {},
+          "confirm": {},
+          "functionId": {},
+          "resourceId": {}
+        }
+      },
+      "name": "dexto_postgres_grant"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "confirm": {},
+          "migrationId": {},
+          "resourceId": {},
+          "sql": {}
+        }
+      },
+      "name": "dexto_postgres_migrate"
+    },
+    {
+      "inputSchema": {
         "properties": {}
       },
       "name": "dexto_profile_get"
@@ -2101,7 +2133,6 @@
           "model": {},
           "project": {},
           "repository": {},
-          "route": {},
           "sourceId": {},
           "title": {}
         }
@@ -2373,6 +2404,9 @@
       "inputSchema": {
         "properties": {
           "confirm": {},
+          "draftId": {},
+          "files": {},
+          "final": {},
           "promote": {},
           "uploadPath": {}
         }
