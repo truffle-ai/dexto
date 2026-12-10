@@ -373,6 +373,12 @@ describe('dexto cloud', () => {
         );
     });
 
+    it('shows a JSON example for device login', async () => {
+        expect(await runCloud(host, ['login', '--help', '--json'])).toBe(0);
+        expect(JSON.parse(stdout).examples).toContain('dexto login --device --json');
+        expect(requests).toHaveLength(0);
+    });
+
     it('requires sign-in when starting a catalog connector while signed out', async () => {
         expect(await runCloud(host, ['connect', 'linear', '--json'])).toBe(3);
         expect(JSON.parse(stderr).error.code).toBe('needs_sign_in');
