@@ -36,6 +36,7 @@ describe('CLI_LOGIN_SCOPES', () => {
             'gigs:read',
             'gigs:write',
             'gpu:read',
+            'gpu:write',
             'marketplace:read',
             'marketplace:write',
             'messages:read',

@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const unusedSignIn = async (): Promise<never> => {
@@ -191,10 +192,10 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(await cli('messages', 'list'), stderr).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_direct_conversations_list', arguments: {} }]);
         expect(output()).toEqual({
-            data: [conversation],
+            data: [jsonKeys(conversation)],
             has_more: true,
             next_after: 'cursor-2',
-            untrustedContent: true,
+            untrusted_content: true,
         });
     });
 
@@ -214,10 +215,10 @@ describe('dexto messages over the Dexto MCP', () => {
             arguments: { cursor: 'cursor-2', limit: 2 },
         });
         expect(output()).toEqual({
-            data: [conversation],
+            data: [jsonKeys(conversation)],
             has_more: false,
             next_after: null,
-            untrustedContent: true,
+            untrusted_content: true,
         });
     });
 
@@ -233,7 +234,7 @@ describe('dexto messages over the Dexto MCP', () => {
             data: [],
             has_more: false,
             next_after: null,
-            untrustedContent: true,
+            untrusted_content: true,
         });
     });
 
@@ -291,7 +292,7 @@ describe('dexto messages over the Dexto MCP', () => {
                 },
             },
         ]);
-        expect(output()).toEqual(page);
+        expect(output()).toEqual(jsonKeys(page));
     });
 
     it('shows the thread root before replies for people', async () => {
@@ -332,7 +333,7 @@ describe('dexto messages over the Dexto MCP', () => {
         replies = [{ value: result }];
 
         expect(await cli('messages', 'read', CONVERSATION_ID, '--thread', ROOT_ID)).toBe(0);
-        expect(output()).toEqual(result);
+        expect(output()).toEqual(jsonKeys(result));
         expect(stderr).toContain('may be truncated');
         expect(stderr).toContain('without --thread');
     });
@@ -460,9 +461,9 @@ describe('dexto messages over the Dexto MCP', () => {
         });
         expect(output()).toEqual({
             accepted: true,
-            conversationId: CONVERSATION_ID,
-            messageId: 'm1',
-            requestKey,
+            conversation_id: CONVERSATION_ID,
+            message_id: 'm1',
+            request_key: requestKey,
         });
         expect(stderr).toBe('');
     });
@@ -599,8 +600,8 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--yes')).toBe(2);
         const error = JSON.parse(stderr).error;
         expect(error.message).toContain('--request-key');
-        expect(typeof error.details.requestKey).toBe('string');
-        expect(error.fix).toContain(error.details.requestKey);
+        expect(typeof error.details.request_key).toBe('string');
+        expect(error.fix).toContain(error.details.request_key);
         expect(calls).toEqual([]);
     });
 
@@ -788,7 +789,7 @@ describe('dexto messages over the Dexto MCP', () => {
         stdout = '';
         expect(await cli(...send), stderr).toBe(0);
         expect(calls.map((call) => call.arguments.requestKey)).toEqual(['k1', 'k1']);
-        expect(output().messageId).toBe('m1');
+        expect(output().message_id).toBe('m1');
     });
 
     it('sends stdin for -, and shows the call without sending on --dry-run', async () => {
@@ -798,7 +799,7 @@ describe('dexto messages over the Dexto MCP', () => {
         ).toBe(0);
         expect(calls).toEqual([]);
         expect(output()).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_direct_message_send',
             arguments: { conversationId: CONVERSATION_ID, text: 'From a pipe\n', requestKey: 'k2' },
         });
@@ -879,7 +880,7 @@ describe('dexto messages over the Dexto MCP', () => {
                     code,
                     message: expect.stringContaining(status === 401 ? 'sign-in' : 'timed out'),
                     ...(status >= 400 && status !== 401 ? { api_code: `http_${status}` } : {}),
-                    details: { requestKey: 'retry-key' },
+                    details: { request_key: 'retry-key' },
                 });
                 expect(requests).toBe(1);
             } finally {
@@ -995,7 +996,7 @@ describe('dexto messages over the Dexto MCP', () => {
             release();
             await vi.advanceTimersByTimeAsync(1);
             expect(requests).toBe(0);
-            expect(JSON.parse(stderr).error.details.requestKey).toBe('retry-key');
+            expect(JSON.parse(stderr).error.details.request_key).toBe('retry-key');
         } finally {
             release();
             await pending;
@@ -1051,7 +1052,7 @@ describe('dexto messages over the Dexto MCP', () => {
             controller.abort(new Error('interrupted'));
             expect(await pending).toBe(1);
             expect(aborted).toBe(true);
-            expect(JSON.parse(stderr).error.details.requestKey).toBe('retry-key');
+            expect(JSON.parse(stderr).error.details.request_key).toBe('retry-key');
             expect(requests).toBe(1);
         } finally {
             release();
@@ -1078,7 +1079,7 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(JSON.parse(stderr).error).toMatchObject({
             code: 'not_found',
             api_code: 'conversation_missing',
-            details: { requestKey: 'retry-key', cause: { kind: 'gone' } },
+            details: { request_key: 'retry-key', cause: { kind: 'gone' } },
         });
     });
 
@@ -1106,7 +1107,7 @@ describe('dexto messages over the Dexto MCP', () => {
             expect(JSON.parse(stderr).error).toMatchObject({
                 code,
                 api_code: apiCode,
-                details: { requestKey: 'retry-key', cause: { reason: 'example' } },
+                details: { request_key: 'retry-key', cause: { reason: 'example' } },
             });
         }
     );
@@ -1128,7 +1129,7 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(JSON.parse(stderr).error).toMatchObject({
             code: 'needs_sign_in',
             api_code: 'unauthorized',
-            details: { requestKey: 'retry-key', cause: { reason: 'expired' } },
+            details: { request_key: 'retry-key', cause: { reason: 'expired' } },
         });
         expect(JSON.parse(stderr).error.fix).toContain('login');
         expect(lastHttpResponse?.bodyUsed).toBe(true);
@@ -1156,7 +1157,7 @@ describe('dexto messages over the Dexto MCP', () => {
             expect(JSON.parse(stderr).error).toMatchObject({
                 code: 'needs_sign_in',
                 api_code: error,
-                details: { requestKey: 'retry-key', cause: { error_description: description } },
+                details: { request_key: 'retry-key', cause: { error_description: description } },
             });
             expect(JSON.parse(stderr).error.fix).toContain('login');
         }
@@ -1192,7 +1193,7 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(JSON.parse(stderr).error).toMatchObject({
             code: 'needs_permission',
             api_code: 'missing_scope',
-            details: { requestKey: 'retry-key', cause: { scope: 'messages:write' } },
+            details: { request_key: 'retry-key', cause: { scope: 'messages:write' } },
         });
         expect(JSON.parse(stderr).error.fix).toContain('messages:write');
     });
@@ -1223,7 +1224,7 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(JSON.parse(stderr).error).toMatchObject({
             code: 'failed',
             message: 'You cannot message this person.',
-            details: { requestKey: calls[0]?.arguments.requestKey },
+            details: { request_key: calls[0]?.arguments.requestKey },
         });
     });
 

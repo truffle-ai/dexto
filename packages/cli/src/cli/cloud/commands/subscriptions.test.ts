@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const unusedSignIn = async (): Promise<never> => {
@@ -179,7 +180,11 @@ describe('subscription accounts over the Dexto MCP', () => {
         replies = [{ accounts: [workPro, teamMax] }];
         expect(await cli('subscriptions', 'list', '--json'), stderr).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_subscriptions_list', arguments: {} }]);
-        expect(output()).toEqual({ accounts: [workPro, teamMax] });
+        expect(JSON.parse(stdout)).toEqual({
+            data: jsonKeys([workPro, teamMax]),
+            has_more: false,
+            next_after: null,
+        });
     });
 
     it('lists accounts as a table at a terminal, with the share of each window left', async () => {
@@ -219,7 +224,9 @@ describe('subscription accounts over the Dexto MCP', () => {
                 arguments: { sourceId: 'chatgpt_k3f9q2xa', name: 'Side Pro' },
             },
         ]);
-        expect(output()).toEqual({ account: { ...workPro, name: 'Side Pro', badge: 'SP' } });
+        expect(output()).toEqual(
+            jsonKeys({ account: { ...workPro, name: 'Side Pro', badge: 'SP' } })
+        );
     });
 
     it('turns an account off and on', async () => {
@@ -250,7 +257,7 @@ describe('subscription accounts over the Dexto MCP', () => {
             )
         ).toBe(0);
         expect(output()).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_subscription_update',
             arguments: { sourceId: 'chatgpt_k3f9q2xa', name: 'Side Pro' },
         });
@@ -258,7 +265,7 @@ describe('subscription accounts over the Dexto MCP', () => {
             await cli('subscriptions', 'remove', 'chatgpt_k3f9q2xa', '--dry-run', '--json')
         ).toBe(0);
         expect(output()).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_connection_disconnect',
             arguments: { name: 'chatgpt_k3f9q2xa' },
         });
@@ -399,7 +406,7 @@ describe('subscription accounts over the Dexto MCP', () => {
             arguments: { provider: 'codex', attemptId: 'attempt-1' },
         });
         expect(calls[2]).toEqual({ name: 'dexto_subscriptions_list', arguments: {} });
-        expect(output()).toEqual({ account: sidePro });
+        expect(output()).toEqual(jsonKeys({ account: sidePro }));
     });
 
     it('says so when the ChatGPT login is already one of the accounts', async () => {
@@ -431,7 +438,7 @@ describe('subscription accounts over the Dexto MCP', () => {
             outcome: 'existing_account',
             message:
                 'That chatgpt login is already one of your accounts: it is signed in again under its own name, and no account was added.',
-            nextCommand: 'dexto subscriptions list',
+            next_command: 'dexto subscriptions list',
         });
     });
 
@@ -465,7 +472,7 @@ describe('subscription accounts over the Dexto MCP', () => {
                 arguments: { provider: 'claude', account: { name: 'Team Max' } },
             },
         ]);
-        expect(output()).toMatchObject({ outcome: 'started', attemptId: 'attempt-2' });
+        expect(output()).toMatchObject({ outcome: 'started', attempt_id: 'attempt-2' });
     });
 
     it('points a refused named Claude sign-in at dexto connect claude', async () => {
@@ -513,7 +520,7 @@ describe('subscription accounts over the Dexto MCP', () => {
         expect(
             await cli('subscriptions', 'add', 'claude', '--name', 'Team Max', '--no-wait', '--json')
         ).toBe(0);
-        expect(output().nextCommand).toBe(
+        expect(output().next_command).toBe(
             "dexto subscriptions add claude --name 'Team Max' --chat 00000000-0000-4000-8000-000000000003"
         );
     });
