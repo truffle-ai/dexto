@@ -45,6 +45,7 @@
         "artifacts list": ["dexto_artifacts_list"],
         "artifacts open": ["dexto_artifacts_get"],
         "artifacts publish": ["dexto_artifacts_create", "dexto_artifacts_share"],
+        "asks answer": ["dexto_ask_answer"],
         "channels list": ["dexto_channels_list"],
         "channels read": ["dexto_channel_get"],
         "channels send": ["dexto_channel_send"],
@@ -57,6 +58,12 @@
         "gpus get": ["dexto_gpu_sandbox_get"],
         "gpus process": ["dexto_gpu_process_get"],
         "gpus logs": ["dexto_gpu_process_logs"],
+        "gpus provision": ["dexto_gpu_sandbox_provision"],
+        "gpus start": ["dexto_gpu_sandbox_start"],
+        "gpus stop": ["dexto_gpu_sandbox_stop"],
+        "gpus delete": ["dexto_gpu_sandbox_delete"],
+        "gpus process start": ["dexto_gpu_process_start"],
+        "gpus process stop": ["dexto_gpu_process_stop"],
         "chat share": ["dexto_chat_share"],
         "chat delete": ["dexto_chat_delete"],
         "marketplace search": ["dexto_marketplace_search"],
@@ -204,6 +211,7 @@
         "chat fork": ["dexto_chat_fork"],
         "chat list": ["dexto_chat_list"],
         "chat get": ["dexto_chat_get"],
+        "chat history": ["dexto_chat_get"],
         "chat models": ["dexto_chat_models"],
         "billing": ["dexto_billing_summary"],
         "credits balance": ["dexto_credits_balance"],
@@ -672,6 +680,21 @@
     ],
     "pendingCli": [
         {
+            "tool": "dexto_postgres_create",
+            "issue": "DEXTO-5882",
+            "reason": "The workspace postgres commands follow upstream."
+        },
+        {
+            "tool": "dexto_postgres_grant",
+            "issue": "DEXTO-5882",
+            "reason": "The workspace postgres commands follow upstream."
+        },
+        {
+            "tool": "dexto_postgres_migrate",
+            "issue": "DEXTO-5882",
+            "reason": "The workspace postgres commands follow upstream."
+        },
+        {
             "tool": "dexto_chat_approval_answer",
             "issue": "DEXTO-5432",
             "reason": "The approvals commands follow upstream."
@@ -760,36 +783,6 @@
             "tool": "dexto_chat_computer",
             "issue": "DEXTO-3102",
             "reason": "The computer command group (start, exec, stop) follows upstream."
-        },
-        {
-            "tool": "dexto_gpu_process_start",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_process_stop",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_delete",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_provision",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_start",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
-        },
-        {
-            "tool": "dexto_gpu_sandbox_stop",
-            "issue": "DEXTO-4070",
-            "reason": "The managed GPU sandbox and process lifecycle commands follow upstream."
         },
         {
             "tool": "dexto_site_collections_list",

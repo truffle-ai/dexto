@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const GIG_ID = '00000000-0000-4000-8000-000000000001';
@@ -187,8 +188,17 @@ describe('dexto workspace gigs', () => {
                 arguments: { action: 'search_gigs', query: 'landing page' },
             },
         ]);
-        // The reply as the tool gave it: its content notice and trust labels stay for agents.
-        expect(JSON.parse(stdout)).toEqual(reply('search_gigs', undefined));
+        // A list, with the tool's content notice beside it and trust labels on each Gig for agents.
+        expect(JSON.parse(stdout)).toEqual(
+            jsonKeys({
+                action: 'search_gigs',
+                contentNotice: NOTICE,
+                data: [GIG],
+                has_more: false,
+                limit: 1,
+                next_after: null,
+            })
+        );
     });
 
     it('searches without a query, and says when the results reach the limit', async () => {
@@ -208,7 +218,7 @@ describe('dexto workspace gigs', () => {
         expect(calls).toEqual([
             { name: 'dexto_gigs_finding', arguments: { action: 'get_gig', gigId: GIG_ID } },
         ]);
-        expect(JSON.parse(stdout)).toMatchObject({ contentNotice: NOTICE, gig: { id: GIG_ID } });
+        expect(JSON.parse(stdout)).toMatchObject({ content_notice: NOTICE, gig: { id: GIG_ID } });
 
         expect(await gigs('get', 'other', '--json')).toBe(5);
         expect(JSON.parse(stderr).error).toMatchObject({ code: 'not_found' });
@@ -216,7 +226,7 @@ describe('dexto workspace gigs', () => {
 
     it('lists the Gigs you posted and the proposals on one, from the posting tool', async () => {
         expect(await gigs('posted', '--json')).toBe(0);
-        expect(JSON.parse(stdout).gigs[0]).toMatchObject({ id: GIG_ID, contentTrust: 'owner' });
+        expect(JSON.parse(stdout).data[0]).toMatchObject({ id: GIG_ID, content_trust: 'owner' });
         stdout = '';
 
         expect(await gigs('proposals', GIG_ID, '--table')).toBe(0);

@@ -169,9 +169,9 @@ it('says a deploy dry run did not validate a rejected package', async () => {
         await runCloud(host, ['workspace', 'functions', 'deploy', file, '--dry-run', '--json'])
     ).toBe(0);
     expect(JSON.parse(stdout)).toMatchObject({
-        dryRun: true,
-        checkedByDexto: false,
-        publicPaths: ['/_dexto'],
+        dry_run: true,
+        checked_by_dexto: false,
+        public_paths: ['/_dexto'],
         message: expect.stringContaining('Nothing was sent, so Dexto checked nothing.'),
     });
     expect(JSON.parse(stdout).message).toContain('only the routes list');
@@ -191,8 +191,8 @@ it('says a write dry run was not checked by Dexto', async () => {
         ])
     ).toBe(0);
     expect(JSON.parse(stdout)).toMatchObject({
-        dryRun: true,
-        checkedByDexto: false,
+        dry_run: true,
+        checked_by_dexto: false,
         message: expect.stringContaining('Nothing was sent, so Dexto checked nothing.'),
     });
     expect(calls).toHaveLength(0);
