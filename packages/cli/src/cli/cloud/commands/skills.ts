@@ -1,14 +1,27 @@
 // `skills push` packs a local Skill folder into the person's library; `skills sync` copies the
-// library to this computer, where local skill discovery finds it. The other `skills` verbs are in
-// skill-library.ts.
+// library to this computer, where local skill discovery finds it; `skills verify` checks a
+// deliverable handed back under a contract skill. The other `skills` verbs are in skill-library.ts.
 
 import { CommandFailure } from '../../failure.js';
+import { requireConsent } from '../../interaction.js';
 
 import { getStandaloneSkillPaths } from '@dexto/agent-management';
 import { createCloudClient } from '@dexto/cloud-client';
 import { z } from 'zod';
 
-import { argument, flag, YES_OPTION, type Command, type CommandContext } from '../command.js';
+import {
+    argument,
+    flag,
+    isJsonObject,
+    listOption,
+    readTextFile,
+    requiredOption,
+    UsageError,
+    YES_OPTION,
+    type Command,
+    type CommandContext,
+} from '../command.js';
+import { requireLoginScopes } from './deploys.js';
 import { readSkillBundle, SKILL_BUNDLE_OPTIONS } from '../skill-bundle.js';
 import { syncCloudSkills } from '../skills-sync.js';
 import { tarArchive } from '../tar.js';
@@ -140,4 +153,86 @@ const sync: Command = {
     },
 };
 
-export const skillCommands: readonly Command[] = [push, sync];
+const VerificationSchema = z.object({
+    options: z.array(
+        z.object({
+            against: z.string().nullable(),
+            checked: z.array(z.string()),
+            id: z.string(),
+            reason: z.string().optional(),
+            status: z.enum(['failed', 'passed', 'unchecked']),
+        })
+    ),
+    release: z.string(),
+    skill: z.string(),
+});
+
+const verify: Command = {
+    options: {
+        deliverable: {
+            description:
+                "The deliverable's JSON file, or - for stdin: the object the contract skill's deliverable.mjs writes, { contract: { skill, release, delivers }, request: { summary, options }, options: [{ id, status, produced?, check? }], left }.",
+            type: 'string',
+            valueName: 'PATH',
+        },
+        option: {
+            description:
+                "An option id to check, such as web or agents; repeat it for more (default: the options the deliverable's request named).",
+            multiple: true,
+            type: 'string',
+            valueName: 'ID',
+        },
+        ...YES_OPTION,
+    },
+    path: ['skills', 'verify'],
+    summary:
+        "Check a deliverable handed back under a contract skill (such as build-and-ship): Dexto runs the skill's own verify script for each option in a short-lived sandbox in your Default Cloud project, paid from your credits, and prints each option's pass or fail. Exits 1 when an option fails. Requires cloud:write.",
+    examples: [
+        'dexto skills verify --deliverable ./deliverable.json --yes --json',
+        'dexto skills verify --deliverable ./deliverable.json --option web --yes',
+    ],
+    async run(context, input) {
+        await requireLoginScopes(context, ['cloud:write']);
+        const file = requiredOption(input, 'deliverable');
+        const deliverable = parseDeliverable(await readTextFile(context, file), file);
+        const options = listOption(input, 'option');
+        await requireConsent(
+            context,
+            flag(input, 'yes'),
+            `Checking ${file} starts a short-lived sandbox in your Default Cloud project, paid from your credits.`
+        );
+        const value = await queryWorkspaceTool(context, 'dexto_contract_verify', {
+            deliverable,
+            ...(options.length > 0 && { options }),
+            confirm: true,
+        });
+        const verification = VerificationSchema.parse(value);
+        context.output.result(value, verificationText(verification));
+        return verification.options.some((option) => option.status === 'failed') ? 1 : 0;
+    },
+};
+
+function parseDeliverable(text: string, file: string): Record<string, unknown> {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(text);
+    } catch {
+        throw new UsageError(`${file} is not valid JSON.`);
+    }
+    if (!isJsonObject(parsed)) throw new UsageError(`${file} must hold one deliverable object.`);
+    return parsed;
+}
+
+function verificationText(verification: z.output<typeof VerificationSchema>): string {
+    const lines = [`Checked with ${verification.skill} ${verification.release}:`];
+    for (const option of verification.options) {
+        lines.push(
+            `${option.id}: ${option.status}${option.reason === undefined ? '' : ` (${option.reason})`}`
+        );
+        if (option.against !== null) lines.push(`  against ${option.against}`);
+        for (const checked of option.checked) lines.push(`  ${checked}`);
+    }
+    return lines.join('\n');
+}
+
+export const skillCommands: readonly Command[] = [push, sync, verify];
