@@ -273,6 +273,7 @@
         "projects move": ["dexto_project_chat_move"],
         "projects start": ["dexto_project_chat_start"],
         "projects run": ["dexto_chat_send"],
+        "projects handoff": ["dexto_project_handoff", "dexto_drive"],
         "projects recipes": ["dexto_automation_recipes_list"],
         "projects install-recipe": ["dexto_automation_recipe_install"],
         "projects tasks list": ["dexto_project_tasks_list"],
@@ -713,11 +714,6 @@
             "tool": "dexto_function_logs",
             "issue": "DEXTO-3814",
             "reason": "The Site and Function logs commands follow upstream."
-        },
-        {
-            "tool": "dexto_project_handoff",
-            "issue": "DEXTO-3567",
-            "reason": "Cloud slice lands first; `dexto projects handoff` follows in truffle-ai/dexto."
         },
         {
             "tool": "dexto_site_logs",

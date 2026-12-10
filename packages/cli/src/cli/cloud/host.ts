@@ -33,6 +33,7 @@ import { chatQueueCommands } from './commands/chat-queue.js';
 import { chatShareCommand } from './commands/chat-share.js';
 import { chatProjectCommands } from './commands/chat-projects.js';
 import { projectTaskCommands } from './commands/project-tasks.js';
+import { projectHandoffCommands } from './commands/project-handoff.js';
 import { askCommands } from './commands/asks.js';
 import { projectInstructionCommands } from './commands/project-instructions.js';
 import { computerKeyCommands } from './commands/computer-keys.js';
@@ -163,6 +164,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...projectTaskCommands,
         ...askCommands,
         ...projectInstructionCommands,
+        ...projectHandoffCommands,
         ...connectionCommands,
         ...subscriptionCommands,
     ];
