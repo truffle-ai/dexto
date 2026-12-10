@@ -2,11 +2,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { dextoAccounts } from '@dexto/agent-management';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const unusedSignIn = async (): Promise<never> => {
@@ -46,7 +47,11 @@ const page = {
 };
 
 /** A reply the fake MCP sends: a tool's structured result, or a JSON-RPC refusal. */
-type Reply = { value: unknown } | { error: { code: number; message: string; data?: unknown } };
+type Reply =
+    | { value: unknown }
+    | { error: { code: number; message: string; data?: unknown } }
+    | { http: { status: number; code: string; details: unknown } }
+    | { oauth: { error: string; errorDescription: string } };
 
 describe('dexto messages over the Dexto MCP', () => {
     let dir: string;
@@ -54,6 +59,7 @@ describe('dexto messages over the Dexto MCP', () => {
     let stderr: string;
     let calls: { name: string; arguments: Record<string, unknown> }[];
     let replies: Reply[];
+    let lastHttpResponse: Response | null;
     let terminal: boolean;
     let stdin: string;
     let host: CloudHost;
@@ -90,6 +96,7 @@ describe('dexto messages over the Dexto MCP', () => {
         stdin = '';
         calls = [];
         replies = [];
+        lastHttpResponse = null;
         await signIn(['messages:read']);
         const runtime: CloudRuntime = {
             color: false,
@@ -102,6 +109,29 @@ describe('dexto messages over the Dexto MCP', () => {
                 const message = await request.json();
                 calls.push(message.params);
                 const reply = replies.shift();
+                if (reply !== undefined && 'oauth' in reply) {
+                    lastHttpResponse = Response.json(
+                        {
+                            error: reply.oauth.error,
+                            error_description: reply.oauth.errorDescription,
+                        },
+                        { status: 401 }
+                    );
+                    return lastHttpResponse;
+                }
+                if (reply !== undefined && 'http' in reply) {
+                    lastHttpResponse = Response.json(
+                        {
+                            error: {
+                                code: reply.http.code,
+                                message: 'The send failed.',
+                                details: reply.http.details,
+                            },
+                        },
+                        { status: reply.http.status }
+                    );
+                    return lastHttpResponse;
+                }
                 if (reply === undefined) throw new Error('Unexpected MCP call');
                 return Response.json(
                     'error' in reply
@@ -162,10 +192,10 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(await cli('messages', 'list'), stderr).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_direct_conversations_list', arguments: {} }]);
         expect(output()).toEqual({
-            data: [conversation],
+            data: [jsonKeys(conversation)],
             has_more: true,
             next_after: 'cursor-2',
-            untrustedContent: true,
+            untrusted_content: true,
         });
     });
 
@@ -185,10 +215,10 @@ describe('dexto messages over the Dexto MCP', () => {
             arguments: { cursor: 'cursor-2', limit: 2 },
         });
         expect(output()).toEqual({
-            data: [conversation],
+            data: [jsonKeys(conversation)],
             has_more: false,
             next_after: null,
-            untrustedContent: true,
+            untrusted_content: true,
         });
     });
 
@@ -204,7 +234,7 @@ describe('dexto messages over the Dexto MCP', () => {
             data: [],
             has_more: false,
             next_after: null,
-            untrustedContent: true,
+            untrusted_content: true,
         });
     });
 
@@ -262,7 +292,7 @@ describe('dexto messages over the Dexto MCP', () => {
                 },
             },
         ]);
-        expect(output()).toEqual(page);
+        expect(output()).toEqual(jsonKeys(page));
     });
 
     it('shows the thread root before replies for people', async () => {
@@ -303,7 +333,7 @@ describe('dexto messages over the Dexto MCP', () => {
         replies = [{ value: result }];
 
         expect(await cli('messages', 'read', CONVERSATION_ID, '--thread', ROOT_ID)).toBe(0);
-        expect(output()).toEqual(result);
+        expect(output()).toEqual(jsonKeys(result));
         expect(stderr).toContain('may be truncated');
         expect(stderr).toContain('without --thread');
     });
@@ -431,9 +461,9 @@ describe('dexto messages over the Dexto MCP', () => {
         });
         expect(output()).toEqual({
             accepted: true,
-            conversationId: CONVERSATION_ID,
-            messageId: 'm1',
-            requestKey,
+            conversation_id: CONVERSATION_ID,
+            message_id: 'm1',
+            request_key: requestKey,
         });
         expect(stderr).toBe('');
     });
@@ -570,8 +600,8 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(await cli('messages', 'send', CONVERSATION_ID, 'Hi', '--yes')).toBe(2);
         const error = JSON.parse(stderr).error;
         expect(error.message).toContain('--request-key');
-        expect(typeof error.details.requestKey).toBe('string');
-        expect(error.fix).toContain(error.details.requestKey);
+        expect(typeof error.details.request_key).toBe('string');
+        expect(error.fix).toContain(error.details.request_key);
         expect(calls).toEqual([]);
     });
 
@@ -759,7 +789,7 @@ describe('dexto messages over the Dexto MCP', () => {
         stdout = '';
         expect(await cli(...send), stderr).toBe(0);
         expect(calls.map((call) => call.arguments.requestKey)).toEqual(['k1', 'k1']);
-        expect(output().messageId).toBe('m1');
+        expect(output().message_id).toBe('m1');
     });
 
     it('sends stdin for -, and shows the call without sending on --dry-run', async () => {
@@ -769,10 +799,403 @@ describe('dexto messages over the Dexto MCP', () => {
         ).toBe(0);
         expect(calls).toEqual([]);
         expect(output()).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_direct_message_send',
             arguments: { conversationId: CONVERSATION_ID, text: 'From a pipe\n', requestKey: 'k2' },
         });
+    });
+
+    it.each([
+        { stall: 'request', status: 0, exit: 1, code: 'failed' },
+        { stall: 'ignored abort', status: 0, exit: 1, code: 'failed' },
+        { stall: 'body', status: 400, exit: 2, code: 'invalid_input' },
+        { stall: 'body', status: 401, exit: 3, code: 'needs_sign_in' },
+        { stall: 'body', status: 403, exit: 3, code: 'needs_permission' },
+        { stall: 'body', status: 404, exit: 5, code: 'not_found' },
+        { stall: 'body', status: 503, exit: 1, code: 'failed' },
+    ] as const)(
+        'bounds a stalled MCP $stall $status for a JSON send and keeps the request key',
+        async ({ stall, status, exit, code }) => {
+            await signIn(['messages:write']);
+            vi.useFakeTimers();
+            const originalFetch = host.runtime.fetch;
+            let started = () => {};
+            let release = () => {};
+            let aborted = false;
+            let requests = 0;
+            const entered = new Promise<void>((resolve) => {
+                started = resolve;
+            });
+            host = {
+                ...host,
+                runtime: {
+                    ...host.runtime,
+                    fetch: async (input, init) => {
+                        const request = new globalThis.Request(input, init);
+                        if (request.url !== MCP) return await originalFetch(input, init);
+                        requests += 1;
+                        request.signal.addEventListener(
+                            'abort',
+                            () => {
+                                aborted = true;
+                            },
+                            { once: true }
+                        );
+                        if (stall !== 'body') {
+                            return await new Promise<Response>((_resolve, reject) => {
+                                release = () => reject(new Error('test cleanup'));
+                                if (stall === 'request')
+                                    request.signal.addEventListener('abort', release, {
+                                        once: true,
+                                    });
+                                started();
+                            });
+                        }
+                        const body = new globalThis.ReadableStream({
+                            start(controller) {
+                                release = () => controller.error(new Error('test cleanup'));
+                                request.signal.addEventListener('abort', release, { once: true });
+                                started();
+                            },
+                        });
+                        return new Response(body, { status });
+                    },
+                },
+            };
+            const pending = cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'hello',
+                '--yes',
+                '--request-key',
+                'retry-key'
+            );
+            try {
+                await entered;
+                await vi.advanceTimersByTimeAsync(30_001);
+                expect(aborted).toBe(true);
+                expect(await pending).toBe(exit);
+                expect(JSON.parse(stderr).error).toMatchObject({
+                    code,
+                    message: expect.stringContaining(status === 401 ? 'sign-in' : 'timed out'),
+                    ...(status >= 400 && status !== 401 ? { api_code: `http_${status}` } : {}),
+                    details: { request_key: 'retry-key' },
+                });
+                expect(requests).toBe(1);
+            } finally {
+                if (!aborted || stall === 'ignored abort') release();
+                await pending;
+                vi.useRealTimers();
+            }
+        }
+    );
+
+    it.each(['list', 'read'] as const)(
+        'bounds a stalled MCP request for messages %s',
+        async (command) => {
+            await signIn(['messages:read']);
+            vi.useFakeTimers();
+            const originalFetch = host.runtime.fetch;
+            let started = () => {};
+            let release = () => {};
+            let aborted = false;
+            let requests = 0;
+            const entered = new Promise<void>((resolve) => {
+                started = resolve;
+            });
+            host = {
+                ...host,
+                runtime: {
+                    ...host.runtime,
+                    fetch: async (input, init) => {
+                        const request = new globalThis.Request(input, init);
+                        if (request.url !== MCP) return await originalFetch(input, init);
+                        requests += 1;
+                        return await new Promise<Response>((_resolve, reject) => {
+                            release = () => reject(new Error('test cleanup'));
+                            request.signal.addEventListener(
+                                'abort',
+                                () => {
+                                    aborted = true;
+                                    release();
+                                },
+                                { once: true }
+                            );
+                            started();
+                        });
+                    },
+                },
+            };
+            const pending =
+                command === 'list'
+                    ? cli('messages', 'list')
+                    : cli('messages', 'read', CONVERSATION_ID);
+            try {
+                await entered;
+                await vi.advanceTimersByTimeAsync(30_001);
+                expect(aborted).toBe(true);
+                expect(await pending).toBe(1);
+                expect(JSON.parse(stderr).error.code).toBe('failed');
+                expect(requests).toBe(1);
+            } finally {
+                if (!aborted) release();
+                await pending;
+                vi.useRealTimers();
+            }
+        }
+    );
+
+    it('does not send after connection resolution finishes past the deadline', async () => {
+        await signIn(['messages:write']);
+        vi.useFakeTimers();
+        const originalConnection = host.resolveConnection;
+        const originalFetch = host.runtime.fetch;
+        let resolutions = 0;
+        let requests = 0;
+        let started = () => {};
+        let release = () => {};
+        const entered = new Promise<void>((resolve) => {
+            started = resolve;
+        });
+        const blocked = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        host = {
+            ...host,
+            resolveConnection: async (overrides) => {
+                const resolved = await originalConnection(overrides);
+                resolutions += 1;
+                if (resolutions === 3) {
+                    started();
+                    await blocked;
+                }
+                return resolved;
+            },
+            runtime: {
+                ...host.runtime,
+                fetch: async (input, init) => {
+                    if (new globalThis.Request(input, init).url === MCP) requests += 1;
+                    return await originalFetch(input, init);
+                },
+            },
+        };
+        const pending = cli(
+            'messages',
+            'send',
+            CONVERSATION_ID,
+            'hello',
+            '--yes',
+            '--request-key',
+            'retry-key'
+        );
+        try {
+            await entered;
+            await vi.advanceTimersByTimeAsync(30_001);
+            expect(await pending).toBe(1);
+            release();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(requests).toBe(0);
+            expect(JSON.parse(stderr).error.details.request_key).toBe('retry-key');
+        } finally {
+            release();
+            await pending;
+            vi.useRealTimers();
+        }
+    });
+
+    it('forwards interruption to a stalled send without retrying it', async () => {
+        await signIn(['messages:write']);
+        const controller = new AbortController();
+        const originalFetch = host.runtime.fetch;
+        let started = () => {};
+        let release = () => {};
+        let aborted = false;
+        let requests = 0;
+        const entered = new Promise<void>((resolve) => {
+            started = resolve;
+        });
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                signal: controller.signal,
+                fetch: async (input, init) => {
+                    const request = new globalThis.Request(input, init);
+                    if (request.url !== MCP) return await originalFetch(input, init);
+                    requests += 1;
+                    request.signal.addEventListener(
+                        'abort',
+                        () => {
+                            aborted = true;
+                        },
+                        { once: true }
+                    );
+                    return await new Promise<Response>((_resolve, reject) => {
+                        release = () => reject(new Error('test cleanup'));
+                        started();
+                    });
+                },
+            },
+        };
+        const pending = cli(
+            'messages',
+            'send',
+            CONVERSATION_ID,
+            'hello',
+            '--yes',
+            '--request-key',
+            'retry-key'
+        );
+        try {
+            await entered;
+            controller.abort(new Error('interrupted'));
+            expect(await pending).toBe(1);
+            expect(aborted).toBe(true);
+            expect(JSON.parse(stderr).error.details.request_key).toBe('retry-key');
+            expect(requests).toBe(1);
+        } finally {
+            release();
+            await pending;
+        }
+    });
+
+    it('preserves the HTTP failure classification and request key for a JSON send', async () => {
+        await signIn(['messages:write']);
+        replies = [
+            { http: { status: 404, code: 'conversation_missing', details: { kind: 'gone' } } },
+        ];
+        expect(
+            await cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'hello',
+                '--yes',
+                '--request-key',
+                'retry-key'
+            )
+        ).toBe(5);
+        expect(JSON.parse(stderr).error).toMatchObject({
+            code: 'not_found',
+            api_code: 'conversation_missing',
+            details: { request_key: 'retry-key', cause: { kind: 'gone' } },
+        });
+    });
+
+    it.each([
+        { status: 400, apiCode: 'bad_request', code: 'invalid_input', exit: 2 },
+        { status: 403, apiCode: 'forbidden', code: 'needs_permission', exit: 3 },
+        { status: 403, apiCode: 'feature_flag_denied', code: 'not_available', exit: 3 },
+        { status: 503, apiCode: 'unavailable', code: 'failed', exit: 1 },
+    ])(
+        'retains the HTTP $status error contract for JSON sends',
+        async ({ status, apiCode, code, exit }) => {
+            await signIn(['messages:write']);
+            replies = [{ http: { status, code: apiCode, details: { reason: 'example' } } }];
+            expect(
+                await cli(
+                    'messages',
+                    'send',
+                    CONVERSATION_ID,
+                    'hello',
+                    '--yes',
+                    '--request-key',
+                    'retry-key'
+                )
+            ).toBe(exit);
+            expect(JSON.parse(stderr).error).toMatchObject({
+                code,
+                api_code: apiCode,
+                details: { request_key: 'retry-key', cause: { reason: 'example' } },
+            });
+        }
+    );
+
+    it('keeps the sign-in instruction and request key when the MCP returns HTTP 401', async () => {
+        await signIn(['messages:write']);
+        replies = [{ http: { status: 401, code: 'unauthorized', details: { reason: 'expired' } } }];
+        expect(
+            await cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'hello',
+                '--yes',
+                '--request-key',
+                'retry-key'
+            )
+        ).toBe(3);
+        expect(JSON.parse(stderr).error).toMatchObject({
+            code: 'needs_sign_in',
+            api_code: 'unauthorized',
+            details: { request_key: 'retry-key', cause: { reason: 'expired' } },
+        });
+        expect(JSON.parse(stderr).error.fix).toContain('login');
+        expect(lastHttpResponse?.bodyUsed).toBe(true);
+    });
+
+    it.each([
+        { error: 'invalid_token', description: 'The access grant has expired.' },
+        { error: 'authorization_required', description: 'The workspace requires authorization.' },
+    ])(
+        'preserves the OAuth 401 $error and description for JSON sends',
+        async ({ error, description }) => {
+            await signIn(['messages:write']);
+            replies = [{ oauth: { error, errorDescription: description } }];
+            expect(
+                await cli(
+                    'messages',
+                    'send',
+                    CONVERSATION_ID,
+                    'hello',
+                    '--yes',
+                    '--request-key',
+                    'retry-key'
+                )
+            ).toBe(3);
+            expect(JSON.parse(stderr).error).toMatchObject({
+                code: 'needs_sign_in',
+                api_code: error,
+                details: { request_key: 'retry-key', cause: { error_description: description } },
+            });
+            expect(JSON.parse(stderr).error.fix).toContain('login');
+        }
+    );
+
+    it('leaves a read command’s HTTP 401 output unchanged', async () => {
+        replies = [{ http: { status: 401, code: 'unauthorized', details: { reason: 'expired' } } }];
+        expect(await cli('messages', 'list')).toBe(3);
+        expect(JSON.parse(stderr).error).toEqual({
+            code: 'needs_sign_in',
+            message: "Your sign-in can't reach the workspace. Sign in again to grant it.",
+            fix: expect.any(String),
+        });
+        expect(lastHttpResponse?.bodyUsed).toBe(false);
+    });
+
+    it('keeps the scoped sign-in instruction, response details, and key on HTTP 403', async () => {
+        await signIn(['messages:write']);
+        replies = [
+            { http: { status: 403, code: 'missing_scope', details: { scope: 'messages:write' } } },
+        ];
+        expect(
+            await cli(
+                'messages',
+                'send',
+                CONVERSATION_ID,
+                'hello',
+                '--yes',
+                '--request-key',
+                'retry-key'
+            )
+        ).toBe(3);
+        expect(JSON.parse(stderr).error).toMatchObject({
+            code: 'needs_permission',
+            api_code: 'missing_scope',
+            details: { request_key: 'retry-key', cause: { scope: 'messages:write' } },
+        });
+        expect(JSON.parse(stderr).error.fix).toContain('messages:write');
     });
 
     it('reports a blocked or left conversation as Dexto refuses it', async () => {
@@ -801,7 +1224,7 @@ describe('dexto messages over the Dexto MCP', () => {
         expect(JSON.parse(stderr).error).toMatchObject({
             code: 'failed',
             message: 'You cannot message this person.',
-            details: { requestKey: calls[0]?.arguments.requestKey },
+            details: { request_key: calls[0]?.arguments.requestKey },
         });
     });
 

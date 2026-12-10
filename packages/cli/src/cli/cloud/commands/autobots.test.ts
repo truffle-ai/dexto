@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const AUTOBOT_ID = '6b1f3c2e-4a5d-4e8f-9a0b-1c2d3e4f5a6b';
@@ -131,7 +132,7 @@ describe('AutoBots over the Dexto MCP', () => {
         replies = [{ autobots: [autobot] }];
         expect(await cli('autobots', 'list'), stderr).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_autobots_list', arguments: {} }]);
-        expect(output()).toEqual({ data: [autobot] });
+        expect(output()).toEqual({ data: [jsonKeys(autobot)], has_more: false, next_after: null });
     });
 
     it('checks the sign-in permission before calling the server', async () => {
@@ -153,7 +154,7 @@ describe('AutoBots over the Dexto MCP', () => {
             },
         ];
         expect(await cli('autobots', 'get', AUTOBOT_ID), stderr).toBe(0);
-        expect(output()).toEqual({ autobot });
+        expect(output()).toEqual({ autobot: jsonKeys(autobot) });
         expect(await cli('autobots', 'get', AUTOBOT_ID)).toBe(5);
         expect(stderr).toContain('dexto autobots list');
         expect(calls.map((call) => call.arguments)).toEqual([
