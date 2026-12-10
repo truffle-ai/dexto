@@ -11,6 +11,7 @@ import {
     DRY_RUN_OPTION,
     flag,
     listOption,
+    projectArgument,
     readJsonBody,
     requiredOption,
     showDryRun,
@@ -109,7 +110,7 @@ const list: Command = {
         schema: z.toJSONSchema(z.object({ data: z.array(TaskSchema) })),
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         await requireLoginScopes(context, ['projects:read']);
         const { tasks } = parsed(
             z.object({ tasks: z.array(TaskSchema) }).passthrough(),
@@ -138,7 +139,7 @@ const get: Command = {
         schema: z.toJSONSchema(TaskDetailSchema),
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const task = taskId(argument(input, 1, 'task'));
         await requireLoginScopes(context, ['projects:read']);
         context.output.record(
@@ -201,7 +202,7 @@ const ask: Command = {
         'dry-run': { type: 'boolean', description: 'Show the call without filing the ask.' },
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const task = taskId(argument(input, 1, 'task'));
         const question = requiredOption(input, 'question');
         const options = listOption(input, 'option');
@@ -309,7 +310,7 @@ const requestService: Command = {
         ...DRY_RUN_OPTION,
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const task = taskId(argument(input, 1, 'task'));
         const serviceId = requiredOption(input, 'service');
         const installId = requiredOption(input, 'install');
@@ -355,7 +356,7 @@ const serviceResult: Command = {
         schema: z.toJSONSchema(ServiceOutcomeSchema),
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const task = taskId(argument(input, 1, 'task'));
         const id = requestId(argument(input, 2, 'request_id'));
         await requireLoginScopes(context, ['projects:read', 'apps:read']);
@@ -402,7 +403,7 @@ const file: Command = {
         ...DRY_RUN_OPTION,
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const externalRef = requiredOption(input, 'ref');
         const title = requiredOption(input, 'title');
         const description = stringOption(input, 'description');
@@ -449,7 +450,7 @@ const close: Command = {
         ...DRY_RUN_OPTION,
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const task = taskId(argument(input, 1, 'task'));
         const reason = requiredOption(input, 'reason');
         const args = { project, task, reason };

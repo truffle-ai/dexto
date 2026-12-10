@@ -179,7 +179,6 @@ const list: Command = {
         const result = AccountList.parse(
             await queryWorkspaceTool(context, 'dexto_subscriptions_list', {})
         );
-        if (context.output.json) return writeResult(context, result, '');
         context.output.list({ data: result.accounts }, [
             { header: 'id', value: (account) => account.id },
             { header: 'product', value: (account) => account.product },

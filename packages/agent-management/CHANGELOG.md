@@ -1,5 +1,19 @@
 # @dexto/agent-management
 
+## 1.24.0
+
+### Minor Changes
+
+- 272efb7: Add `dexto workspace gigs` commands to search and read Dexto Gigs: search, get, posted, proposals, bids, match and thread. They need `gigs:read`, which `dexto login` now asks for.
+
+### Patch Changes
+
+- 9400b4e: `dexto login` now asks for every read permission the CLI's own commands need, including ones Dexto Cloud does not advertise, such as `artifacts:read`. After a fresh sign-in, `dexto artifacts list` and the other read-only commands work without `--scope`.
+    - @dexto/core@1.24.0
+    - @dexto/llm@1.24.0
+    - @dexto/agent-config@1.24.0
+    - @dexto/tools-builtins@1.24.0
+
 ## 1.23.0
 
 ### Minor Changes
