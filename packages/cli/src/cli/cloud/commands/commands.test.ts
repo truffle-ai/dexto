@@ -9,6 +9,7 @@ import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
 import type { SignInContext } from '../../commands/auth/sign-in-commands.js';
+import { jsonKeys } from '../output.js';
 
 const unusedSignIn = async (): Promise<never> => {
     throw new Error('These tests sign in with a key or a saved login.');
@@ -95,8 +96,16 @@ describe('cloud secrets, web and data-deletions', () => {
             JSON.stringify({ slug: 'example', agent: { name: 'Example', instructions: 'Help.' } })
         );
         const id = '982c01ec-b549-413f-b5e2-3b9ddc4fa4f8';
-        reply = (url) =>
-            Response.json(
+        reply = (url) => {
+            if (new URL(url).searchParams.get('slug') === 'example') {
+                return Response.json({
+                    object: 'list',
+                    data: [],
+                    has_more: false,
+                    next_after: null,
+                });
+            }
+            return Response.json(
                 url.endsWith('/v1/projects')
                     ? {
                           object: 'list',
@@ -119,6 +128,7 @@ describe('cloud secrets, web and data-deletions', () => {
                           tools: [],
                       }
             );
+        };
         expect(await runCloud(host, ['cloud', 'deploy', folder, '--json']), stderr).toBe(0);
         expect(
             requests.map(({ method, url, headers }) => [
@@ -128,6 +138,7 @@ describe('cloud secrets, web and data-deletions', () => {
             ])
         ).toEqual([
             ['GET', '/v1/projects', null],
+            ['GET', '/v1/agents', null],
             ['POST', '/v1/agents', null],
         ]);
     });
@@ -408,7 +419,7 @@ describe('cloud secrets, web and data-deletions', () => {
             },
         });
         expect(requests[0]?.headers.get('authorization')).toBe('Bearer operator-access');
-        expect(JSON.parse(stdout)).toEqual(granted);
+        expect(JSON.parse(stdout)).toEqual(jsonKeys(granted));
 
         // A JSON write without a retry key is a usage error, before any call.
         stderr = '';
@@ -481,16 +492,39 @@ describe('cloud secrets, web and data-deletions', () => {
                 result: {
                     content: [],
                     structuredContent: {
-                        hasMore: false,
+                        hasMore: true,
+                        nextCursor: 'c2',
+                        totals: { channels: 0, people: 7 },
                         users: [{ email: 'test@example.com', id: 'user-1', name: 'Test' }],
                     },
                 },
             });
+        stdout = '';
         expect(
-            await runCloud(host, ['admin', 'users', 'find', 'test', '--limit', '5', '--json'])
+            await runCloud(host, [
+                'admin',
+                'users',
+                'find',
+                'test',
+                '--limit',
+                '5',
+                '--after',
+                'c1',
+                '--json',
+            ])
         ).toBe(0);
         expect(requests[2]?.body).toMatchObject({
-            params: { name: 'users_list', arguments: { limit: 5, owners: 'people', q: 'test' } },
+            params: {
+                name: 'users_list',
+                arguments: { cursor: 'c1', limit: 5, owners: 'people', q: 'test' },
+            },
+        });
+        // The tool's own paging becomes the list's: more pages stay visible, under the list's names.
+        expect(JSON.parse(stdout)).toEqual({
+            data: [{ email: 'test@example.com', id: 'user-1', name: 'Test' }],
+            has_more: true,
+            next_after: 'c2',
+            totals: { channels: 0, people: 7 },
         });
         // Arguments the tool rejects are a usage error, not a failure.
         stderr = '';
@@ -726,7 +760,7 @@ describe('cloud secrets, web and data-deletions', () => {
             ])
         ).toBe(0);
         expect(requests).toHaveLength(0);
-        expect(JSON.parse(stdout)).toMatchObject({ dryRun: true, title: 'Report', kind: 'plan' });
+        expect(JSON.parse(stdout)).toMatchObject({ dry_run: true, title: 'Report', kind: 'plan' });
     });
 
     it('rejects oversized Artifact HTML during dry run', async () => {
@@ -958,6 +992,13 @@ describe('cloud secrets, web and data-deletions', () => {
             expect(JSON.parse(stdout).data.map((model: { id: string }) => model.id)).toEqual([
                 'fal/flux',
             ]);
+        });
+
+        it('fails an unknown model as not found, exit 5', async () => {
+            expect(
+                await runCloud(host, ['cloud', 'models', 'get', 'no/such-model', '--json'])
+            ).toBe(5);
+            expect(JSON.parse(stderr).error.code).toBe('not_found');
         });
 
         it('runs a text model with a system prompt and prints its reply', async () => {

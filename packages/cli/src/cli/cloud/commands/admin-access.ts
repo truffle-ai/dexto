@@ -181,7 +181,13 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
         examples: ['dexto admin access list project_overview_stack --json'],
         jsonOutput: {
             description: "Every feature's policy and counts; grants and blocks of the one named.",
-            schema: z.toJSONSchema(z.object({ features: z.array(z.unknown()) })),
+            schema: z.toJSONSchema(
+                z.object({
+                    data: z.array(z.unknown()),
+                    has_more: z.literal(false),
+                    next_after: z.null(),
+                })
+            ),
         },
         async run(context, input) {
             const result = z.object({ features: z.array(z.unknown()) }).parse(
@@ -189,7 +195,10 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
                     feature: argument(input, 0, 'feature'),
                 })
             );
-            context.output.result(result, JSON.stringify(result, null, 2));
+            context.output.result(
+                { data: result.features, has_more: false, next_after: null },
+                JSON.stringify(result, null, 2)
+            );
         },
     };
     const get: Command = {
@@ -271,17 +280,34 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
         arguments: '<query>',
         summary: 'Find people by name, email or organization, with their sign-up and activity.',
         options: {
+            after: {
+                type: 'string',
+                valueName: 'CURSOR',
+                description: 'Continue from the previous page, with the same query.',
+            },
             limit: { type: 'string', valueName: 'N', description: 'Return up to 100 people.' },
         },
         examples: ['dexto admin users find "$EMAIL" --json'],
         jsonOutput: {
-            description: 'The people found, as the admin MCP users_list returns them.',
-            schema: z.toJSONSchema(z.object({ users: z.array(z.unknown()) }).passthrough()),
+            description:
+                'A page of the people found, as the admin MCP users_list returns them; `since` and `totals` stay beside it.',
+            schema: z.toJSONSchema(
+                z
+                    .object({
+                        data: z.array(z.unknown()),
+                        has_more: z.boolean(),
+                        next_after: z.string().nullable(),
+                    })
+                    .passthrough()
+            ),
         },
         async run(context, input) {
+            const after = stringOption(input, 'after');
             const limit = boundedOption(input, 'limit', 1, 100);
             const result = z
                 .object({
+                    hasMore: z.boolean(),
+                    nextCursor: z.string().nullable(),
                     users: z.array(
                         z
                             .object({
@@ -297,16 +323,18 @@ export function adminAccessCommands(dir: string, signIn: SignInFor): readonly Co
                     await callAdminTool(dir, signIn, context, 'admin:analytics', 'users_list', {
                         owners: 'people',
                         q: argument(input, 0, 'query'),
+                        ...(after === undefined ? {} : { cursor: after }),
                         ...(limit === undefined ? {} : { limit }),
                     })
                 );
-            context.output.result(
-                result,
-                result.users.length === 0
-                    ? 'No one found.'
-                    : result.users
-                          .map((user) => `${user.id}  ${user.email ?? ''}  ${user.name ?? ''}`)
-                          .join('\n')
+            const { hasMore, nextCursor, users, ...facts } = result;
+            context.output.list(
+                { ...facts, data: users, has_more: hasMore, next_after: nextCursor },
+                [
+                    { header: 'id', value: (user) => user.id },
+                    { header: 'email', value: (user) => user.email ?? '' },
+                    { header: 'name', value: (user) => user.name ?? '' },
+                ]
             );
         },
     };

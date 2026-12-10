@@ -137,6 +137,48 @@ export function argument(input: CommandInput, index: number, name: string): stri
     return value;
 }
 
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/**
+ * An id argument that is a UUID, such as a chat's, a run's or a Site's. One that can't be an id
+ * fails as invalid input before anything is sent, so only a well-formed id can be not found.
+ */
+export function uuidArgument(input: CommandInput, index: number, name: string): string {
+    const value = argument(input, index, name);
+    if (!UUID.test(value))
+        throw new CommandFailure('invalid_input', `${value} isn't a valid <${name}>.`, null);
+    return value;
+}
+
+/**
+ * A `<chat_id>`: a chat's id, or a link to it or its Project that Dexto reads as given. Anything
+ * else fails as invalid input before anything is sent.
+ */
+export function chatArgument(input: CommandInput, index: number): string {
+    const value = argument(input, index, 'chat_id');
+    if (!UUID.test(value) && !URL.canParse(value))
+        throw new CommandFailure('invalid_input', `${value} isn't a chat's id or link.`, null);
+    return value;
+}
+
+const PROJECT_PATH = /\/desktop\/apps\/chat\/projects\/([^/?#]+)\/?(?:[?#].*)?$/u;
+
+/** The Project's id, from its id or its page's link, for tools that take only the id. */
+export function projectId(project: string): string {
+    const trimmed = project.trim();
+    const id = UUID.test(trimmed) ? trimmed : PROJECT_PATH.exec(trimmed)?.[1];
+    if (id === undefined || !UUID.test(id))
+        throw new CommandFailure('invalid_input', `${project} isn't a Project's id or link.`, null);
+    return id.toLowerCase();
+}
+
+/** The `<project>` argument as given, id or link, once it is checked to be one. */
+export function projectArgument(input: CommandInput): string {
+    const project = argument(input, 0, 'project');
+    projectId(project);
+    return project;
+}
+
 /** `--limit` and `--after`, which every list takes. */
 export const PAGE_OPTIONS = {
     after: {

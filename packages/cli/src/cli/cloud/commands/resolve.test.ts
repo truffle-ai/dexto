@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const unusedSignIn = async (): Promise<never> => {
@@ -131,7 +132,7 @@ describe('dexto resolve over the Dexto MCP', () => {
         replies = [{ value }];
         expect(await cli('resolve', 'billing', '--yes'), stderr).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_resolve', arguments: { address: 'billing' } }]);
-        expect(output()).toEqual(value);
+        expect(output()).toEqual(jsonKeys(value));
     });
 
     it('names the item and its link at a terminal', async () => {
@@ -163,7 +164,7 @@ describe('dexto resolve over the Dexto MCP', () => {
         expect(calls).toEqual([
             { name: 'dexto_resolve', arguments: { address: 'truffle', cursor: 'c1', limit: 1 } },
         ]);
-        expect(output()).toEqual(page);
+        expect(output()).toEqual(jsonKeys(page));
     });
 
     it('says how to read the next directory page at a terminal', async () => {

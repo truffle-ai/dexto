@@ -1,5 +1,36 @@
 # dexto
 
+## 2.18.0
+
+### Minor Changes
+
+- 95fc4bf: `dexto chat delete` deletes one of your own cloud chats, the same way `dexto_chat_delete` does, and takes `--json`, `--profile`, `--yes` and `--dry-run` like the other cloud chat commands. A chat stored on this machine is deleted with `--local`, which also deletes its synced copy. Both ask first; pass `--yes` when not at a terminal.
+- 272efb7: Add `dexto workspace gigs` commands to search and read Dexto Gigs: search, get, posted, proposals, bids, match and thread. They need `gigs:read`, which `dexto login` now asks for.
+
+### Patch Changes
+
+- d48451a: Bound direct-message list, read and send requests. A timed-out send reports its request key and may have completed, so check the conversation before retrying with that key.
+- 8a0eaf7: `dexto chat history` works on cloud chats, takes `--json`, and no longer starts a local agent or syncs Skills for one. `chat history <id>` reads every message of a cloud chat, oldest first. Add `--local` for a chat on this machine, as with `chat list --local`. A chat id the chosen side doesn't have fails with `not_found` (exit 5) and the command for the other side. `chat history` now needs a chat id.
+- 9400b4e: `dexto login` now asks for every read permission the CLI's own commands need, including ones Dexto Cloud does not advertise, such as `artifacts:read`. After a fresh sign-in, `dexto artifacts list` and the other read-only commands work without `--scope`.
+- 5d20e88: Resolve Agent bundle deployments by Cloud project and manifest slug. Local development and CI use the same deployed Agent without sharing a receipt. Older deployments can be adopted from their original checkout or with `--agent-id`.
+- d131e64: `--project` and `DEXTO_CLOUD_PROJECT` are checked against your Cloud projects before a command reaches Dexto. A value that names none of them, such as a Dexto Project id, fails with exit 5, lists your Cloud projects and points Dexto Projects at `--in-project`, instead of being ignored. `whoami` checks it too. A developer key acts in its own project and ignores a named one, as before.
+- 36efe37: A cloud command's help now lists the commands under it. `dexto import --help` names `dexto import list`, and `dexto credits topup --help` names `dexto credits topup status <id>`; the JSON help gains a `commands` list of their `usage` and `summary`.
+- Updated dependencies [272efb7]
+- Updated dependencies [9400b4e]
+- Updated dependencies [ab44add]
+    - @dexto/agent-management@1.24.0
+    - @dexto/cloud-client@1.24.0
+    - @dexto/analytics@1.24.0
+    - @dexto/image-local@1.24.0
+    - @dexto/image-logger-agent@1.24.0
+    - @dexto/tui@1.24.0
+    - @dexto/client-sdk@1.24.0
+    - @dexto/core@1.24.0
+    - @dexto/storage@1.24.0
+    - @dexto/llm@1.24.0
+    - @dexto/agent-config@1.24.0
+    - @dexto/registry@1.24.0
+
 ## 2.17.0
 
 ### Minor Changes

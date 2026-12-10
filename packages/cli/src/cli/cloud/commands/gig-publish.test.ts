@@ -225,8 +225,8 @@ describe('dexto workspace gigs publish', () => {
 
         expect(calls).toEqual([]);
         expect(JSON.parse(stdout)).toMatchObject({
-            dryRun: true,
-            checkedByDexto: false,
+            dry_run: true,
+            checked_by_dexto: false,
             tool: 'dexto_gigs_posting',
             arguments: { action: 'publish_gig', tags: ['web'], title: 'Landing page' },
         });
