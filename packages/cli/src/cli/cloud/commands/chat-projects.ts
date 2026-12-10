@@ -147,6 +147,7 @@ const list: Command = {
 
 const get: Command = {
     path: ['projects', 'get'],
+    examples: ['dexto projects get "$PROJECT" --json'],
     arguments: PROJECT_ARGUMENT,
     summary: 'Show a Project, by id or link: its settings, coordinator and folder.',
     async run(context, input) {
@@ -280,6 +281,7 @@ function createdText(project: z.output<typeof ProjectSchema>): string {
 
 const create: Command = {
     path: ['projects', 'create'],
+    examples: ['dexto projects create "Research" --yes --json'],
     arguments: '<name>',
     summary: 'Create a Project. Its coordinator starts once you send it a message.',
     options: {
@@ -418,6 +420,7 @@ const update: Command = {
 
 const remove: Command = {
     path: ['projects', 'delete'],
+    examples: ['dexto projects delete "$PROJECT" --chats keep --yes --json'],
     arguments: PROJECT_ARGUMENT,
     summary: "Delete a Project, keeping its chats or deleting them with it. It can't be undone.",
     options: {
@@ -456,6 +459,7 @@ const remove: Command = {
 
 const move: Command = {
     path: ['projects', 'move'],
+    examples: ['dexto projects move "$CHAT_ID" "$PROJECT" --yes --json'],
     arguments: '<chat> [project]',
     summary: 'Move a chat into a Project, or with --out take it out of its Project.',
     options: {
@@ -505,6 +509,7 @@ const MODEL_OPTIONS = {
 
 const start: Command = {
     path: ['projects', 'start'],
+    examples: ['dexto projects start "$PROJECT" "Summarize the latest research" --json'],
     arguments: `${PROJECT_ARGUMENT} <brief>`,
     summary:
         "Start a chat in a Project with a brief it can act on alone. The Project's start policy and daily cap apply.",
@@ -574,6 +579,7 @@ const start: Command = {
 
 const run: Command = {
     path: ['projects', 'run'],
+    examples: ['dexto projects run "$PROJECT" "Plan the next steps" --yes --json'],
     arguments: `${PROJECT_ARGUMENT} <message>`,
     summary:
         "Message a Project's coordinator, opening it if needed. It steers the coordinator's current turn unless --follow-up.",
@@ -623,6 +629,7 @@ const RecipeSchema = z
 
 const recipes: Command = {
     path: ['projects', 'recipes'],
+    examples: ['dexto projects recipes --json'],
     summary:
         'List the Loop recipes a Project can install, with their default schedules. Listing installs nothing.',
     async run(context) {
@@ -662,6 +669,7 @@ const InstalledSchema = z
 
 const installRecipe: Command = {
     path: ['projects', 'install-recipe'],
+    examples: ['dexto projects install-recipe "$PROJECT" "$RECIPE_ID" --yes --json'],
     arguments: `${PROJECT_ARGUMENT} <recipe>`,
     summary:
         'Install a Loop recipe in a Project (its id or link), or resume it when paused, keeping its edits. It schedules future runs; nothing runs now.',
