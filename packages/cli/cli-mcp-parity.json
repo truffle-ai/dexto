@@ -697,17 +697,17 @@
         },
         {
             "tool": "dexto_chat_approval_answer",
-            "issue": "DEXTO-3690",
+            "issue": "DEXTO-5432",
             "reason": "The approvals commands follow upstream."
         },
         {
             "tool": "dexto_chat_approvals_list",
-            "issue": "DEXTO-3690",
+            "issue": "DEXTO-5432",
             "reason": "The approvals commands follow upstream."
         },
         {
             "tool": "dexto_contract_verify",
-            "issue": "DEXTO-4086",
+            "issue": "DEXTO-5438",
             "reason": "Cloud slice lands first; a `dexto skills verify` command for contract deliverables follows in truffle-ai/dexto."
         },
         {
@@ -717,7 +717,7 @@
         },
         {
             "tool": "dexto_project_handoff",
-            "issue": "DEXTO-3567",
+            "issue": "DEXTO-5435",
             "reason": "Cloud slice lands first; `dexto projects handoff` follows in truffle-ai/dexto."
         },
         {
@@ -757,7 +757,7 @@
         },
         {
             "tool": "dexto_computer_port_link",
-            "issue": "DEXTO-3103",
+            "issue": "DEXTO-3217",
             "reason": "The computer url command follows upstream."
         },
         {
