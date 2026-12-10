@@ -308,6 +308,13 @@
     "examples": false
   },
   {
+    "command": "asks answer",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "autobots chat",
     "json": true,
     "dryRun": false,

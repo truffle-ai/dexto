@@ -45,6 +45,7 @@
         "artifacts list": ["dexto_artifacts_list"],
         "artifacts open": ["dexto_artifacts_get"],
         "artifacts publish": ["dexto_artifacts_create", "dexto_artifacts_share"],
+        "asks answer": ["dexto_ask_answer"],
         "channels list": ["dexto_channels_list"],
         "channels read": ["dexto_channel_get"],
         "channels send": ["dexto_channel_send"],

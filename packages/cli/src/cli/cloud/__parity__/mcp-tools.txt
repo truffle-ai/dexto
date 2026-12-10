@@ -368,6 +368,16 @@
     {
       "inputSchema": {
         "properties": {
+          "askId": {},
+          "note": {},
+          "picks": {}
+        }
+      },
+      "name": "dexto_ask_answer"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "autobotId": {}
         }
       },
