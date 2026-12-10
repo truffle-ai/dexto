@@ -36,6 +36,7 @@ import { projectTaskCommands } from './commands/project-tasks.js';
 import { askCommands } from './commands/asks.js';
 import { projectInstructionCommands } from './commands/project-instructions.js';
 import { computerKeyCommands } from './commands/computer-keys.js';
+import { computerUrlCommands } from './commands/computer-urls.js';
 import { automationCommands } from './commands/automations.js';
 import { dataDeletionCommands } from './commands/data-deletions.js';
 import { deployCommands } from './commands/deploys.js';
@@ -124,6 +125,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...managedFunctionCommands,
         ...gigPublishCommands,
         ...computerKeyCommands,
+        ...computerUrlCommands,
         ...shareCommands,
         ...driveCommands,
         ...feedbackCommands,

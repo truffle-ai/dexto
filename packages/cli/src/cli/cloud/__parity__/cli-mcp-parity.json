@@ -153,6 +153,9 @@
         "workspace computers keys create": ["dexto_computer_enrollment_key_create"],
         "workspace computers keys list": ["dexto_computer_enrollment_keys_list"],
         "workspace computers keys revoke": ["dexto_computer_enrollment_key_revoke"],
+        "computer url": ["dexto_computer_port_link"],
+        "computer url list": ["dexto_computer_port_link"],
+        "computer url revoke": ["dexto_computer_port_link"],
         "workspace contacts accept": ["dexto_contacts_request_answer"],
         "workspace contacts block": ["dexto_contacts_block"],
         "workspace contacts connect": ["dexto_contacts_connect"],
@@ -753,11 +756,6 @@
             "tool": "dexto_site_visitor_tool_call",
             "issue": "DEXTO-3798",
             "reason": "The Site visitor commands follow upstream: acting on a Site as the person's own visitor."
-        },
-        {
-            "tool": "dexto_computer_port_link",
-            "issue": "DEXTO-3103",
-            "reason": "The computer url command follows upstream."
         },
         {
             "tool": "dexto_cloud_site_file_read",
