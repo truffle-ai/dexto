@@ -39,13 +39,13 @@ const COLUMNS: readonly Column<Hit>[] = [
 const search: Command = {
     arguments: '<query...>',
     options: {
-        limit: {
-            description: 'How many to return (1 to 100, default 20).',
+        after: {
+            description: 'How many results to skip: the next_after of the page before (default 0).',
             type: 'string',
             valueName: 'N',
         },
-        offset: {
-            description: 'How many to skip: the nextOffset of the page before (default 0).',
+        limit: {
+            description: 'How many to return (1 to 100, default 20).',
             type: 'string',
             valueName: 'N',
         },
@@ -55,7 +55,7 @@ const search: Command = {
         'Search the capabilities your account can use: Dexto platform tools, connected MCP servers and managed connections.',
     examples: [
         'dexto capabilities search "deploy a site" --json',
-        'dexto capabilities search github --limit 50 --offset 50 --json',
+        'dexto capabilities search github --limit 50 --after 50 --json',
     ],
     async run(context, input) {
         const query = input.positionals.join(' ').trim();
@@ -64,8 +64,8 @@ const search: Command = {
                 'Say what to search for, such as: dexto capabilities search github.'
             );
         const limit = boundedOption(input, 'limit', 1, 100);
-        const offset = integerOption(input, 'offset');
-        if (offset !== undefined && offset < 0) throw new UsageError('--offset must be 0 or more.');
+        const offset = integerOption(input, 'after');
+        if (offset !== undefined && offset < 0) throw new UsageError('--after must be 0 or more.');
         await requireLoginScopes(context, SCOPES);
         const page = PageSchema.parse(
             await queryWorkspaceTool(context, 'dexto_capabilities_search', {
@@ -74,13 +74,16 @@ const search: Command = {
                 ...(offset === undefined ? {} : { offset }),
             })
         );
-        // JSON keeps the tool's own page; people get a table and where the next page starts.
-        if (context.output.json) return context.output.record(page);
-        context.output.list({ data: page.items }, COLUMNS);
-        if (page.nextOffset !== null)
-            context.output.note(
-                `${page.items.length} of ${page.total}. More results: add --offset ${page.nextOffset}`
-            );
+        // The catalog pages by offset, so the next page's offset is the cursor for --after.
+        context.output.list(
+            {
+                data: page.items,
+                has_more: page.hasMore,
+                next_after: page.nextOffset,
+                total: page.total,
+            },
+            COLUMNS
+        );
     },
 };
 

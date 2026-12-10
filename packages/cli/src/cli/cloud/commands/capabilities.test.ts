@@ -44,21 +44,24 @@ describe('dexto capabilities search', () => {
         ]);
     });
 
-    it('sends the query alone, and prints the whole page as JSON', async () => {
+    it('sends the query alone, and prints the page as a list with its total', async () => {
         const { context, output } = contextWith(['capabilities:read']);
         query.mockResolvedValueOnce(page);
         await run(context, ['deploy', 'a', 'site']);
         expect(query).toHaveBeenCalledWith(context, 'dexto_capabilities_search', {
             query: 'deploy a site',
         });
-        expect(output.record).toHaveBeenCalledWith(page);
-        expect(output.list).not.toHaveBeenCalled();
+        expect(output.list).toHaveBeenCalledWith(
+            { data: [hit], has_more: true, next_after: 11, total: 40 },
+            expect.any(Array)
+        );
+        expect(output.record).not.toHaveBeenCalled();
     });
 
-    it('forwards --limit and --offset as numbers', async () => {
+    it('forwards --limit, and --after as the offset, as numbers', async () => {
         const { context } = contextWith(['capabilities:read']);
         query.mockResolvedValueOnce(page);
-        await run(context, ['github'], { limit: '10', offset: '0' });
+        await run(context, ['github'], { after: '0', limit: '10' });
         expect(query).toHaveBeenCalledWith(context, 'dexto_capabilities_search', {
             limit: 10,
             offset: 0,
@@ -66,25 +69,14 @@ describe('dexto capabilities search', () => {
         });
     });
 
-    it('shows people a table and where the next page starts', async () => {
+    it('prints an empty last page with no next page', async () => {
         const { context, output } = contextWith(['capabilities:read'], false);
-        query.mockResolvedValueOnce(page);
-        await run(context, ['site'], { offset: '10' });
-        expect(output.list).toHaveBeenCalledWith({ data: [hit] }, expect.any(Array));
-        expect(output.note).toHaveBeenCalledWith('1 of 40. More results: add --offset 11');
-    });
-
-    it('returns an empty page as it is, with no next page', async () => {
-        const empty = { hasMore: false, items: [], nextOffset: null, total: 0 };
-        const json = contextWith(['capabilities:read']);
-        query.mockResolvedValueOnce(empty);
-        await run(json.context, ['nothing-matches']);
-        expect(json.output.record).toHaveBeenCalledWith(empty);
-        const table = contextWith(['capabilities:read'], false);
-        query.mockResolvedValueOnce(empty);
-        await run(table.context, ['nothing-matches']);
-        expect(table.output.list).toHaveBeenCalledWith({ data: [] }, expect.any(Array));
-        expect(table.output.note).not.toHaveBeenCalled();
+        query.mockResolvedValueOnce({ hasMore: false, items: [], nextOffset: null, total: 0 });
+        await run(context, ['nothing-matches']);
+        expect(output.list).toHaveBeenCalledWith(
+            { data: [], has_more: false, next_after: null, total: 0 },
+            expect.any(Array)
+        );
     });
 
     it('refuses a missing query or an out-of-range page before any call', async () => {
@@ -92,8 +84,8 @@ describe('dexto capabilities search', () => {
         await expect(run(context, [' '])).rejects.toBeInstanceOf(UsageError);
         await expect(run(context, ['x'], { limit: '0' })).rejects.toThrow('--limit');
         await expect(run(context, ['x'], { limit: '101' })).rejects.toThrow('--limit');
-        await expect(run(context, ['x'], { offset: '-1' })).rejects.toThrow('--offset');
-        await expect(run(context, ['x'], { offset: '1.5' })).rejects.toThrow('--offset');
+        await expect(run(context, ['x'], { after: '-1' })).rejects.toThrow('--after');
+        await expect(run(context, ['x'], { after: '1.5' })).rejects.toThrow('--after');
         expect(query).not.toHaveBeenCalled();
     });
 

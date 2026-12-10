@@ -424,10 +424,10 @@ Page through the capabilities your account can use: Dexto platform tools, tools 
 
 ```bash
 dexto capabilities search "deploy a site" --json
-dexto capabilities search github --limit 50 --offset 50 --json
+dexto capabilities search github --limit 50 --after 50 --json
 ```
 
-This needs `capabilities:read` and searches only what your sign-in can see; it never calls a capability. `--limit` takes 1 to 100 (default 20) and `--offset` skips that many results. JSON returns the catalog's own page `{items, total, hasMore, nextOffset}`; pass `nextOffset` as `--offset` for the next page, which is `null` on the last. Each item names the capability, its paths in `aliases`, its description and whether it can be invoked. To find a command to run for something you want to do, use `dexto find` instead.
+This needs `capabilities:read` and searches only what your sign-in can see; it never calls a capability. `--limit` takes 1 to 100 (default 20) and `--after` skips that many results. JSON is the list shape every command prints, `{data, has_more, next_after}`, with the match count beside it as `total`; pass `next_after` as `--after` for the next page, which is `null` on the last. Each item names the capability, its paths in `aliases`, its description and whether it can be invoked. To find a command to run for something you want to do, use `dexto find` instead.
 
 ## Report a Dexto bug
 
