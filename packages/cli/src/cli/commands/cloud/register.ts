@@ -12,6 +12,8 @@ export const ENGINE_WORDS = {
     import: 'Import local Claude Code and Codex chats',
     connect: 'Sign in to a model subscription or connect a service in Dexto Cloud',
     channels: 'List and read your Dexto channels, and send messages to them',
+    messages: 'List and read your Dexto direct conversations',
+    issues: 'File bugs and requests to the Projects in your organization that take issues, and follow them',
     connections: 'List, inspect and disconnect model subscriptions',
     subscriptions:
         'Your Claude and ChatGPT subscription accounts: list, add, rename, turn on or off, sign in again and remove',
@@ -21,6 +23,8 @@ export const ENGINE_WORDS = {
     accounts: 'List, switch and remove saved sign-ins, one per account and organization',
     models: 'Models Dexto serves on your sign-in',
     notifications: 'List and read your Dexto notifications, and mark them read',
+    asks: 'Answer an ask that waits on you, by its id',
+    gpus: 'Inspect, provision, start, stop and delete your managed GPU sandboxes, and run processes in them',
     marketplace:
         'Find, install and publish Dexto Marketplace listings: AutoBot templates, Dexto Apps and Skills',
     billing: "Show the organization's credit balance and recent spending",
@@ -30,7 +34,10 @@ export const ENGINE_WORDS = {
         'Your Dexto Projects: list and change them, message their coordinators, start their chats',
     workspace: 'Use your Dexto workspace as yourself: its apps and tools, over the Dexto MCP',
     find: 'Find the command for something you want to do in Dexto',
+    resolve: 'Open a Dexto address or link: what it names, as you may reach it',
     docs: "Search Dexto's public documentation and read a page as Markdown",
+    feedback:
+        'Report a Dexto bug as you, with what happened, what you expected and how to reproduce it',
     loops: "List and inspect your account's, agents' and Projects' Loops and their runs",
     publish: 'Publish a file, folder or .zip as a link anyone with it can open',
     profile: 'Show and change your Dexto profile: handle, name, bio and who can see it',

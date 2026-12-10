@@ -26,6 +26,8 @@ export const CLI_LOGIN_SCOPES = [
     'autobots:write',
     'automations:read',
     'automations:write',
+    'capabilities:call',
+    'capabilities:read',
     'chats:sync',
     'cloud:read',
     'cloud:write',
@@ -38,10 +40,14 @@ export const CLI_LOGIN_SCOPES = [
     'contacts:write',
     'drive:read',
     'drive:write',
+    'feedback:write',
     'functions:invoke',
     'functions:read',
     'functions:write',
+    'gigs:read',
     'gigs:write',
+    'gpu:read',
+    'gpu:write',
     'marketplace:read',
     'marketplace:write',
     'messages:read',
@@ -64,11 +70,13 @@ export const CLI_LOGIN_SCOPES = [
 /** A scope the CLI asks for by name. */
 export type CliLoginScope = (typeof CLI_LOGIN_SCOPES)[number];
 
-/** Ask once for Project chats and their output; Loops and direct computer writes are step-ups. */
+/**
+ * Ask once for every read scope the CLI's own commands can require, besides the ones Cloud
+ * advertises (Cloud leaves some, such as drive:read and messages:read, out of `scopes_supported`),
+ * and for Project chats and their output. Loops and direct computer writes are step-ups.
+ */
 const BASE_TASK_SCOPES: readonly CliLoginScope[] = [
-    'cloud:read',
-    'runs:read',
-    'artifacts:read',
+    ...CLI_LOGIN_SCOPES.filter((scope) => scope.endsWith(':read')),
     'sessions:write',
     'projects:write',
 ];

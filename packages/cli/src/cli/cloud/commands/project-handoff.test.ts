@@ -42,6 +42,23 @@ const handedOver = {
     project: { id: PROJECT_ID, name: 'Roadmap' },
 };
 
+/** `handedOver` as the CLI prints it, with snake_case keys. */
+const printedHandoff = {
+    handoff: {
+        brief_file_id: 'brief-1',
+        files_folder_id: 'folder-1',
+        id: 'handoff-1',
+        materials: [
+            { kind: 'file', name: 'notes.md', drive_item_id: 'copy-1' },
+            { kind: 'output', name: 'report.html', not_copied: 'The output was deleted.' },
+            { kind: 'chat', id: CHAT_ID },
+            { kind: 'link', url: 'https://example.com/spec' },
+        ],
+        origin: { kind: 'cli' },
+    },
+    project: { id: PROJECT_ID, name: 'Roadmap' },
+};
+
 describe('projects handoff', () => {
     let dir: string;
     let notes: string;
@@ -194,7 +211,7 @@ describe('projects handoff', () => {
                 { kind: 'link', url: 'https://example.com/spec' },
             ],
         });
-        expect(output()).toEqual(handedOver);
+        expect(output()).toEqual(printedHandoff);
     });
 
     it('reads the brief from a file or stdin and says which materials were not copied', async () => {
@@ -224,7 +241,7 @@ describe('projects handoff', () => {
             stderr
         ).toBe(0);
         expect(output()).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_project_handoff',
             arguments: {
                 project: PROJECT_ID,

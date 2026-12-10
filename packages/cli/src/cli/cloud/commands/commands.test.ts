@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { dextoAccounts } from '@dexto/agent-management';
@@ -9,6 +9,7 @@ import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
 import type { SignInContext } from '../../commands/auth/sign-in-commands.js';
+import { jsonKeys } from '../output.js';
 
 const unusedSignIn = async (): Promise<never> => {
     throw new Error('These tests sign in with a key or a saved login.');
@@ -19,6 +20,7 @@ describe('cloud secrets, web and data-deletions', () => {
     let stdout: string;
     let stderr: string;
     let stdin: string;
+    let environment: Record<string, string | undefined>;
     let bytes: Uint8Array[];
     let requests: { method: string; url: string; body: unknown; headers: globalThis.Headers }[];
     let reply: (url: string) => Response;
@@ -29,12 +31,13 @@ describe('cloud secrets, web and data-deletions', () => {
         stdout = '';
         stderr = '';
         stdin = '';
+        environment = { DEXTO_API_KEY: 'dxt_key' };
         bytes = [];
         requests = [];
         reply = () => Response.json({});
         const runtime: CloudRuntime = {
             color: false,
-            environment: { DEXTO_API_KEY: 'dxt_key' },
+            environment,
             homeDirectory: os.tmpdir(),
             fetch: async (input, init) => {
                 const request = new globalThis.Request(input, init);
@@ -84,6 +87,172 @@ describe('cloud secrets, web and data-deletions', () => {
     afterEach(async () => {
         await rm(path.dirname(dir), { recursive: true, force: true });
     });
+
+    it('deploys an Agent to the developer key’s project even with a default project set', async () => {
+        environment.DEXTO_CLOUD_PROJECT = 'another-project';
+        const folder = path.dirname(dir);
+        await writeFile(
+            path.join(folder, 'dexto.json'),
+            JSON.stringify({ slug: 'example', agent: { name: 'Example', instructions: 'Help.' } })
+        );
+        const id = '982c01ec-b549-413f-b5e2-3b9ddc4fa4f8';
+        reply = (url) => {
+            if (new URL(url).searchParams.get('slug') === 'example') {
+                return Response.json({
+                    object: 'list',
+                    data: [],
+                    has_more: false,
+                    next_after: null,
+                });
+            }
+            return Response.json(
+                url.endsWith('/v1/projects')
+                    ? {
+                          object: 'list',
+                          data: [
+                              {
+                                  object: 'cloud_project',
+                                  id: 'key-project',
+                                  name: 'Key project',
+                                  is_default: true,
+                              },
+                          ],
+                      }
+                    : {
+                          id,
+                          version: 1,
+                          name: 'Example',
+                          instructions: 'Help.',
+                          object: 'agent',
+                          archived_at: null,
+                          tools: [],
+                      }
+            );
+        };
+        expect(await runCloud(host, ['cloud', 'deploy', folder, '--json']), stderr).toBe(0);
+        expect(
+            requests.map(({ method, url, headers }) => [
+                method,
+                new URL(url).pathname,
+                headers.get('dexto-cloud-project'),
+            ])
+        ).toEqual([
+            ['GET', '/v1/projects', null],
+            ['GET', '/v1/agents', null],
+            ['POST', '/v1/agents', null],
+        ]);
+    });
+
+    it('rejects a static Agent bundle Site before making Cloud requests', async () => {
+        const folder = path.dirname(dir);
+        await writeFile(
+            path.join(folder, 'dexto.json'),
+            JSON.stringify({ slug: 'example', agent: { name: 'Example', instructions: 'Help.' } })
+        );
+        await mkdir(path.join(folder, 'site', 'public'), { recursive: true });
+        await writeFile(
+            path.join(folder, 'site', 'dexto.json'),
+            JSON.stringify({ slug: 'example-site', title: 'Example', assets: 'public' })
+        );
+        await writeFile(path.join(folder, 'site', 'public', 'index.html'), '<p>Example</p>');
+        expect(await runCloud(host, ['cloud', 'deploy', folder, '--json'])).toBe(2);
+        expect(JSON.parse(stderr).error.message).toMatch(/worker/);
+        expect(requests).toHaveLength(0);
+    });
+
+    it.each(['sites', 'functions', 'agents'])(
+        'rejects container Applications before the %s packer runs',
+        async (kind) => {
+            const folder = path.dirname(dir);
+            const containerFolder = kind === 'agents' ? path.join(folder, 'site') : folder;
+            if (kind === 'agents') {
+                await mkdir(containerFolder);
+                await writeFile(
+                    path.join(folder, 'dexto.json'),
+                    JSON.stringify({
+                        slug: 'example',
+                        agent: { name: 'Example', instructions: 'Help.' },
+                    })
+                );
+            }
+            await writeFile(
+                path.join(containerFolder, 'dexto.json'),
+                JSON.stringify({ slug: 'example', title: 'Example', container: {} })
+            );
+            await writeFile(path.join(containerFolder, 'Dockerfile'), 'FROM scratch');
+            await writeFile(
+                path.join(containerFolder, 'package.json'),
+                JSON.stringify({
+                    scripts: {
+                        check: `node -e "require('node:fs').writeFileSync('check-ran', '')"`,
+                    },
+                })
+            );
+            for (const flags of [[], ['--dry-run']]) {
+                stderr = '';
+                expect(
+                    await runCloud(host, ['cloud', kind, 'deploy', folder, '--json', ...flags])
+                ).toBe(2);
+                expect(stderr).toContain('use dexto applications deploy');
+                await expect(
+                    readFile(path.join(containerFolder, 'check-ran'))
+                ).rejects.toMatchObject({
+                    code: 'ENOENT',
+                });
+            }
+            expect(requests).toHaveLength(0);
+        }
+    );
+
+    it.each(['Site', 'Function'])(
+        'previews a %s without running the project packer or writing legacy key settings',
+        async (kind) => {
+            const folder = path.dirname(dir);
+            const manifestPath = path.join(folder, 'dexto.json');
+            const isSite = kind === 'Site';
+            const manifest = JSON.stringify({
+                slug: 'example',
+                title: 'Example',
+                ...(isSite ? { assets: 'public' } : {}),
+                function: {
+                    main: 'worker.ts',
+                    ...(isSite ? { routes: ['/api'] } : {}),
+                    dexto: { apiKeyScopes: ['sites:read'] },
+                },
+            });
+            if (isSite) {
+                await mkdir(path.join(folder, 'public'));
+                await writeFile(path.join(folder, 'public', 'index.html'), '<p>Example</p>');
+            }
+            if (isSite) {
+                await writeFile(
+                    path.join(folder, 'package.json'),
+                    JSON.stringify({
+                        scripts: { pack: 'node .dexto/site-tooling/scripts/pack.mjs' },
+                    })
+                );
+            } else {
+                await mkdir(path.join(folder, '.dexto'));
+                await writeFile(path.join(folder, '.dexto/pack.mjs'), '');
+            }
+            const projectPack = vi.spyOn(host.runtime, 'runProcess');
+            await writeFile(manifestPath, manifest);
+            await writeFile(
+                path.join(folder, 'worker.ts'),
+                "export default { fetch: () => new Response('example') };"
+            );
+            expect(
+                await runCloud(host, ['cloud', 'deploy', folder, '--dry-run', '--json']),
+                stderr
+            ).toBe(0);
+            expect(projectPack).not.toHaveBeenCalled();
+            await expect(readdir(path.join(folder, '.dexto', 'build'))).rejects.toMatchObject({
+                code: 'ENOENT',
+            });
+            expect(await readFile(manifestPath, 'utf8')).toBe(manifest);
+            expect(requests).toHaveLength(0);
+        }
+    );
 
     it('uses a separate operator login for dry runs, grants, retries and history', async () => {
         await dextoAccounts.writeLogin(path.join(dir, 'operator'), 'default', {
@@ -250,7 +419,7 @@ describe('cloud secrets, web and data-deletions', () => {
             },
         });
         expect(requests[0]?.headers.get('authorization')).toBe('Bearer operator-access');
-        expect(JSON.parse(stdout)).toEqual(granted);
+        expect(JSON.parse(stdout)).toEqual(jsonKeys(granted));
 
         // A JSON write without a retry key is a usage error, before any call.
         stderr = '';
@@ -323,16 +492,39 @@ describe('cloud secrets, web and data-deletions', () => {
                 result: {
                     content: [],
                     structuredContent: {
-                        hasMore: false,
+                        hasMore: true,
+                        nextCursor: 'c2',
+                        totals: { channels: 0, people: 7 },
                         users: [{ email: 'test@example.com', id: 'user-1', name: 'Test' }],
                     },
                 },
             });
+        stdout = '';
         expect(
-            await runCloud(host, ['admin', 'users', 'find', 'test', '--limit', '5', '--json'])
+            await runCloud(host, [
+                'admin',
+                'users',
+                'find',
+                'test',
+                '--limit',
+                '5',
+                '--after',
+                'c1',
+                '--json',
+            ])
         ).toBe(0);
         expect(requests[2]?.body).toMatchObject({
-            params: { name: 'users_list', arguments: { limit: 5, owners: 'people', q: 'test' } },
+            params: {
+                name: 'users_list',
+                arguments: { cursor: 'c1', limit: 5, owners: 'people', q: 'test' },
+            },
+        });
+        // The tool's own paging becomes the list's: more pages stay visible, under the list's names.
+        expect(JSON.parse(stdout)).toEqual({
+            data: [{ email: 'test@example.com', id: 'user-1', name: 'Test' }],
+            has_more: true,
+            next_after: 'c2',
+            totals: { channels: 0, people: 7 },
         });
         // Arguments the tool rejects are a usage error, not a failure.
         stderr = '';
@@ -568,7 +760,7 @@ describe('cloud secrets, web and data-deletions', () => {
             ])
         ).toBe(0);
         expect(requests).toHaveLength(0);
-        expect(JSON.parse(stdout)).toMatchObject({ dryRun: true, title: 'Report', kind: 'plan' });
+        expect(JSON.parse(stdout)).toMatchObject({ dry_run: true, title: 'Report', kind: 'plan' });
     });
 
     it('rejects oversized Artifact HTML during dry run', async () => {
@@ -800,6 +992,13 @@ describe('cloud secrets, web and data-deletions', () => {
             expect(JSON.parse(stdout).data.map((model: { id: string }) => model.id)).toEqual([
                 'fal/flux',
             ]);
+        });
+
+        it('fails an unknown model as not found, exit 5', async () => {
+            expect(
+                await runCloud(host, ['cloud', 'models', 'get', 'no/such-model', '--json'])
+            ).toBe(5);
+            expect(JSON.parse(stderr).error.code).toBe('not_found');
         });
 
         it('runs a text model with a system prompt and prints its reply', async () => {
@@ -1249,7 +1448,7 @@ describe('cloud secrets, web and data-deletions', () => {
             });
         });
 
-        it('names the packer a project needs beyond static pages', async () => {
+        it('validates a full-stack Site with the bundled packer', async () => {
             const project = path.join(path.dirname(dir), 'with-function');
             await mkdir(path.join(project, 'dist'), { recursive: true });
             await writeFile(
@@ -1264,7 +1463,7 @@ describe('cloud secrets, web and data-deletions', () => {
             await writeFile(path.join(project, 'dist', 'index.html'), '<p>hi</p>');
 
             expect(await runCloud(host, ['cloud', 'sites', 'deploy', project])).toBe(2);
-            expect(stderr).toContain('.dexto/pack.mjs');
+            expect(stderr).toContain('api.ts');
             expect(ran).toHaveLength(0);
             expect(requests).toHaveLength(0);
         });
