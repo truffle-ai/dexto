@@ -88,6 +88,19 @@ describe('cloud secrets, web and data-deletions', () => {
         await rm(path.dirname(dir), { recursive: true, force: true });
     });
 
+    it('provides copyable JSON examples for published Artifact commands', async () => {
+        const commands = host.commands.filter((command) => command.path[0] === 'artifacts');
+        expect(commands.length).toBeGreaterThanOrEqual(3);
+        for (const command of commands) {
+            stdout = '';
+            expect(await runCloud(host, [...command.path, '--help', '--json'])).toBe(0);
+            const help = JSON.parse(stdout) as { examples?: string[] };
+            expect(help.examples, command.path.join(' ')).toEqual(
+                expect.arrayContaining([expect.stringMatching(/^dexto .+ --json$/u)])
+            );
+        }
+    });
+
     it('deploys an Agent to the developer key’s project even with a default project set', async () => {
         environment.DEXTO_CLOUD_PROJECT = 'another-project';
         const folder = path.dirname(dir);
