@@ -2802,6 +2802,19 @@ describe('dexto workspace', () => {
                             if (rpc.method === 'tools/call')
                                 return Response.json({ jsonrpc: '2.0', id: rpc.id, ...answer });
                         }
+                        // --project is checked against the sign-in's Cloud projects first.
+                        if (new URL(request.url).pathname === '/v1/projects')
+                            return Response.json({
+                                object: 'list',
+                                data: [
+                                    {
+                                        object: 'cloud_project',
+                                        id: 'p 2',
+                                        name: 'P 2',
+                                        is_default: false,
+                                    },
+                                ],
+                            });
                         return host.runtime.fetch(request);
                     },
                 },
@@ -2856,7 +2869,7 @@ describe('dexto workspace', () => {
                 fix: undefined,
             },
             {
-                argv: ['chat', 'get', 'nope'],
+                argv: ['chat', 'get', AN_ID],
                 error: {
                     code: -32004,
                     message: 'Dexto session was not found.',
@@ -2898,7 +2911,7 @@ describe('dexto workspace', () => {
                 },
             });
             expect(
-                await runCloud(refusing, ['--project', 'p 2', 'chat', 'get', 'nope', '--json'])
+                await runCloud(refusing, ['--project', 'p 2', 'chat', 'get', AN_ID, '--json'])
             ).toBe(5);
             expect(JSON.parse(stderr).error.fix).toBe("dexto --project 'p 2' chat list");
         });
