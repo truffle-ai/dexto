@@ -674,7 +674,7 @@
         },
         {
             "tool": "dexto_share",
-            "reason": "The organization, person and public link actions have commands, but the public link commands take Drive files only; public links for the other supported kinds still need named coverage."
+            "reason": "The organization, person and public link actions (Drive files and App records) have commands; approve_request and deny_request still need named commands (DEXTO-4426)."
         }
     ],
     "pendingCli": [

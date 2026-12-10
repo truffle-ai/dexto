@@ -814,7 +814,7 @@ describe('sharing over the Dexto MCP', () => {
             await signIn(['drive:read', 'drive:write']);
             replies = [{ result: link }];
             expect(
-                await cli('workspace', 'share', 'public', 'file-1', '--yes', '--json'),
+                await cli('workspace', 'share', 'public', 'drive', 'file-1', '--yes', '--json'),
                 stderr
             ).toBe(0);
             expect(calls).toEqual([
@@ -830,14 +830,17 @@ describe('sharing over the Dexto MCP', () => {
             await signIn(['drive:read', 'drive:write']);
             terminal = true;
             replies = [{ result: { ...link, created: false } }];
-            expect(await cli('workspace', 'share', 'public', 'file-1', '--yes'), stderr).toBe(0);
+            expect(
+                await cli('workspace', 'share', 'public', 'drive', 'file-1', '--yes'),
+                stderr
+            ).toBe(0);
             expect(stdout).toContain('Public link for Roadmap.md: https://app.dexto.ai/p/abc');
             expect(stdout).toContain(`Download: ${link.downloadCommand}`);
         });
 
         it('makes no call without --yes when nobody can be asked', async () => {
             await signIn(['drive:read', 'drive:write']);
-            expect(await cli('workspace', 'share', 'public', 'file-1', '--json')).toBe(4);
+            expect(await cli('workspace', 'share', 'public', 'drive', 'file-1', '--json')).toBe(4);
             const { error } = JSON.parse(stderr);
             expect(error.code).toBe('needs_confirmation');
             expect(error.message).toContain('without signing in');
@@ -846,15 +849,17 @@ describe('sharing over the Dexto MCP', () => {
         });
 
         it('makes no call when the sign-in lacks drive:write', async () => {
-            expect(await cli('workspace', 'share', 'public', 'file-1', '--yes', '--json')).toBe(3);
+            expect(
+                await cli('workspace', 'share', 'public', 'drive', 'file-1', '--yes', '--json')
+            ).toBe(3);
             expect(stderr).toContain('drive:write');
             expect(calls).toEqual([]);
         });
 
         it('shows the call with --dry-run without asking or making it', async () => {
-            expect(await cli('workspace', 'share', 'public', 'file-1', '--dry-run', '--json')).toBe(
-                0
-            );
+            expect(
+                await cli('workspace', 'share', 'public', 'drive', 'file-1', '--dry-run', '--json')
+            ).toBe(0);
             expect(output()).toEqual({
                 dry_run: true,
                 tool: 'dexto_share',
@@ -867,7 +872,15 @@ describe('sharing over the Dexto MCP', () => {
             await signIn(['drive:read', 'drive:write']);
             replies = [notFound];
             expect(
-                await cli('workspace', 'share', 'public', 'someone-elses', '--yes', '--json')
+                await cli(
+                    'workspace',
+                    'share',
+                    'public',
+                    'drive',
+                    'someone-elses',
+                    '--yes',
+                    '--json'
+                )
             ).toBe(5);
             expect(JSON.parse(stderr).error.message).toContain('Drive item not found.');
             expect(stdout).toBe('');
@@ -875,6 +888,65 @@ describe('sharing over the Dexto MCP', () => {
 
         it('refuses a missing file id before calling', async () => {
             expect(await cli('workspace', 'share', 'public', '--yes', '--json')).toBe(2);
+            expect(await cli('workspace', 'share', 'public', 'file-1', '--yes', '--json')).toBe(2);
+            expect(calls).toEqual([]);
+        });
+
+        const record = ['app', 'artifact-1', '--app', 'artifacts', '--collection', 'artifacts'];
+        const recordCall = {
+            action: 'public',
+            kind: 'app',
+            id: 'artifact-1',
+            app: 'artifacts',
+            collection: 'artifacts',
+        };
+
+        it('turns on the link for an App record with apps:execute, naming its App and collection', async () => {
+            await signIn(['apps:execute']);
+            const recordLink = { created: true, title: 'Launch plan', url: link.url };
+            replies = [{ result: recordLink }];
+            expect(
+                await cli('workspace', 'share', 'public', ...record, '--yes', '--json'),
+                stderr
+            ).toBe(0);
+            expect(calls).toEqual([
+                { name: 'dexto_share', arguments: { ...recordCall, confirm: true } },
+            ]);
+            expect(output()).toEqual(recordLink);
+        });
+
+        it('asks about the App record, not a Drive file, before turning its link on', async () => {
+            await signIn(['apps:execute']);
+            expect(await cli('workspace', 'share', 'public', ...record, '--json')).toBe(4);
+            const { error } = JSON.parse(stderr);
+            expect(error.code).toBe('needs_confirmation');
+            expect(error.message).toContain('artifacts record artifact-1');
+            expect(error.message).not.toContain('Drive');
+            expect(calls).toEqual([]);
+        });
+
+        it('makes no App record call when the sign-in lacks apps:execute', async () => {
+            await signIn(['drive:read', 'drive:write']);
+            expect(await cli('workspace', 'share', 'public', ...record, '--yes', '--json')).toBe(3);
+            expect(stderr).toContain('apps:execute');
+            expect(calls).toEqual([]);
+        });
+
+        it('shows the App record call with --dry-run', async () => {
+            expect(
+                await cli('workspace', 'share', 'public', ...record, '--dry-run', '--json')
+            ).toBe(0);
+            expect(output()).toEqual({ dry_run: true, tool: 'dexto_share', arguments: recordCall });
+            expect(calls).toEqual([]);
+        });
+
+        it('refuses kinds that do not take public links before calling', async () => {
+            for (const kind of ['skill', 'project', 'loop', 'chat', 'site', 'nope'])
+                expect(
+                    await cli('workspace', 'share', 'public', kind, 'id-1', '--dry-run', '--json'),
+                    kind
+                ).toBe(2);
+            expect(stderr).toContain('The kind must be drive or app.');
             expect(calls).toEqual([]);
         });
     });
@@ -884,7 +956,7 @@ describe('sharing over the Dexto MCP', () => {
             await signIn(['drive:read', 'drive:write']);
             replies = [{ result: { unshared: { title: 'Roadmap.md' } } }];
             expect(
-                await cli('workspace', 'share', 'unshare-public', 'file-1', '--json'),
+                await cli('workspace', 'share', 'unshare-public', 'drive', 'file-1', '--json'),
                 stderr
             ).toBe(0);
             expect(calls).toEqual([
@@ -900,19 +972,32 @@ describe('sharing over the Dexto MCP', () => {
             await signIn(['drive:read', 'drive:write']);
             terminal = true;
             replies = [{ result: { unshared: { title: 'Roadmap.md' } } }];
-            expect(await cli('workspace', 'share', 'unshare-public', 'file-1'), stderr).toBe(0);
+            expect(
+                await cli('workspace', 'share', 'unshare-public', 'drive', 'file-1'),
+                stderr
+            ).toBe(0);
             expect(stdout).toContain('The public link for Roadmap.md is off.');
         });
 
         it('makes no call when the sign-in lacks drive:write', async () => {
-            expect(await cli('workspace', 'share', 'unshare-public', 'file-1', '--json')).toBe(3);
+            expect(
+                await cli('workspace', 'share', 'unshare-public', 'drive', 'file-1', '--json')
+            ).toBe(3);
             expect(stderr).toContain('drive:write');
             expect(calls).toEqual([]);
         });
 
         it('shows the call with --dry-run without making it', async () => {
             expect(
-                await cli('workspace', 'share', 'unshare-public', 'file-1', '--dry-run', '--json')
+                await cli(
+                    'workspace',
+                    'share',
+                    'unshare-public',
+                    'drive',
+                    'file-1',
+                    '--dry-run',
+                    '--json'
+                )
             ).toBe(0);
             expect(output().arguments).toEqual({
                 action: 'unshare_public',
@@ -926,9 +1011,57 @@ describe('sharing over the Dexto MCP', () => {
             await signIn(['drive:read', 'drive:write']);
             replies = [notFound];
             expect(
-                await cli('workspace', 'share', 'unshare-public', 'someone-elses', '--json')
+                await cli(
+                    'workspace',
+                    'share',
+                    'unshare-public',
+                    'drive',
+                    'someone-elses',
+                    '--json'
+                )
             ).toBe(5);
             expect(JSON.parse(stderr).error.message).toContain('Drive item not found.');
+        });
+
+        it('turns an App record link off with apps:execute', async () => {
+            await signIn(['apps:execute']);
+            replies = [{ result: { unshared: { title: 'Launch plan' } } }];
+            expect(
+                await cli(
+                    'workspace',
+                    'share',
+                    'unshare-public',
+                    'app',
+                    'artifact-1',
+                    '--app',
+                    'artifacts',
+                    '--collection',
+                    'artifacts',
+                    '--json'
+                ),
+                stderr
+            ).toBe(0);
+            expect(calls).toEqual([
+                {
+                    name: 'dexto_share',
+                    arguments: {
+                        action: 'unshare_public',
+                        kind: 'app',
+                        id: 'artifact-1',
+                        app: 'artifacts',
+                        collection: 'artifacts',
+                    },
+                },
+            ]);
+        });
+
+        it('makes no App record call when the sign-in lacks apps:execute', async () => {
+            await signIn(['drive:read', 'drive:write']);
+            expect(
+                await cli('workspace', 'share', 'unshare-public', 'app', 'artifact-1', '--json')
+            ).toBe(3);
+            expect(stderr).toContain('apps:execute');
+            expect(calls).toEqual([]);
         });
     });
 });
