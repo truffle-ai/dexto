@@ -42,6 +42,7 @@ const PRINTED = {
     site_id: SITE,
     updated_at: '2026-11-18T00:00:00.000Z',
     value: { email: 'a@example.com' },
+    version: 2,
 };
 const unusedSignIn = async (): Promise<never> => {
     throw new Error('These tests sign in with a saved login.');
