@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const unusedSignIn = async (): Promise<never> => {
@@ -135,13 +136,13 @@ describe('workspace functions over the Dexto MCP', () => {
         replies = [{ result: { services: [summary] } }];
         expect(await cli('workspace', 'functions', 'list'), stderr).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_functions_list', arguments: {} }]);
-        expect(output()).toEqual({ data: [summary] });
+        expect(output()).toEqual({ data: [jsonKeys(summary)], has_more: false, next_after: null });
 
         stdout = '';
         replies = [{ result: { services: [] } }];
         expect(await cli('workspace', 'functions', 'list', '--limit', '50'), stderr).toBe(0);
         expect(calls[1]).toEqual({ name: 'dexto_functions_list', arguments: { limit: 50 } });
-        expect(output()).toEqual({ data: [] });
+        expect(output()).toEqual({ data: [], has_more: false, next_after: null });
     });
 
     it('reads an owned Function and its deployments', async () => {
@@ -170,7 +171,7 @@ describe('workspace functions over the Dexto MCP', () => {
                 arguments: { projectId: FUNCTION_ID, deploymentLimit: 5 },
             },
         ]);
-        expect(output()).toEqual(owned);
+        expect(output()).toEqual(jsonKeys(owned));
     });
 
     it('reports a Function the sign-in cannot read as not found', async () => {
@@ -230,7 +231,7 @@ describe('workspace functions over the Dexto MCP', () => {
                 },
             },
         ]);
-        expect(output()).toEqual(response);
+        expect(output()).toEqual(jsonKeys(response));
     });
 
     it('fails on an inaccessible Function and on the proxy refusing the call', async () => {

@@ -17,6 +17,8 @@ import {
     type Command,
     type CommandContext,
     type CommandInput,
+    projectArgument,
+    projectId,
 } from '../command.js';
 import { requireLoginScopes } from './deploys.js';
 import { queryWorkspaceTool } from './workspace.js';
@@ -95,18 +97,6 @@ async function projectLink(context: CommandContext, project: string): Promise<st
     ).toString();
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-const PROJECT_PATH = /\/desktop\/apps\/chat\/projects\/([^/?#]+)\/?(?:[?#].*)?$/u;
-
-/** The Project's id, from its id or its page's link, for tools that take only the id. */
-function projectId(project: string): string {
-    const trimmed = project.trim();
-    const id = UUID.test(trimmed) ? trimmed : PROJECT_PATH.exec(trimmed)?.[1];
-    if (id === undefined || !UUID.test(id))
-        throw new UsageError(`${project} isn't a Project's id or link.`);
-    return id.toLowerCase();
-}
-
 function projectLine(project: z.output<typeof ProjectSchema>): string {
     return `${project.name} (${project.id})`;
 }
@@ -160,7 +150,7 @@ const get: Command = {
     arguments: PROJECT_ARGUMENT,
     summary: 'Show a Project, by id or link: its settings, coordinator and folder.',
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         await requireLoginScopes(context, ['projects:read']);
         context.output.record(
             parsed(
@@ -177,7 +167,7 @@ async function changeArchiveState(
     input: CommandInput,
     action: 'archive' | 'restore'
 ): Promise<void> {
-    const project = argument(input, 0, 'project');
+    const project = projectArgument(input);
     const tool = action === 'archive' ? 'dexto_project_archive' : 'dexto_project_restore';
     await requireLoginScopes(context, ['projects:write', 'automations:write']);
     if (flag(input, 'dry-run')) {
@@ -402,7 +392,7 @@ const update: Command = {
         ...YES_OPTION,
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const fields = updateFields(input);
         const repository = repositoryCall(input);
         await requireLoginScopes(context, repository.scopes);
@@ -440,7 +430,7 @@ const remove: Command = {
         ...YES_OPTION,
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const chatDisposition = choiceOption(input, 'chats', CHAT_DISPOSITIONS);
         if (chatDisposition === undefined)
             throw new UsageError('--chats is required: keep or delete.');
@@ -544,7 +534,7 @@ const start: Command = {
         },
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const message = argument(input, 1, 'brief');
         const args: Record<string, string> = { project, message };
         for (const [option, field] of Object.entries({
@@ -596,7 +586,7 @@ const run: Command = {
         ...YES_OPTION,
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const message = argument(input, 1, 'message');
         const model = stringOption(input, 'model');
         await requireLoginScopes(context, ['sessions:write']);

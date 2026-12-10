@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 
@@ -70,7 +71,7 @@ describe('dexto workspace', () => {
     let chatResponse: unknown;
     let computersResponse: unknown;
     let profilesResponse: unknown;
-    let agentsResponse: unknown;
+    let agentsResponse: { agents: unknown[] };
     let followResponses: unknown[];
     let creditResponses: unknown[];
     let chatInspection: unknown;
@@ -367,7 +368,7 @@ describe('dexto workspace', () => {
         stdout = '';
         creditResponses = [{ creditsUsd: 12.5 }];
         expect(await runCloud(host, ['credits', 'balance', '--json'])).toBe(0);
-        expect(JSON.parse(stdout)).toEqual({ creditsUsd: 12.5 });
+        expect(JSON.parse(stdout)).toEqual({ balance_usd: 12.5 });
     });
     it('reports an expired top-up and allows a later attempt', async () => {
         creditResponses = [
@@ -551,7 +552,7 @@ describe('dexto workspace', () => {
             json_output: {
                 schema: {
                     properties: {
-                        topupId: { type: 'string' },
+                        topup_id: { type: 'string' },
                         status: { enum: ['open', 'paid', 'failed', 'expired'] },
                     },
                 },
@@ -1188,6 +1189,14 @@ describe('dexto workspace', () => {
             pagination: { hasMore: true, limit: 1, nextCursor: 'next-1' },
             sessions: [chat],
         };
+        const printedChat = {
+            id: 'chat-1',
+            title: 'A task',
+            status: 'idle',
+            updated_at: '2026-11-18T10:00:00.000Z',
+            url: 'https://app.dexto.ai/chat/chat-1',
+            last_run: lastRun,
+        };
         expect(
             await runCloud(host, ['chat', 'list', '--status', 'idle', '--limit', '1', '--json'])
         ).toBe(0);
@@ -1195,7 +1204,11 @@ describe('dexto workspace', () => {
             method: 'tools/call',
             params: { name: 'dexto_chat_list', arguments: { status: 'idle', limit: 1 } },
         });
-        expect(JSON.parse(stdout)).toEqual({ data: [chat], has_more: true, next_after: 'next-1' });
+        expect(JSON.parse(stdout)).toEqual({
+            data: [printedChat],
+            has_more: true,
+            next_after: 'next-1',
+        });
     });
 
     it('exits 5 with a not_found error when chat get names no chat', async () => {
@@ -1222,7 +1235,14 @@ describe('dexto workspace', () => {
                 },
             },
         };
-        expect(await runCloud(missingHost, ['chat', 'get', 'missing', '--json'])).toBe(5);
+        expect(
+            await runCloud(missingHost, [
+                'chat',
+                'get',
+                '9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d',
+                '--json',
+            ])
+        ).toBe(5);
         expect(JSON.parse(stderr).error).toMatchObject({
             code: 'not_found',
             message: 'Dexto session was not found.',
@@ -1288,7 +1308,7 @@ describe('dexto workspace', () => {
                     '--json',
                 ])
             ).toBe(code);
-            expect(JSON.parse(stdout)).toEqual(chatResponse);
+            expect(JSON.parse(stdout)).toEqual({ outcome, next_action: nextAction });
             expect(JSON.parse(stderr).error.fix).toBe(fix);
         }
     );
@@ -1476,7 +1496,20 @@ describe('dexto workspace', () => {
                 params: { name: 'dexto_agents_list', arguments: {} },
             },
         ]);
-        expect(JSON.parse(stdout)).toEqual(agentsResponse);
+        expect(JSON.parse(stdout)).toEqual({
+            data: [
+                {
+                    id: 'agent-1',
+                    name: 'Researcher',
+                    description: 'Finds sources',
+                    is_system: false,
+                    created_at: '2026-11-01T00:00:00.000Z',
+                    updated_at: '2026-11-02T00:00:00.000Z',
+                },
+            ],
+            has_more: false,
+            next_after: null,
+        });
     });
 
     it('passes a bounded limit and rejects one outside 1 to 50 before calling', async () => {
@@ -1578,11 +1611,11 @@ describe('dexto workspace', () => {
         expect(
             await runCloud(host, ['workspace', 'chat', 'get', '--session-id', 'chat-1', '--json'])
         ).toBe(0);
-        expect(JSON.parse(stdout).session.lastRun).toEqual(lastRun);
+        expect(JSON.parse(stdout).session.last_run).toEqual(lastRun);
         stdout = '';
         expect(await runCloud(host, ['workspace', 'chat', 'list', '--json'])).toBe(0);
         expect(
-            JSON.parse(stdout).sessions.map((chat: { lastRun: unknown }) => chat.lastRun)
+            JSON.parse(stdout).sessions.map((chat: { last_run: unknown }) => chat.last_run)
         ).toEqual([lastRun, null]);
     });
 
@@ -1872,8 +1905,8 @@ describe('dexto workspace', () => {
         expect(failure.fix).toBe(`dexto publish ${file} --json`);
         expect(failure.details).toEqual({
             reason: 'visibility_changed',
-            currentVisibility: 'public',
-            currentSiteId: 'c89f3559-e248-4ce2-a8f7-f357bcb885de',
+            current_visibility: 'public',
+            current_site_id: 'c89f3559-e248-4ce2-a8f7-f357bcb885de',
         });
         expect(stdout).toBe('');
     });
@@ -1899,7 +1932,7 @@ describe('dexto workspace', () => {
         expect(await runCloud(host, ['publish', file, '--yes', '--json'])).toBe(4);
         const failure = JSON.parse(stderr).error;
         expect(failure.message).toBe("The Site's visibility changed to private since the preview.");
-        expect(failure.details).toEqual(details);
+        expect(failure.details).toEqual(jsonKeys(details));
         expect(failure.fix).toBe(`dexto publish ${file} --json`);
         expect(stdout).toBe('');
     });
@@ -1959,7 +1992,7 @@ describe('dexto workspace', () => {
             expectedVisibility: 'unlisted',
         });
         const failure = JSON.parse(stderr).error;
-        expect(failure.details).toEqual(details);
+        expect(failure.details).toEqual(jsonKeys(details));
         expect(failure.message).toContain(details.currentSiteId);
         expect(failure.message).toContain(details.currentVisibility);
         expect(failure.fix).toBe(`dexto publish ${file} --json`);

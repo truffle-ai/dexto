@@ -29,37 +29,49 @@ type ReadCall =
           readonly gigId: string;
       };
 
-const MoneySchema = z.object({ amountMinor: z.number(), currency: z.string() }).nullable();
-const PersonSchema = z.object({ displayName: z.string(), handle: z.string().nullable() });
-const GigSchema = z.object({
-    budget: MoneySchema,
-    createdAt: z.string(),
-    id: z.string(),
-    poster: PersonSchema,
-    status: z.string(),
-    tags: z.array(z.string()),
-    title: z.string(),
-    updatedAt: z.string(),
-});
-const ProposalSchema = z.object({
-    deliveryEstimate: z.string(),
-    doer: PersonSchema,
-    id: z.string(),
-    price: MoneySchema,
-    status: z.string(),
-});
-const MyBidSchema = z.object({
-    gig: z.object({ id: z.string(), title: z.string() }),
-    id: z.string(),
-    price: MoneySchema,
-    status: z.string(),
-    updatedAt: z.string(),
-});
+const MoneySchema = z
+    .object({ amountMinor: z.number(), currency: z.string() })
+    .passthrough()
+    .nullable();
+const PersonSchema = z
+    .object({ displayName: z.string(), handle: z.string().nullable() })
+    .passthrough();
+const GigSchema = z
+    .object({
+        budget: MoneySchema,
+        createdAt: z.string(),
+        id: z.string(),
+        poster: PersonSchema,
+        status: z.string(),
+        tags: z.array(z.string()),
+        title: z.string(),
+        updatedAt: z.string(),
+    })
+    .passthrough();
+const ProposalSchema = z
+    .object({
+        deliveryEstimate: z.string(),
+        doer: PersonSchema,
+        id: z.string(),
+        price: MoneySchema,
+        status: z.string(),
+    })
+    .passthrough();
+const MyBidSchema = z
+    .object({
+        gig: z.object({ id: z.string(), title: z.string() }).passthrough(),
+        id: z.string(),
+        price: MoneySchema,
+        status: z.string(),
+        updatedAt: z.string(),
+    })
+    .passthrough();
 
-const SearchSchema = z.object({ gigs: z.array(GigSchema), limit: z.number() });
-const PostedSchema = z.object({ gigs: z.array(GigSchema) });
-const ProposalsSchema = z.object({ bids: z.array(ProposalSchema).nullable() });
-const MyBidsSchema = z.object({ bids: z.array(MyBidSchema) });
+// A list's other facts, such as the content notice, print beside its `data` in JSON.
+const SearchSchema = z.object({ gigs: z.array(GigSchema), limit: z.number() }).passthrough();
+const PostedSchema = z.object({ gigs: z.array(GigSchema) }).passthrough();
+const ProposalsSchema = z.object({ bids: z.array(ProposalSchema).nullable() }).passthrough();
+const MyBidsSchema = z.object({ bids: z.array(MyBidSchema) }).passthrough();
 
 type Gig = z.output<typeof GigSchema>;
 
@@ -82,12 +94,11 @@ const search: Command = {
             action: 'search_gigs',
             ...(query === '' ? {} : { query }),
         });
-        if (context.output.json) return context.output.record(value);
-        const page = SearchSchema.parse(value);
-        context.output.list({ data: page.gigs }, GIG_COLUMNS);
-        if (page.gigs.length >= page.limit)
+        const { gigs, ...facts } = SearchSchema.parse(value);
+        context.output.list({ ...facts, data: gigs }, GIG_COLUMNS);
+        if (!context.output.json && gigs.length >= facts.limit)
             context.output.note(
-                `Showing the first ${page.limit} matches; add words to narrow the search.`
+                `Showing the first ${facts.limit} matches; add words to narrow the search.`
             );
     },
 };
@@ -112,8 +123,8 @@ const posted: Command = {
     summary: 'List the Gigs you posted, newest first.',
     async run(context) {
         const value = await readGigs(context, { action: 'list_posted_gigs' });
-        if (context.output.json) return context.output.record(value);
-        context.output.list({ data: PostedSchema.parse(value).gigs }, GIG_COLUMNS);
+        const { gigs, ...facts } = PostedSchema.parse(value);
+        context.output.list({ ...facts, data: gigs }, GIG_COLUMNS);
     },
 };
 
@@ -124,11 +135,10 @@ const proposals: Command = {
     async run(context, input) {
         const gigId = argument(input, 0, 'gig_id');
         const value = await readGigs(context, { action: 'list_gig_bids', gigId });
-        const { bids } = ProposalsSchema.parse(value);
+        const { bids, ...facts } = ProposalsSchema.parse(value);
         if (bids === null)
             throw new CommandFailure('not_found', `You posted no Gig ${gigId}.`, null);
-        if (context.output.json) return context.output.record(value);
-        context.output.list({ data: bids }, [
+        context.output.list({ ...facts, data: bids }, [
             { header: 'id', value: (bid) => bid.id },
             { header: 'from', value: (bid) => person(bid.doer) },
             { header: 'status', value: (bid) => bid.status },
@@ -143,8 +153,8 @@ const bids: Command = {
     summary: 'List the proposals you sent, newest first.',
     async run(context) {
         const value = await readGigs(context, { action: 'list_my_bids' });
-        if (context.output.json) return context.output.record(value);
-        context.output.list({ data: MyBidsSchema.parse(value).bids }, [
+        const { bids, ...facts } = MyBidsSchema.parse(value);
+        context.output.list({ ...facts, data: bids }, [
             { header: 'id', value: (bid) => bid.id },
             { header: 'gig', value: (bid) => bid.gig.id },
             { header: 'title', value: (bid) => bid.gig.title },

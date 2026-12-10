@@ -110,7 +110,7 @@ const list: Command = {
     },
     async run(context, input) {
         const { after, limit } = pageQuery(input);
-        const result = ListSchema.parse(
+        const { automations, nextCursor, ...facts } = ListSchema.parse(
             await queryWorkspaceTool(context, 'dexto_automations_list', {
                 ...listScope(input),
                 ...enabledFilter(input),
@@ -118,13 +118,12 @@ const list: Command = {
                 ...(after === undefined ? {} : { cursor: after }),
             })
         );
-        // JSON keeps the tool's own response, nextCursor included.
-        if (context.output.json) return context.output.record(result);
         context.output.list(
             {
-                data: result.automations,
-                has_more: result.nextCursor !== null,
-                next_after: result.nextCursor,
+                ...facts,
+                data: automations,
+                has_more: nextCursor !== null,
+                next_after: nextCursor,
             },
             LOOP_COLUMNS
         );
@@ -365,10 +364,11 @@ const slackDestinations: Command = {
         const result = SlackDestinationsSchema.parse(
             await queryWorkspaceTool(context, 'dexto_automation_slack_destinations', { channel })
         );
-        // JSON keeps the tool's own response, its guidance when nothing matched included.
-        if (context.output.json) return context.output.record(result);
-        context.output.list({ data: result.destinations }, SLACK_DESTINATION_COLUMNS);
-        if (result.message !== undefined) context.output.note(result.message);
+        // JSON keeps the tool's guidance when nothing matched beside the list.
+        const { destinations, ...facts } = result;
+        context.output.list({ ...facts, data: destinations }, SLACK_DESTINATION_COLUMNS);
+        if (!context.output.json && result.message !== undefined)
+            context.output.note(result.message);
     },
 };
 

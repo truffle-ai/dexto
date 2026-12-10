@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const unusedSignIn = async (): Promise<never> => {
@@ -164,7 +165,7 @@ describe('dexto issues over the Dexto MCP', () => {
         replies = [{ value: { projects: [project] } }];
         expect(await cli('issues', 'projects', '--yes'), stderr).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_issue_projects', arguments: {}, requestId: null }]);
-        expect(output()).toEqual({ data: [project] });
+        expect(output()).toEqual({ data: [jsonKeys(project)], has_more: false, next_after: null });
     });
 
     it('shows where to file at a terminal', async () => {
@@ -188,15 +189,21 @@ describe('dexto issues over the Dexto MCP', () => {
             },
         ];
         expect(await cli('issues', 'list'), stderr).toBe(0);
-        expect(output()).toEqual({ data: [issue], untrustedContent: true });
+        expect(output()).toEqual(
+            jsonKeys({ data: [issue], has_more: false, next_after: null, untrustedContent: true })
+        );
         stdout = '';
         expect(await cli('issues', 'list', '--in-project', 'truffle/billing'), stderr).toBe(0);
-        expect(output()).toEqual({
-            data: [issue],
-            project: { id: 'p1', name: 'Billing', accepting: true, note: null },
-            canTriage: false,
-            untrustedContent: true,
-        });
+        expect(output()).toEqual(
+            jsonKeys({
+                data: [issue],
+                has_more: false,
+                next_after: null,
+                project: { id: 'p1', name: 'Billing', accepting: true, note: null },
+                canTriage: false,
+                untrustedContent: true,
+            })
+        );
         expect(calls.map(({ name, arguments: args }) => ({ name, args }))).toEqual([
             { name: 'dexto_issue_list', args: {} },
             { name: 'dexto_issue_list', args: { project: 'truffle/billing' } },
@@ -209,7 +216,7 @@ describe('dexto issues over the Dexto MCP', () => {
         expect(calls).toEqual([
             { name: 'dexto_issue_read', arguments: { issue: 'billing#13' }, requestId: null },
         ]);
-        expect(output()).toEqual({ issue: detail, link: LINK, untrustedContent: true });
+        expect(output()).toEqual(jsonKeys({ issue: detail, link: LINK, untrustedContent: true }));
     });
 
     it('reads the thread as text at a terminal', async () => {
@@ -287,12 +294,14 @@ describe('dexto issues over the Dexto MCP', () => {
                 requestId,
             },
         ]);
-        expect(output()).toEqual({
-            issue: detail,
-            link: LINK,
-            untrustedContent: true,
-            requestId,
-        });
+        expect(output()).toEqual(
+            jsonKeys({
+                issue: detail,
+                link: LINK,
+                untrustedContent: true,
+                requestId,
+            })
+        );
         expect(stderr).toContain(`Request id: ${String(requestId)}`);
     });
 
@@ -339,7 +348,7 @@ describe('dexto issues over the Dexto MCP', () => {
         ).toBe(0);
         expect(calls).toEqual([]);
         expect(output()).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_issue_create',
             arguments: {
                 project: 'billing',
@@ -347,7 +356,7 @@ describe('dexto issues over the Dexto MCP', () => {
                 body: 'From a pipe\n',
                 projectOnly: false,
             },
-            requestId: 'r-2',
+            request_id: 'r-2',
         });
     });
 
@@ -374,7 +383,9 @@ describe('dexto issues over the Dexto MCP', () => {
                 requestId: 'r-3',
             },
         ]);
-        expect(output()).toEqual({ issue: detail, untrustedContent: true, requestId: 'r-3' });
+        expect(output()).toEqual(
+            jsonKeys({ issue: detail, untrustedContent: true, requestId: 'r-3' })
+        );
     });
 
     it('replies with stdin for -, and shows the call on --dry-run', async () => {
@@ -382,7 +393,7 @@ describe('dexto issues over the Dexto MCP', () => {
         expect(await cli('issues', 'comment', 'billing#13', '-', '--dry-run')).toBe(0);
         expect(calls).toEqual([]);
         expect(output()).toMatchObject({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_issue_comment',
             arguments: { issue: 'billing#13', body: 'Invoice 42.\n', reopen: false },
         });
