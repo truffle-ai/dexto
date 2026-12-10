@@ -1,5 +1,11 @@
 # @dexto/storage
 
+## 1.24.0
+
+### Patch Changes
+
+- @dexto/core@1.24.0
+
 ## 1.23.0
 
 ### Patch Changes
