@@ -26,6 +26,7 @@ const SCOPES = [
     'artifacts:read',
     'autobots:read',
     'automations:read',
+    'capabilities:read',
     'cloud:read',
     'computers:read',
     'connections:read',
@@ -82,6 +83,7 @@ const OTHER_LISTS = [
     'applications operations',
     'apps services',
     'apps uninstalled',
+    'capabilities search',
     'chat agents',
     'chat browser-profiles',
     'chat computers',
@@ -457,6 +459,25 @@ const CASES: readonly { argv: readonly string[]; replies: Record<string, unknown
                         title: 'Notes',
                     },
                 ],
+            },
+        },
+    },
+    {
+        argv: ['capabilities', 'search', 'github'],
+        replies: {
+            dexto_capabilities_search: {
+                hasMore: true,
+                items: [
+                    {
+                        aliases: ['dexto.platform.dexto_site_deploy'],
+                        description: 'Deploy a Site.',
+                        invocable: { mode: 'available' },
+                        name: 'dexto_site_deploy',
+                        sourceId: 'dexto.platform',
+                    },
+                ],
+                nextOffset: 20,
+                total: 40,
             },
         },
     },

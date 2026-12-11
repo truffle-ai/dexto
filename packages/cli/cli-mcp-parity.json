@@ -21,6 +21,7 @@
         "applications list": ["dexto_applications_list"],
         "applications get": ["dexto_application_get"],
         "applications release": ["dexto_application_release_get"],
+        "capabilities search": ["dexto_capabilities_search"],
         "applications logs": ["dexto_application_logs"],
         "applications variables": ["dexto_application_variables_list"],
         "applications export-plugin": ["dexto_application_plugin_export"],
@@ -773,11 +774,6 @@
             "tool": "dexto_app_data_remove",
             "issue": "DEXTO-3779",
             "reason": "The apps remove-data command follows upstream."
-        },
-        {
-            "tool": "dexto_capabilities_search",
-            "issue": "DEXTO-3790",
-            "reason": "The capabilities search command follows upstream."
         },
         {
             "tool": "dexto_chat_computer",

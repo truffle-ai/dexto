@@ -9,6 +9,8 @@ export const ENGINE_WORDS = {
     artifacts: 'Publish, list and open organization Artifacts',
     autobots:
         'List and hire AutoBots, the specialists that run their own work with you, and message them',
+    capabilities:
+        'Search the capabilities your account can use: platform tools, connected MCP servers and connections',
     import: 'Import local Claude Code and Codex chats',
     connect: 'Sign in to a model subscription or connect a service in Dexto Cloud',
     channels: 'List and read your Dexto channels, and send messages to them',
