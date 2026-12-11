@@ -431,6 +431,29 @@ const CASES: readonly { argv: readonly string[]; replies: Record<string, unknown
         },
     },
     {
+        argv: ['workspace', 'sites', 'collections', 'list', SITE],
+        replies: {
+            dexto_site_collections_list: {
+                collections: [
+                    {
+                        access: {
+                            create: 'public',
+                            delete: 'private',
+                            read: 'private',
+                            update: 'private',
+                        },
+                        createdAt: AT,
+                        id: ID,
+                        name: 'signups',
+                        schema: { type: 'object', properties: { firstName: { type: 'string' } } },
+                        updatedAt: AT,
+                    },
+                ],
+                siteId: SITE,
+            },
+        },
+    },
+    {
         argv: ['workspace', 'sites', 'records', 'list', SITE, 'signups'],
         replies: { dexto_site_records_list: { records: [RECORD] } },
     },

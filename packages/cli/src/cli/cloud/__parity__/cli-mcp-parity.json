@@ -180,6 +180,7 @@
         "workspace network send": ["dexto_network_send"],
         "workspace share access": ["dexto_share_access"],
         "workspace share received": ["dexto_share_received"],
+        "workspace sites collections list": ["dexto_site_collections_list"],
         "workspace sites records create": ["dexto_site_record_create"],
         "workspace sites records delete": ["dexto_site_record_delete"],
         "workspace sites records get": ["dexto_site_record_get"],
@@ -783,11 +784,6 @@
             "tool": "dexto_chat_computer",
             "issue": "DEXTO-3102",
             "reason": "The computer command group (start, exec, stop) follows upstream."
-        },
-        {
-            "tool": "dexto_site_collections_list",
-            "issue": "DEXTO-3778",
-            "reason": "The Site collections list command follows upstream."
         },
         {
             "tool": "dexto_site_get",
