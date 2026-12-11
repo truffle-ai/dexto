@@ -402,6 +402,22 @@ describe('projects over the Dexto MCP', () => {
         expect(output()).toEqual({ session });
     });
 
+    it('starts a Project chat on a source as sourceId', async () => {
+        replies = [{ session: { id: 'chat-3', title: null, url: 'u', status: 'running' } }];
+        expect(await cli('projects', 'start', PROJECT_ID, 'Fix', '--source', 'dexto')).toBe(0);
+        expect(calls[0]).toEqual({
+            name: 'dexto_project_chat_start',
+            arguments: { project: PROJECT_ID, message: 'Fix', sourceId: 'dexto' },
+        });
+    });
+
+    it('refuses the removed --route flag before starting a Project chat', async () => {
+        expect(
+            await cli('projects', 'start', PROJECT_ID, 'Fix', '--model', 'm', '--route', 'x')
+        ).toBe(2);
+        expect(calls).toEqual([]);
+    });
+
     it('exits 6 with the proposal when the Project only proposes chats', async () => {
         const proposal = { status: 'proposed', proposal: { message: 'Fix' }, nextAction: 'say so' };
         replies = [proposal];

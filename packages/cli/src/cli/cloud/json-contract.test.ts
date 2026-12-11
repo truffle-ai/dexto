@@ -243,7 +243,15 @@ const CASES: readonly { argv: readonly string[]; replies: Record<string, unknown
         argv: ['chat', 'models'],
         replies: {
             dexto_chat_models: {
-                models: [{ id: 'm', name: 'M', current: true, routes: ['credits'] }],
+                current: { sourceId: 'dexto', model: 'm' },
+                sources: [
+                    {
+                        id: 'dexto',
+                        kind: 'dexto',
+                        label: 'Dexto credits',
+                        models: [{ id: 'm', name: 'M' }],
+                    },
+                ],
             },
         },
     },
