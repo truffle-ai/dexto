@@ -15,6 +15,8 @@ import { SystemPromptError } from './errors.js';
  */
 export class SystemPromptManager {
     private contributors: SystemPromptContributor[];
+    /** Ids of contributors rendered in a message after the history (see `placement`). */
+    private afterHistoryIds: Set<string>;
     private memoryManager: MemoryManager;
     private logger: Logger;
 
@@ -28,10 +30,16 @@ export class SystemPromptManager {
         this.logger = logger.createChild(DextoLogComponent.SYSTEM_PROMPT);
 
         // Filter enabled contributors and create contributor instances
-        const enabledContributors = config.contributors.filter((c) => c.enabled !== false);
+        const configured = config.contributors;
+        const enabledContributors = configured.filter((c) => c.enabled !== false);
 
         const contributors: SystemPromptContributor[] = enabledContributors.map((config) =>
             this.createContributor(config)
+        );
+        this.afterHistoryIds = new Set(
+            enabledContributors
+                .filter((config) => config.placement === 'after-history')
+                .map((config) => config.id)
         );
 
         // Add memory contributor if enabled via top-level memories config
@@ -101,9 +109,28 @@ export class SystemPromptManager {
                 (contributor) =>
                     new StaticContributor(contributor.id, contributor.priority, contributor.content)
             ) ?? [];
-        const contributors = [...this.contributors, ...sessionContributors].sort(
-            (a, b) => a.priority - b.priority
+        const contributors = [
+            ...this.contributors.filter((contributor) => !this.afterHistoryIds.has(contributor.id)),
+            ...sessionContributors,
+        ].sort((a, b) => a.priority - b.priority);
+        return this.render(contributors, ctx);
+    }
+
+    /**
+     * Build the content that goes in a message after the conversation history: contributors with
+     * `placement: 'after-history'`, in priority order. Empty when there are none.
+     */
+    async buildAfterHistory(ctx: DynamicContributorContext): Promise<string> {
+        return this.render(
+            this.contributors.filter((contributor) => this.afterHistoryIds.has(contributor.id)),
+            ctx
         );
+    }
+
+    private async render(
+        contributors: SystemPromptContributor[],
+        ctx: DynamicContributorContext
+    ): Promise<string> {
         const parts = await Promise.all(
             contributors.map(async (contributor) => {
                 const content = await contributor.getContent(ctx);
@@ -143,6 +170,8 @@ export class SystemPromptManager {
         const index = this.contributors.findIndex((c) => c.id === id);
         if (index === -1) return false;
         this.contributors.splice(index, 1);
+        // A contributor added later under this id goes in the system prompt.
+        this.afterHistoryIds.delete(id);
         this.logger.debug(`Removed contributor: ${id}`);
         return true;
     }
