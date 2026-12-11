@@ -29,4 +29,28 @@ jobs:
         run: pnpm run build
 
       - name: Run tests
-        run: pnpm test  
+        run: pnpm test
+
+      - name: Reach login validation on supported Node.js without signing in
+        env:
+          DEXTO_LLM_REGISTRY_DISABLE_FETCH: '1'
+        run: |
+          status=0
+          output=$(node packages/cli/dist/index.js login --api-key not-a-real-key --org smoke 2>&1) || status=$?
+          printf '%s\n' "$output"
+          test "$status" -eq 2
+          grep -Fq 'An API key acts as itself' <<< "$output"
+
+      - name: Set up the reported unsupported Node.js version
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.6.1'
+
+      - name: Show upgrade instructions before loading the CLI on old Node.js
+        run: |
+          status=0
+          output=$(node packages/cli/dist/index.js login 2>&1) || status=$?
+          printf '%s\n' "$output"
+          test "$status" -eq 1
+          grep -Fq 'Dexto requires Node.js 20.18.1+ (20.x) or 22.2.0+. You are running v20.6.1.' <<< "$output"
+          ! grep -Eq 'SyntaxError|node:zlib' <<< "$output"
