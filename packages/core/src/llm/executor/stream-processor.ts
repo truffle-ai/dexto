@@ -10,6 +10,8 @@ import type { ModelToolCall } from './types.js';
 import { getUsagePricingMetadata } from '../usage-metadata.js';
 import type { TokenUsageCostBreakdown } from '@dexto/llm';
 import type { LLMProvider, LLMPricingStatus, ReasoningVariant, TokenUsage } from '@dexto/llm';
+import { isOpenRouterGatewayProvider } from '@dexto/llm';
+import { isOpenRouterThinkingSeparator } from '../providers/openrouter-thinking-stream.js';
 import { extractProviderErrorDetails, mapProviderError } from './provider-error.js';
 import { isEmptyModelResponse } from './empty-response.js';
 import { LLMError } from '../errors.js';
@@ -158,8 +160,9 @@ function isEncryptedReasoningPlaceholder(text: string, providerMetadata: unknown
 
 /**
  * The tool call metadata the next request must send back. Gemini needs its thought signatures.
- * The Dexto gateway (`dexto-nova`, an OpenRouter client) needs the step's `reasoning_details`,
- * which carry Claude's signed thinking and OpenAI's encrypted reasoning items through a tool loop.
+ * The OpenRouter clients (`openrouter`, and the Dexto gateway `dexto-nova`) need the step's
+ * `reasoning_details`, which carry Claude's signed thinking and OpenAI's encrypted reasoning items
+ * through a tool loop.
  * Other providers' metadata stays out: OpenAI Responses item ids make invalid follow-up requests.
  */
 function toolCallProviderOptions(
@@ -169,8 +172,11 @@ function toolCallProviderOptions(
     if (provider === 'google' || provider === 'vertex') {
         return providerMetadata ? { ...providerMetadata } : undefined;
     }
-    if (provider !== 'dexto-nova') return undefined;
-    const details = readOpenRouterReasoningDetails(providerMetadata);
+    if (!isOpenRouterGatewayProvider(provider)) return undefined;
+    // The separators only keep signed blocks apart in the client's stream accumulator.
+    const details = readOpenRouterReasoningDetails(providerMetadata).filter(
+        (detail) => !isOpenRouterThinkingSeparator(detail)
+    );
     return details.length === 0 ? undefined : { openrouter: { reasoning_details: details } };
 }
 
