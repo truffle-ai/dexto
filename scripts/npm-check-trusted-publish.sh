@@ -4,7 +4,7 @@
 #
 #   PUBLISHED_PACKAGES='<changesets publishedPackages JSON>' bash scripts/npm-check-trusted-publish.sh <package...>
 #
-# The release job publishes with OIDC where a package has a Trusted Publisher and with NPM_TOKEN
+# The publish job publishes with OIDC where a package has a Trusted Publisher and with NPM_TOKEN
 # otherwise: npm tries the OIDC exchange first and quietly keeps the token when the exchange fails.
 # So a Trusted Publisher that does not match the workflow never shows up as a failed publish. npm
 # records a trusted publish as `_npmUser.trustedPublisher.id: github`; this checks that field for

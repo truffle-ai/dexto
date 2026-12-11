@@ -3,13 +3,15 @@
 # npm authentication for the publish: trusted publishing (GitHub OIDC) only, no npm token
 # (DEXTO-4672, DEXTO-5355).
 #
-# The release job has `id-token: write`. For each package, npm (11.5.1 or later, on Node 22.14 or
+# The release is two jobs (DEXTO-5398): `release` installs, builds and packs the tarballs with no
+# `id-token`, and `publish` downloads them, installs nothing and is the only release job with
+# `id-token: write`. For each package, npm (11.5.1 or later, on Node 22.14 or
 # later) exchanges the job's OIDC token for a short-lived publish token; that works when the
 # package has a Trusted Publisher on npmjs.com (package → Settings → Trusted publishing → GitHub
 # Actions) with organization `truffle-ai`, repository `dexto`, workflow filename
 # `changesets-publish.yml` and environment `npm-publish`. All 22 published packages have one
 # (7 Dec 2026; set with scripts/npm-trusted-publishers.sh), and every package.json carries the
-# matching `repository.url`. Every job that talks to npm through OIDC (release and the two dist-tag
+# matching `repository.url`. Every job that talks to npm through OIDC (publish and the two dist-tag
 # jobs) runs in the `npm-publish` GitHub environment, which deploys from main only: the OIDC token
 # carries the environment, and npm refuses a token without it. The publish step passes no
 # NPM_TOKEN: when the exchange fails, npm has only setup-node's placeholder token, the publish
@@ -64,34 +66,88 @@ permissions:
   pull-requests: write
 
 jobs:
+  # Opens the version PR, or builds and packs what the release publishes (DEXTO-5398). It has no
+  # `id-token`, so no install or build script can mint an npm publish token; only `publish` can.
+  # changesets/action decides between the two paths here exactly as it always has. On the publish
+  # path its publish command is npm-release-pack.sh, which publishes nothing: it builds and packs
+  # every unpublished package and the tarballs go to the `publish` job as an artifact.
   release:
     if: ${{ !inputs.move_dist_tag }}
     outputs:
-      published: ${{ steps.changesets.outputs.published }}
-      published_packages: ${{ steps.changesets.outputs.publishedPackages }}
+      packed: ${{ steps.packed.outputs.packed }}
     runs-on: ubuntu-latest
-    environment: npm-publish
-    # The workflow permissions plus `id-token: write`, which trusted publishing needs. Only this job
-    # can mint an OIDC token.
     permissions:
       contents: write
-      packages: write
       pull-requests: write
-      id-token: write
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      NPM_RELEASE_DIR: /tmp/npm-release
     concurrency:
       group: changesets-release
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
       - run: corepack enable
-      # Trusted publishing needs Node 22.14.0 or later and npm 11.5.1 or later. pnpm publish runs the
-      # npm on PATH for the upload, so that npm is the one that matters.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Version / Pack with Changesets
+        uses: changesets/action@v1
+        with:
+          title: 'chore: version packages'
+          commit: 'chore: version packages'
+          version: pnpm run changeset:version
+          publish: bash scripts/npm-release-pack.sh
+      - name: Check for packed tarballs
+        id: packed
+        run: |
+          if [[ -f "${NPM_RELEASE_DIR}/release.jsonl" ]]; then
+            echo "packed=true" >> "${GITHUB_OUTPUT}"
+            cat "${NPM_RELEASE_DIR}/release.jsonl"
+          else
+            echo "packed=false" >> "${GITHUB_OUTPUT}"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.packed.outputs.packed == 'true'
+        with:
+          name: npm-release
+          path: ${{ env.NPM_RELEASE_DIR }}
+          if-no-files-found: error
+
+  # Publishes the tarballs `release` packed, and is the only job of a release with `id-token:
+  # write`. It checks out the same commit for the publish guard, the CHANGELOGs and changesets/action
+  # (which reads the repo to take the same publish path), and installs and builds nothing.
+  # changesets/action runs npm-release-publish.sh, which hands each tarball to `npm publish`, and
+  # npm exchanges the job's OIDC token for a publish token (it replaces setup-node's placeholder
+  # token in .npmrc); see the header. No npm token is passed. NPM_CONFIG_PROVENANCE is the
+  # `--provenance` flag. npm-publish-guard.sh with NPM_AUTH=oidc skips `npm whoami` and turns an
+  # auth failure into a clear error that points at the Trusted Publisher (DEXTO-4672). From the
+  # script's "New tag:" lines the action pushes the git tags, creates the GitHub releases and sets
+  # `published` and `publishedPackages`, as it did when it ran `changeset publish`.
+  publish:
+    needs: release
+    if: needs.release.outputs.packed == 'true'
+    outputs:
+      published: ${{ steps.changesets.outputs.published }}
+      published_packages: ${{ steps.changesets.outputs.publishedPackages }}
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      NPM_RELEASE_DIR: /tmp/npm-release
+    concurrency:
+      group: changesets-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      # Trusted publishing needs Node 22.14.0 or later and npm 11.5.1 or later.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
           registry-url: 'https://registry.npmjs.org'
           always-auth: true
           scope: '@dexto'
@@ -104,50 +160,25 @@ jobs:
             const ok = a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1)));
             if (!ok) { console.error(`npm ${process.argv[1]} is older than 11.5.1`); process.exit(1); }
           ' "$(npm --version)"
-      - run: pnpm install --frozen-lockfile
-      # `changeset:publish` is `pnpm -w build && pnpm -w changeset publish`. The build runs here,
-      # before the release step, so it never sees the npm token. It runs whenever changesets/action
-      # will publish: when no changeset is pending, and always in pre mode, where the action's own
-      # filtering is harder to mirror. With changesets pending, the action opens the version PR
-      # instead and nothing is built, as before.
-      - name: Build packages to publish
-        run: |
-          shopt -s nullglob
-          pending=()
-          for changeset in .changeset/*.md; do
-            # Changesets ignores README.md in any case (`/^README\.md$/i` in @changesets/read).
-            name="$(basename "${changeset}")"
-            [[ "${name,,}" == readme.md ]] || pending+=("${changeset}")
-          done
-          if [[ -f .changeset/pre.json || ${#pending[@]} -eq 0 ]]; then
-            pnpm -w build
-          else
-            echo "Changesets are pending; the release step opens the version PR and publishes nothing."
-          fi
-      # changesets/action runs the publish command, pnpm hands each tarball to `npm publish`, and
-      # npm exchanges the job's OIDC token for a publish token (it replaces setup-node's placeholder
-      # token in .npmrc); see the header. No npm token is passed. NPM_CONFIG_PROVENANCE is the
-      # `--provenance` flag, which changesets cannot pass. npm-publish-guard.sh with NPM_AUTH=oidc
-      # skips `npm whoami` and turns an auth failure into a clear error that points at the Trusted
-      # Publisher (DEXTO-4672). The version-PR path never runs it.
-      - name: Version / Publish with Changesets
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-release
+          path: ${{ env.NPM_RELEASE_DIR }}
+      - name: Publish with Changesets
         id: changesets
         uses: changesets/action@v1
         env:
           NPM_AUTH: oidc
           NPM_CONFIG_PROVENANCE: 'true'
         with:
-          title: 'chore: version packages'
-          commit: 'chore: version packages'
-          version: pnpm run changeset:version
-          publish: bash scripts/npm-publish-guard.sh pnpm -w changeset publish
+          publish: bash scripts/npm-publish-guard.sh bash scripts/npm-release-publish.sh
 
   # Check on the registry that every package this run published went out through trusted
   # publishing (`_npmUser.trustedPublisher`). Its own job: a mismatch fails loudly but never holds
   # up the tag move or the binaries.
   check-trusted-publishing:
-    needs: release
-    if: needs.release.outputs.published == 'true'
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -155,7 +186,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check every published package went out through trusted publishing
         env:
-          PUBLISHED_PACKAGES: ${{ needs.release.outputs.published_packages }}
+          PUBLISHED_PACKAGES: ${{ needs.publish.outputs.published_packages }}
         run: >-
           bash scripts/npm-check-trusted-publish.sh dexto
           @dexto/agent-config @dexto/agent-management @dexto/analytics @dexto/client-sdk
@@ -168,16 +199,16 @@ jobs:
   # (DEXTO-2518). A stable publish moves `latest` only, so for `dexto` and `@dexto/core`, each on
   # its own, move `next` up to `latest` when `next` is missing or older. A package that was not
   # published, or was published as a prerelease (pre mode leaves `latest` alone), is skipped;
-  # publish-cli-beta.yml moves `next` for betas. This is its own job, not a step of `release`, so a
-  # newer push cancelling `release` cannot cut it short, and a failed tag move never holds up the
+  # publish-cli-beta.yml moves `next` for betas. This is its own job, not a step of `publish`, so a
+  # newer push cannot cut it short, and a failed tag move never holds up the
   # standalone binaries. It needs no GitHub token.
   #
   # npm authentication: trusted publishing, no NPM_TOKEN (DEXTO-5353, see the header). npm 11.21.0
   # or later exchanges the job's OIDC token for one that can move dist-tags.
   # https://docs.npmjs.com/trusted-publishers#managing-dist-tags-with-trusted-publishing
   move-next-up-to-latest:
-    needs: release
-    if: needs.release.outputs.published == 'true'
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
     runs-on: ubuntu-latest
     environment: npm-publish
     permissions:
@@ -194,7 +225,7 @@ jobs:
           npm --version
       - name: Move next up to latest if it fell behind
         env:
-          PUBLISHED_PACKAGES: ${{ needs.release.outputs.published_packages }}
+          PUBLISHED_PACKAGES: ${{ needs.publish.outputs.published_packages }}
         run: |
           set -euo pipefail
 
@@ -345,8 +376,8 @@ jobs:
           npm dist-tag ls "$PACKAGE"
 
   derive-dexto-release-tag:
-    needs: release
-    if: needs.release.outputs.published == 'true'
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
     runs-on: ubuntu-latest
     outputs:
       release_tag: ${{ steps.tag.outputs.release_tag }}
@@ -355,7 +386,7 @@ jobs:
       - name: Derive dexto release tag from published packages
         id: tag
         env:
-          PUBLISHED_PACKAGES: ${{ needs.release.outputs.published_packages }}
+          PUBLISHED_PACKAGES: ${{ needs.publish.outputs.published_packages }}
         run: |
           set -euo pipefail
 

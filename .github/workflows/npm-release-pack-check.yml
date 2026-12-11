@@ -1,0 +1,60 @@
+# Checks the npm release's pack and publish scripts on a pull request that changes them
+# (DEXTO-5398). It runs what the `release` job of changesets-publish.yml runs on its publish path,
+# with --all so every public package is built and packed whatever npm already has, then hands the
+# tarballs to npm-release-publish.sh as a dry run. It has no `id-token` and publishes nothing.
+
+name: npm release pack check
+
+on:
+    pull_request:
+        paths:
+            - .github/workflows/changesets-publish.yml
+            - .github/workflows/npm-release-pack-check.yml
+            - scripts/npm-release-pack.sh
+            - scripts/npm-release-publish.sh
+            - scripts/npm-publish-guard.sh
+
+permissions:
+    contents: read
+
+jobs:
+    pack:
+        runs-on: ubuntu-latest
+        env:
+            NPM_RELEASE_DIR: /tmp/npm-release
+        steps:
+            - uses: actions/checkout@v4
+            - run: corepack enable
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: 'pnpm'
+            - run: pnpm install --frozen-lockfile
+            - name: Build and pack every public package
+              run: bash scripts/npm-release-pack.sh --all
+            - name: Every public package has a tarball
+              run: |
+                  set -euo pipefail
+                  expected="$(pnpm -r ls --depth -1 --json | jq -r '.[] | select(.private != true) | .name' | sort)"
+                  packed="$(jq -r .name "${NPM_RELEASE_DIR}/release.jsonl" | sort)"
+                  diff <(echo "${expected}") <(echo "${packed}")
+                  echo "Packed $(wc -l <<<"${packed}") packages."
+            # A dry run publishes nothing and needs no npm login. Versions already on npm make npm 10
+            # (Node 22's) warn, not fail, under --dry-run.
+            - name: Dry-run the publish script on the tarballs
+              env:
+                  NPM_CONFIG_DRY_RUN: 'true'
+                  # changesets/action sets the git user in the release; the annotated tags need one.
+                  GIT_AUTHOR_NAME: npm-release-pack-check
+                  GIT_AUTHOR_EMAIL: npm-release-pack-check@users.noreply.github.com
+                  GIT_COMMITTER_NAME: npm-release-pack-check
+                  GIT_COMMITTER_EMAIL: npm-release-pack-check@users.noreply.github.com
+              run: |
+                  set -euo pipefail
+                  tags="$(bash scripts/npm-release-publish.sh)"
+                  echo "${tags}"
+                  # One "New tag:" line and one local tag at HEAD per tarball, which changesets/action
+                  # pushes with `git push origin <tag>` in the release.
+                  expected="$(jq -r '"\(.name)@\(.version)"' "${NPM_RELEASE_DIR}/release.jsonl" | sort)"
+                  diff <(echo "${expected}") <(sed -n 's/^New tag: //p' <<<"${tags}" | sort)
+                  diff <(echo "${expected}") <(git tag --points-at HEAD | sort)
