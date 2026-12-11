@@ -1,5 +1,18 @@
 # @dexto/agent-management
 
+## 1.25.0
+
+### Minor Changes
+
+- 0e29c12: `dexto gpus provision|start|stop|delete` and `dexto gpus process start|stop` provision, start, stop and delete your Dexto-managed GPU sandboxes and start or stop processes in them, with `--json`, `--dry-run` and `--yes`. They need the `gpu:write` permission, which the CLI can now ask for at sign-in.
+
+### Patch Changes
+
+- @dexto/core@1.25.0
+- @dexto/llm@1.25.0
+- @dexto/agent-config@1.25.0
+- @dexto/tools-builtins@1.25.0
+
 ## 1.24.0
 
 ### Minor Changes
