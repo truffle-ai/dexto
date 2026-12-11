@@ -1484,6 +1484,38 @@ describe('expandBlobReferences', () => {
         expect(result[3]).toMatchObject({ type: 'image', image: 'imagedata2' });
     });
 
+    test('should not expand a word that only starts with hex letters', async () => {
+        const resourceManager = createMockResourceManager({});
+        const text = 'see @blob:artifact and @blob:attachment-1, then @blob:abc_def';
+
+        const result = await expandBlobReferences(
+            [{ type: 'text', text }],
+            resourceManager,
+            mockLogger
+        );
+
+        expect(result).toEqual([{ type: 'text', text }]);
+        expect(resourceManager.read).not.toHaveBeenCalled();
+    });
+
+    test('should expand a whole id followed by punctuation', async () => {
+        const resourceManager = createMockResourceManager({
+            'abc-123': { blob: 'imagedata', mimeType: 'image/png' },
+        });
+
+        const result = await expandBlobReferences(
+            [{ type: 'text', text: 'Image (@blob:abc-123).' }],
+            resourceManager,
+            mockLogger
+        );
+
+        expect(result).toEqual([
+            { type: 'text', text: 'Image (' },
+            expect.objectContaining({ type: 'image', image: 'imagedata' }),
+            { type: 'text', text: ').' },
+        ]);
+    });
+
     test('should pass through array content without blob references', async () => {
         const resourceManager = createMockResourceManager({});
         const content = [
