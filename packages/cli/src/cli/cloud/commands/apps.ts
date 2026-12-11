@@ -1,7 +1,7 @@
 // `apps`: inspect the Dexto Apps your sign-in reaches, the agent services they offer and the
-// retained data of Apps you uninstalled, and deploy a packaged App or check it against the installed one, over Dexto's typed
-// App tools. Running, opening, installing and removing data stay with those tools
-// (`workspace <app> <operation>` runs App actions).
+// retained data of Apps you uninstalled, remove that data for good, and deploy a packaged App or
+// check it against the installed one, over Dexto's typed App tools. Running, opening and
+// installing stay with those tools (`workspace <app> <operation>` runs App actions).
 
 import { CommandFailure } from '../../failure.js';
 
@@ -10,9 +10,11 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { z } from 'zod';
+import { requireConsent } from '../../interaction.js';
 import {
     argument,
     flag,
+    requiredOption,
     stringOption,
     UsageError,
     YES_OPTION,
@@ -302,4 +304,52 @@ export async function uploadPackage(
     return prepared.data.path;
 }
 
-export const appCommands: readonly Command[] = [list, get, uninstalled, services, deploy, verify];
+const REMOVE_TOOL = 'dexto_app_data_remove';
+
+const removeData: Command = {
+    arguments: '<app_id>',
+    options: {
+        'confirm-app-id': {
+            description: 'The same App id again, confirming whose data is removed for good.',
+            type: 'string',
+        },
+        'dry-run': {
+            description: 'Check the input and show the call, without making it.',
+            type: 'boolean',
+        },
+        ...YES_OPTION,
+    },
+    path: ['apps', 'remove-data'],
+    summary:
+        "Permanently remove an uninstalled App's retained data. Pass its id twice: as app_id and --confirm-app-id.",
+    examples: ['dexto apps remove-data "$APP_ID" --confirm-app-id "$APP_ID" --yes --json'],
+    async run(context, input) {
+        const appId = argument(input, 0, 'app_id');
+        const confirmAppId = requiredOption(input, 'confirm-app-id');
+        if (confirmAppId !== appId) throw new UsageError('--confirm-app-id must equal app_id.');
+        const call = { appId, confirmAppId };
+        if (flag(input, 'dry-run'))
+            return context.output.result(
+                { dryRun: true, tool: REMOVE_TOOL, arguments: call },
+                `Would call ${REMOVE_TOOL} with ${JSON.stringify(call)}.`
+            );
+        await requireLoginScopes(context, ['apps:write']);
+        await requireConsent(
+            context,
+            flag(input, 'yes'),
+            `Permanently remove the retained data of uninstalled App ${appId}.`
+        );
+        const result = await queryWorkspaceTool(context, REMOVE_TOOL, call);
+        context.output.result(result, `Removed the retained data of App ${appId}.`);
+    },
+};
+
+export const appCommands: readonly Command[] = [
+    list,
+    get,
+    uninstalled,
+    removeData,
+    services,
+    deploy,
+    verify,
+];

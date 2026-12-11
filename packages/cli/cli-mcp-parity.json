@@ -15,6 +15,7 @@
         "apps records update": ["dexto_app_record_update"],
         "apps get": ["dexto_app_get"],
         "apps uninstalled": ["dexto_apps_uninstalled_list"],
+        "apps remove-data": ["dexto_app_data_remove"],
         "apps services": ["dexto_agent_services_list"],
         "apps deploy": ["dexto_upload_prepare", "dexto_app_deploy"],
         "apps verify": ["dexto_upload_prepare", "dexto_app_deployment_verify"],
@@ -768,11 +769,6 @@
             "tool": "dexto_cloud_site_files_list",
             "issue": "DEXTO-3216",
             "reason": "The Sites pull command follows upstream."
-        },
-        {
-            "tool": "dexto_app_data_remove",
-            "issue": "DEXTO-3779",
-            "reason": "The apps remove-data command follows upstream."
         },
         {
             "tool": "dexto_capabilities_search",
