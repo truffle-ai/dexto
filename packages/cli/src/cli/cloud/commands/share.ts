@@ -1,5 +1,5 @@
 // `workspace share`: manage who can open something you own, see what others shared with you,
-// and turn a Drive file's public link on or off.
+// and turn a Drive file's or App record's public link on or off.
 
 import { z } from 'zod';
 
@@ -356,29 +356,45 @@ const PublicLinkSchema = z
 
 const UnsharedSchema = z.object({ unshared: z.object({ title: z.string() }).passthrough() });
 
+/** Only Drive items and App records in public collections take public links. */
+const PUBLIC_SCOPES = { drive: 'drive:write', app: 'apps:execute' } as const;
+
+function publicTargetOf(input: CommandInput) {
+    const target = targetOf(input);
+    if (target.kind !== 'drive' && target.kind !== 'app')
+        throw new UsageError('The kind must be drive or app.');
+    return { ...target, kind: target.kind };
+}
+
+function publicThing(target: ReturnType<typeof publicTargetOf>): string {
+    return target.kind === 'drive'
+        ? `Drive file ${target.id}`
+        : `${target.app ?? 'App'} record ${target.id}`;
+}
+
 const makePublic: Command = {
     path: ['workspace', 'share', 'public'],
-    arguments: '<file_id>',
+    arguments: '<kind> <id>',
     summary:
-        'Turn on a public link for a Drive file you own: anyone with it can open the file signed out, and download it with the returned curl command. Turning it on again gives the same link. Always asks first. Requires drive:write.',
+        'Turn on a public link for a Drive file (kind drive) or an App record in a public collection (kind app, with --app and --collection) you own: anyone with it can open it signed out, and download a file with the returned curl command. Turning it on again gives the same link. Always asks first. Requires drive:write for a file, apps:execute for an App record.',
     examples: [
-        'dexto workspace share public FILE_ID --yes --json',
-        'dexto workspace share public FILE_ID --dry-run',
+        'dexto workspace share public drive FILE_ID --yes --json',
+        'dexto workspace share public app ARTIFACT_ID --app artifacts --collection artifacts --dry-run',
     ],
     jsonOutput: {
         description:
             'The link: created (false when it was already on), title, url, and for a file downloadUrl and downloadCommand.',
         schema: z.toJSONSchema(PublicLinkSchema),
     },
-    options: { ...DRY_RUN_OPTION, ...YES_OPTION },
+    options: writeOptions,
     async run(context, input) {
-        const call = { action: 'public', kind: 'drive', id: argument(input, 0, 'file_id') };
+        const call = { action: 'public', ...publicTargetOf(input) };
         if (flag(input, 'dry-run')) return showDryRun(context, 'dexto_share', call);
-        await requireLoginScopes(context, ['drive:write']);
+        await requireLoginScopes(context, [PUBLIC_SCOPES[call.kind]]);
         await requireConsent(
             context,
             flag(input, 'yes'),
-            `Turn on a public link for Drive file ${call.id}? Anyone with the link can open and download it without signing in, and everyone in your organization can open it.`
+            `Turn on a public link for ${publicThing(call)}? Anyone with the link can open ${call.kind === 'drive' ? 'and download ' : ''}it without signing in, and everyone in your organization can open it. Details: ${JSON.stringify(call)}.`
         );
         const link = parsed(
             PublicLinkSchema,
@@ -399,19 +415,22 @@ const makePublic: Command = {
 
 const unsharePublic: Command = {
     path: ['workspace', 'share', 'unshare-public'],
-    arguments: '<file_id>',
+    arguments: '<kind> <id>',
     summary:
-        "Turn off a Drive file's public link and its download, so the link stops working. Everyone in your organization keeps access. Requires drive:write.",
-    examples: ['dexto workspace share unshare-public FILE_ID --json'],
+        "Turn off a Drive file's (kind drive) or an App record's (kind app, with --app and --collection) public link, and a file's download, so the link stops working. Everyone in your organization keeps access. Requires drive:write for a file, apps:execute for an App record.",
+    examples: [
+        'dexto workspace share unshare-public drive FILE_ID --json',
+        'dexto workspace share unshare-public app ARTIFACT_ID --app artifacts --collection artifacts --json',
+    ],
     jsonOutput: {
-        description: 'The file whose link was turned off.',
+        description: 'The file or record whose link was turned off.',
         schema: z.toJSONSchema(UnsharedSchema),
     },
-    options: DRY_RUN_OPTION,
+    options: { ...targetOptions, ...DRY_RUN_OPTION },
     async run(context, input) {
-        const call = { action: 'unshare_public', kind: 'drive', id: argument(input, 0, 'file_id') };
+        const call = { action: 'unshare_public', ...publicTargetOf(input) };
         if (flag(input, 'dry-run')) return showDryRun(context, 'dexto_share', call);
-        await requireLoginScopes(context, ['drive:write']);
+        await requireLoginScopes(context, [PUBLIC_SCOPES[call.kind]]);
         const result = parsed(
             UnsharedSchema,
             await queryWorkspaceTool(context, 'dexto_share', call),
