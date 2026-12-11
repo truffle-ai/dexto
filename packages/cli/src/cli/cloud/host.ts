@@ -66,6 +66,7 @@ import { webCommands } from './commands/web.js';
 import { workspaceCommands } from './commands/workspace.js';
 import { workspaceFunctionCommands } from './commands/workspace-functions.js';
 import { managedFunctionCommands } from './commands/managed-function-writes.js';
+import { postgresCommands } from './commands/postgres.js';
 import { resolveConnection } from './connection.js';
 import { isHeld } from './held-commands.js';
 import type { CloudHost, Group } from './run.js';
@@ -122,6 +123,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...mcpServerCommands,
         ...workspaceFunctionCommands,
         ...managedFunctionCommands,
+        ...postgresCommands,
         ...gigPublishCommands,
         ...computerKeyCommands,
         ...shareCommands,
