@@ -627,5 +627,27 @@
     "author": "CoinGecko",
     "homepage": "https://docs.coingecko.com/docs/mcp-server",
     "matchIds": ["coingecko"]
+  },
+  {
+    "id": "floo",
+    "name": "Floo",
+    "description": "Build and run production web apps with your agent: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP.",
+    "category": "development",
+    "icon": "🚀",
+    "config": {
+      "type": "http",
+      "url": "https://api.getfloo.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${FLOO_KEY}"
+      },
+      "timeout": 30000
+    },
+    "tags": ["deployment", "hosting", "postgres", "apps", "development"],
+    "isOfficial": true,
+    "isInstalled": false,
+    "requirements": { "platform": "all", "node": ">=18.0.0" },
+    "author": "Floo",
+    "homepage": "https://getfloo.com/docs/guides/mcp",
+    "matchIds": ["floo"]
   }
 ]
