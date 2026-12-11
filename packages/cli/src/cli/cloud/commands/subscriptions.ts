@@ -24,6 +24,7 @@ import {
 } from './connections.js';
 import { queryWorkspaceTool } from './workspace.js';
 
+const Product = z.enum(['chatgpt', 'claude']);
 const Window = z
     .object({
         kind: z.string(),
@@ -36,7 +37,7 @@ const Window = z
 const AccountSchema = z
     .object({
         id: z.string(),
-        product: z.enum(['chatgpt', 'claude']),
+        product: Product,
         name: z.string(),
         badge: z.string(),
         enabled: z.boolean(),
@@ -56,6 +57,53 @@ const AccountSchema = z
 const AccountList = z.object({ accounts: z.array(AccountSchema) });
 const Updated = z.object({ account: AccountSchema });
 type Account = z.output<typeof AccountSchema>;
+
+// dexto_accounts_status: each account's headroom, the account for new work per product and, for a
+// chat, the source its last run used. It carries no credentials, so it prints as Cloud sends it.
+const StatusAccount = z
+    .object({
+        id: z.string(),
+        product: Product,
+        name: z.string(),
+        state: z.string(),
+        plan: z.string().nullable(),
+        headroom: z.number().nullable(),
+        bindingWindow: z.string().nullable(),
+        nextResetAt: z.string().nullable(),
+        stale: z.boolean(),
+    })
+    .passthrough();
+const StatusSchema = z
+    .object({
+        accounts: z.array(StatusAccount),
+        forNewWork: z.array(
+            z
+                .object({
+                    product: Product,
+                    sourceId: z.string().nullable(),
+                    reason: z.string(),
+                    stale: z.boolean(),
+                    waitUntil: z.string().nullable(),
+                })
+                .passthrough()
+        ),
+        chat: z
+            .object({
+                sourceId: z.string().nullable(),
+                lastRun: z
+                    .object({
+                        sourceKind: z.string(),
+                        sourceId: z.string().nullable(),
+                        fellBack: z.boolean(),
+                    })
+                    .passthrough()
+                    .nullable(),
+            })
+            .passthrough()
+            .nullable(),
+    })
+    .passthrough();
+type Status = z.output<typeof StatusSchema>;
 
 const NAME_MAX = 40;
 
@@ -142,6 +190,79 @@ const list: Command = {
             { header: 'session', value: (account) => left(account, 'session') },
             { header: 'weekly', value: (account) => left(account, 'weekly') },
         ]);
+    },
+};
+
+/** An account as people read it: its name and id, or the bare id once it is gone. */
+function named(status: Status, sourceId: string): string {
+    const account = status.accounts.find((each) => each.id === sourceId);
+    return account === undefined ? sourceId : `${account.name} (${sourceId})`;
+}
+
+function statusText(status: Status, chatId: string | undefined): string {
+    const lines = ['New work:'];
+    for (const pick of status.forNewWork) {
+        const choice =
+            pick.sourceId === null
+                ? `none, ${pick.reason}${pick.waitUntil === null ? '' : ` until ${pick.waitUntil}`}`
+                : `${named(status, pick.sourceId)}, ${pick.reason}${pick.stale ? ' (stale)' : ''}`;
+        lines.push(`  ${pick.product}: ${choice}`);
+    }
+    if (chatId === undefined || status.chat === null) return lines.join('\n');
+    const { sourceId, lastRun } = status.chat;
+    const last =
+        lastRun === null
+            ? 'none recorded'
+            : `${lastRun.sourceKind}${lastRun.sourceId === null ? '' : ` ${named(status, lastRun.sourceId)}`}${lastRun.fellBack ? ', fell back' : ''}`;
+    lines.push(
+        `Chat ${chatId}: on ${sourceId === null ? 'no account' : named(status, sourceId)}; last run: ${last}`
+    );
+    return lines.join('\n');
+}
+
+const status: Command = {
+    path: ['subscriptions', 'status'],
+    options: {
+        chat: {
+            description: "Also show this chat's account and the source its last run used.",
+            type: 'string',
+            valueName: 'CHAT_ID',
+        },
+    },
+    summary:
+        "Show each subscription account's headroom, the account new work uses per product and, with --chat, the source a chat's last run used.",
+    examples: [
+        'dexto subscriptions status --json',
+        'dexto subscriptions status --chat "$CHAT_ID" --json',
+    ],
+    async run(context, input) {
+        const chatId = stringOption(input, 'chat');
+        if (chatId !== undefined && !z.string().uuid().safeParse(chatId).success)
+            throw new UsageError('--chat takes a chat id (a UUID).');
+        const result = StatusSchema.parse(
+            await queryWorkspaceTool(
+                context,
+                'dexto_accounts_status',
+                chatId === undefined ? {} : { sessionId: chatId }
+            )
+        );
+        if (context.output.json) return writeResult(context, result, '');
+        context.output.list({ data: result.accounts }, [
+            { header: 'id', value: (account) => account.id },
+            { header: 'product', value: (account) => account.product },
+            { header: 'name', value: (account) => account.name },
+            { header: 'state', value: (account) => account.state },
+            { header: 'plan', value: (account) => account.plan ?? '-' },
+            {
+                header: 'headroom',
+                value: (account) =>
+                    account.headroom === null
+                        ? '-'
+                        : `${account.headroom}% left${account.bindingWindow === null ? '' : ` (${account.bindingWindow})`}${account.stale ? ' (stale)' : ''}`,
+            },
+            { header: 'resets', value: (account) => account.nextResetAt ?? '-' },
+        ]);
+        context.output.result(result, statusText(result, chatId));
     },
 };
 
@@ -321,6 +442,7 @@ const signInAgain: Command = {
 
 export const subscriptionCommands: readonly Command[] = [
     list,
+    status,
     rename,
     on,
     off,
