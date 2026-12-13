@@ -206,7 +206,7 @@ jobs:
           node-version: 22
           registry-url: 'https://registry.npmjs.org'
       - run: npm install -g npm@11.6.2
-      - name: Publish or verify the existing 2.18.1 patch
+      - name: Publish 2.18.1 or resume its post-publish checks
         id: publish
         env:
           NPM_AUTH: oidc
@@ -219,10 +219,9 @@ jobs:
               bash scripts/npm-publish-guard.sh npm publish "$RUNNER_TEMP/cli-patch/dexto-2.18.1.tgz" --tag latest --access public --ignore-scripts
               ;;
             2.18.1)
-              # If an earlier run was cancelled after npm accepted the upload, finish the
-              # release checks without trying to publish an immutable version again.
-              PUBLISHED_PACKAGES='[{"name":"dexto","version":"2.18.1"}]' \
-                bash scripts/npm-check-trusted-publish.sh dexto
+              # npm already accepted the immutable version. Let the two independent
+              # post-publish jobs check its provenance and reconcile next.
+              echo '2.18.1 is already latest; resuming post-publish checks.'
               ;;
             *) echo "::error::Expected npm latest 2.18.0 or 2.18.1, found $latest"; exit 1 ;;
           esac
