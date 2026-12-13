@@ -381,7 +381,7 @@ dexto skills publish "$SKILL_ID" --summary "..." --yes --json
 
 Reading needs `skills:read` and changing needs `skills:write`. `create`, `update` and `validate` send the folder's files as text, each with its role from where it sits (`SKILL.md`, `references/`, `scripts/`, `assets/`, else config); use `skills push` for a folder with binary files. Changes ask first: pass `--yes` once your person has agreed, or `--dry-run` to see the call without making it.
 
-Deploy Sites and Functions with `dexto cloud sites deploy` and `dexto cloud functions deploy`, each packed with the project's own packer. A folder of plain pages needs no packer: a `dexto.json` with `slug`, `title` and `assets` (the folder holding `index.html`) deploys with `dexto cloud sites deploy` alone. Dexto 1.x's `dexto deploy` (workspace deploys) is gone in 2.0, along with `dexto --cloud-agent`.
+Deploy Sites and Functions with `dexto cloud sites deploy` and `dexto cloud functions deploy`, each packed with the project's own packer. A folder of plain pages needs no packer: a `dexto.json` with `slug`, `title` and `assets` (the folder holding `index.html`) deploys with `dexto cloud sites deploy` alone. `dexto cloud sites get <site-id>` shows a Site with its newest deployments, and `dexto cloud sites promote <site-id> <deployment-id>` makes a ready one live (it asks first; pass `--yes` once agreed). Dexto 1.x's `dexto deploy` (workspace deploys) is gone in 2.0, along with `dexto --cloud-agent`.
 
 ### Run traces
 
