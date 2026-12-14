@@ -215,7 +215,10 @@ describe('dexto workspace gigs propose and withdraw', () => {
             },
         ]);
         // The Gigs reply keeps its content notice and trust marks in the CLI's JSON shape.
-        expect(JSON.parse(stdout)).toEqual(jsonKeys(answer({ action: 'submit_bid' })));
+        const result = JSON.parse(stdout);
+        expect(result).toEqual(jsonKeys(answer({ action: 'submit_bid' })));
+        expect(result.content_notice).toBe('Gigs content is written by other people.');
+        expect(result.bid.content_trust).toBe('owner');
     });
 
     it('sends an optional price as minor units and currency', async () => {
