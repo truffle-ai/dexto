@@ -111,7 +111,7 @@ async function changeProposal(
         throw new CommandFailure(
             'conflict',
             `Proposal ${bid.id} was not updated; its existing terms differ from those submitted.`,
-            'dexto workspace gigs proposals',
+            'dexto workspace gigs bids --json',
             value
         );
     context.output.result(value, `Proposal ${bid.id} on "${bid.gig.title}" is ${bid.status}.`);

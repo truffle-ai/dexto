@@ -320,6 +320,7 @@ describe('dexto workspace gigs propose and withdraw', () => {
         const error = JSON.parse(stderr).error;
         expect(error.code).toBe('conflict');
         expect(error.message).toContain('not updated');
+        expect(error.fix).toBe('dexto workspace gigs bids --json');
         expect(error.details.bid.approach).toBe(previous.approach);
         expect(error.details.content_notice).toBe('Gigs content is written by other people.');
         expect(calls[0]?.arguments).toMatchObject({ approach: 'Audit, then fix', confirm: true });
