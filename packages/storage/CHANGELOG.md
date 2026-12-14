@@ -1,5 +1,13 @@
 # @dexto/storage
 
+## 1.25.0
+
+### Patch Changes
+
+- Updated dependencies [e300bdf]
+- Updated dependencies [72c2292]
+    - @dexto/core@1.25.0
+
 ## 1.24.0
 
 ### Patch Changes
