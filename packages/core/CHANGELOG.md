@@ -1,5 +1,13 @@
 # @dexto/core
 
+## 1.25.0
+
+### Patch Changes
+
+- e300bdf: Choosing a model with no endpoint now uses its provider's default endpoint instead of keeping the previous model's custom `baseURL`. LLM switch updates accept `baseURL: null` to ask for the default endpoint; leaving `baseURL` out still keeps the current one. The TUI model picker and `dexto acp` model selection use it.
+- 72c2292: Every tool's `__meta` schema drops `additionalProperties: true`, JSON Schema's default: other metadata keys stay allowed, and a Slack Project turn with 51 tools sends about 300 fewer input tokens per model call.
+    - @dexto/llm@1.25.0
+
 ## 1.24.0
 
 ### Patch Changes
