@@ -23,6 +23,9 @@
     "url": "https://github.com/truffle-ai/dexto/issues"
   },
   "version": "2.18.0",
+  "engines": {
+    "node": "^20.18.1 || >=22.2.0"
+  },
   "type": "module",
   "bin": {
     "dexto": "./dist/index.js"
