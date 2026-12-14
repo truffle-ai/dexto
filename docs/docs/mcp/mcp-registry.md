@@ -430,6 +430,29 @@ mcpServers:
 
 ---
 
+### Floo
+**Official MCP Server** by Floo
+
+Build and run production web apps with your agent: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP.
+
+```yaml
+mcpServers:
+  floo:
+    type: http
+    url: https://api.getfloo.com/mcp
+    headers:
+      Authorization: Bearer $FLOO_KEY
+    timeout: 30000
+```
+
+**Tags:** deployment, hosting, postgres, apps, development
+
+**Requirements:** Node >= 18.0.0
+
+**Homepage:** [Floo MCP Guide](https://getfloo.com/docs/guides/mcp)
+
+---
+
 ## Data & Visualization
 
 ### ChartJS
