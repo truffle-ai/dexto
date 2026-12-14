@@ -7,6 +7,7 @@ import {
     argument,
     choiceOption,
     flag,
+    signInCommand,
     UsageError,
     YES_OPTION,
     type Command,
@@ -49,7 +50,13 @@ const migrate: Command = {
         const migrationId = argument(input, 1, 'migration_id');
         const file = argument(input, 2, 'file');
         if (file === '-' && !flag(input, 'dry-run')) {
-            await context.connection({ pin: true });
+            const connection = await context.connection({ pin: true });
+            if (connection.kind !== 'oauth')
+                throw new CommandFailure(
+                    'needs_sign_in',
+                    "Workspace tools act as you, so an API key can't use them. Sign in as yourself.",
+                    signInCommand(context, [])
+                );
             await requireLoginScopes(context, ['data_resources:write']);
             if (!flag(input, 'yes'))
                 throw new CommandFailure(

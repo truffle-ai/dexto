@@ -298,6 +298,63 @@ describe('workspace postgres migrate', () => {
         );
     });
 
+    it('rejects an API key without consuming migration stdin', async () => {
+        const readStdin = vi.fn(async () => 'select 1;');
+        let stderr = '';
+        const runtime = {
+            color: false,
+            environment: {},
+            homeDirectory: os.tmpdir(),
+            fetch: globalThis.fetch,
+            prompt: null,
+            readStdin,
+            runProcess: async () => ({ exitCode: 0, output: '' }),
+            signal: new AbortController().signal,
+            sleep: async () => undefined,
+            stdoutIsTerminal: false,
+            writeBytes: async () => undefined,
+            writeError: (text: string) => {
+                stderr += text;
+            },
+            writeOutput: () => {},
+        } satisfies CloudRuntime;
+        const host = {
+            commands: postgresCommands,
+            groups: {},
+            runtime,
+            resolveConnection: async () =>
+                ({
+                    kind: 'api_key',
+                    profile: 'default',
+                    apiBaseUrl: 'https://example.test',
+                    cloudProject: null,
+                }) as unknown as Connection,
+            signIn: async () => {
+                throw new Error('Unexpected sign-in');
+            },
+            signInForScopes: async () => false,
+        } satisfies CloudHost;
+        offers('dexto_postgres_migrate', 'approve', true);
+        query.mockResolvedValue({ status: 'applied' });
+
+        expect(
+            await runCloud(host, [
+                'workspace',
+                'postgres',
+                'migrate',
+                RESOURCE,
+                '002',
+                '-',
+                '--yes',
+                '--json',
+            ])
+        ).toBe(3);
+        expect(JSON.parse(stderr).error.code).toBe('needs_sign_in');
+        expect(readStdin).not.toHaveBeenCalled();
+        expect(listTools).not.toHaveBeenCalled();
+        expect(query).not.toHaveBeenCalled();
+    });
+
     it('refuses empty or unreadable SQL before sending anything', async () => {
         const { context } = signedIn(['data_resources:write'], '  \n');
         await expect(
