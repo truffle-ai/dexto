@@ -26,6 +26,7 @@ import {
 } from './command.js';
 import type { SignInFor } from './commands/account.js';
 import {
+    assertHttpUrl,
     matchesPinnedConnection,
     namedCloudProject,
     pinConnection,
@@ -636,7 +637,10 @@ async function extractGlobals(runtime: CloudRuntime, argv: readonly string[]): P
                 invocation.push(name, value);
                 if (name === '--project') cloudProject = value;
                 else if (name === '--profile') profile = value;
-                else apiBaseUrl = value;
+                else {
+                    assertHttpUrl(value, '--api-base-url');
+                    apiBaseUrl = value;
+                }
             }
             continue;
         }

@@ -1,6 +1,7 @@
 // How a cloud command reaches Dexto: the sign-in or key, the API origin and the Cloud project.
 
 import { dextoAccounts } from '@dexto/agent-management';
+import { UsageError } from './command.js';
 
 const DEFAULT_API_BASE_URL = 'https://api.dexto.ai';
 
@@ -21,7 +22,15 @@ export type Connection = {
     readonly source: dextoAccounts.CredentialSource;
 } & (
     | { readonly kind: 'api_key'; readonly token: string }
-    | { readonly kind: 'oauth'; readonly token: string; readonly login: dextoAccounts.OAuthLogin }
+    | {
+          readonly kind: 'oauth';
+          readonly token: string;
+          readonly login: dextoAccounts.OAuthLogin;
+          /** The Dexto app: the sign-in's, or the API origin when that moved off the sign-in's. */
+          readonly appUrl: string;
+          /** The workspace MCP, at `appUrl` like the sign-in's resource. */
+          readonly mcpUrl: string;
+      }
 );
 
 /** The target of a consented operation, without its rotating credentials. */
@@ -36,6 +45,7 @@ export function pinConnection(connection: Extract<Connection, { kind: 'oauth' }>
         savedAt: login.savedAt,
         appUrl: login.appUrl,
         resource: login.resource,
+        mcpUrl: connection.mcpUrl,
         tokenEndpoint: login.tokenEndpoint,
         clientId: login.clientId,
     };
@@ -53,6 +63,7 @@ export function matchesPinnedConnection(pinned: PinnedConnection, connection: Co
         current.cloudProject === pinned.cloudProject &&
         current.appUrl === pinned.appUrl &&
         current.resource === pinned.resource &&
+        current.mcpUrl === pinned.mcpUrl &&
         current.tokenEndpoint === pinned.tokenEndpoint &&
         current.clientId === pinned.clientId &&
         // Without a reported account, the same saved grant may gain identity details on refresh.
@@ -90,23 +101,39 @@ export async function resolveConnection(input: ResolveConnectionInput): Promise<
             : credential.source === 'saved_key'
               ? await dextoAccounts.readLogin(input.dir, credential.profile)
               : null;
-    const apiBaseUrl = (
-        input.overrides.apiBaseUrl ??
-        nonEmpty(input.environment.DEXTO_API_BASE_URL) ??
-        saved?.apiBaseUrl ??
-        DEFAULT_API_BASE_URL
-    ).replace(/\/+$/u, '');
+    const environmentUrl = nonEmpty(input.environment.DEXTO_API_BASE_URL);
+    if (environmentUrl !== null) assertHttpUrl(environmentUrl, 'DEXTO_API_BASE_URL');
+    const apiBaseUrl = withoutTrailingSlash(
+        input.overrides.apiBaseUrl ?? environmentUrl ?? saved?.apiBaseUrl ?? DEFAULT_API_BASE_URL
+    );
     const named = namedCloudProject(input.overrides, input.environment);
     const base = { apiBaseUrl, profile: credential.profile, source: credential.source };
-    return credential.kind === 'oauth'
-        ? {
-              ...base,
-              kind: 'oauth',
-              token: credential.token,
-              login: credential.login,
-              cloudProject: named ?? credential.login.cloudProject?.id ?? null,
-          }
-        : { ...base, kind: 'api_key', token: credential.token, cloudProject: named };
+    if (credential.kind !== 'oauth')
+        return { ...base, kind: 'api_key', token: credential.token, cloudProject: named };
+    const { login } = credential;
+    // Another API origin is another Dexto, a preview or a local stack, serving its own app and MCP
+    // there, so workspace tools follow it instead of reaching the signed-in one.
+    const moved = apiBaseUrl !== withoutTrailingSlash(login.apiBaseUrl);
+    return {
+        ...base,
+        kind: 'oauth',
+        token: credential.token,
+        login,
+        appUrl: moved ? apiBaseUrl : login.appUrl,
+        mcpUrl: moved ? `${apiBaseUrl}${new URL(login.resource).pathname}` : login.resource,
+        cloudProject: named ?? login.cloudProject?.id ?? null,
+    };
+}
+
+/** Refuses a value that isn't an http(s) URL, such as a mistyped `--api-base-url`. */
+export function assertHttpUrl(value: string, name: string): void {
+    const protocol = URL.canParse(value) ? new URL(value).protocol : null;
+    if (protocol !== 'http:' && protocol !== 'https:')
+        throw new UsageError(`${name} must be an http or https URL.`);
+}
+
+function withoutTrailingSlash(url: string): string {
+    return url.replace(/\/+$/u, '');
 }
 
 /** The Cloud project --project or DEXTO_CLOUD_PROJECT names for this run; null when neither does. */
