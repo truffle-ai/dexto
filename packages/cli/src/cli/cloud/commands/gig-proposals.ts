@@ -22,12 +22,25 @@ import { agreeToCall, listWorkspaceTools, queryWorkspaceTool, toolCallLevel } fr
 
 const TOOL = 'dexto_gigs_finding';
 
+type ProposalChange =
+    | {
+          action: 'submit_bid';
+          approach: string;
+          deliveryEstimate: string;
+          gigId: string;
+          price?: { amountMinor: number; currency: string };
+      }
+    | { action: 'withdraw_bid'; bidId: string };
+
 const BidReplySchema = z
     .object({
         bid: z
             .object({
+                approach: z.string(),
+                deliveryEstimate: z.string(),
                 gig: z.object({ title: z.string() }).passthrough(),
                 id: z.string(),
+                price: z.object({ amountMinor: z.number(), currency: z.string() }).nullable(),
                 status: z.string(),
             })
             .passthrough()
@@ -59,7 +72,7 @@ const DRY_RUN_OPTION = {
 async function changeProposal(
     context: CommandContext,
     input: CommandInput,
-    call: Record<string, unknown>,
+    call: ProposalChange,
     title: string,
     approvalDetails = ''
 ): Promise<void> {
@@ -88,6 +101,19 @@ async function changeProposal(
     const value = await queryWorkspaceTool(context, TOOL, { ...call, ...agreed });
     const { bid } = BidReplySchema.parse(value);
     if (bid === null) throw new CommandFailure('failed', "Dexto didn't return the proposal.", null);
+    if (
+        call.action === 'submit_bid' &&
+        (bid.approach !== call.approach.trim() ||
+            bid.deliveryEstimate !== call.deliveryEstimate.trim() ||
+            bid.price?.amountMinor !== call.price?.amountMinor ||
+            bid.price?.currency !== call.price?.currency)
+    )
+        throw new CommandFailure(
+            'conflict',
+            `Proposal ${bid.id} was not updated; its existing terms differ from those submitted.`,
+            'dexto workspace gigs proposals',
+            value
+        );
     context.output.result(value, `Proposal ${bid.id} on "${bid.gig.title}" is ${bid.status}.`);
 }
 
@@ -127,7 +153,7 @@ const propose: Command = {
         'Send your proposal on a Gig: your approach, a delivery estimate and an optional price. Asks first.',
     async run(context, input) {
         const gigId = argument(input, 0, 'gig_id');
-        const call = {
+        const call: ProposalChange = {
             action: 'submit_bid',
             approach: requiredOption(input, 'approach'),
             deliveryEstimate: requiredOption(input, 'delivery'),

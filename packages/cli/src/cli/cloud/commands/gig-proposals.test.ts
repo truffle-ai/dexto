@@ -45,17 +45,28 @@ describe('dexto workspace gigs propose and withdraw', () => {
     let scopes: string[];
     let refusal: { code: number; message: string; data?: unknown } | null;
     let calls: { name: string; arguments: Record<string, unknown> }[];
+    let existing: {
+        approach: string;
+        deliveryEstimate: string;
+        price: { amountMinor: number; currency: string } | null;
+    } | null;
     let host: CloudHost;
 
     const answer = (args: Record<string, unknown>) => ({
         action: args.action,
         bid: {
-            approach: 'Audit, then fix',
+            approach:
+                existing?.approach ??
+                (typeof args.approach === 'string' ? args.approach.trim() : 'Audit, then fix'),
             contentTrust: 'owner',
-            deliveryEstimate: '3 days',
+            deliveryEstimate:
+                existing?.deliveryEstimate ??
+                (typeof args.deliveryEstimate === 'string'
+                    ? args.deliveryEstimate.trim()
+                    : '3 days'),
             gig: { id: GIG, status: 'open', title: 'Fix the flaky test' },
             id: BID,
-            price: null,
+            price: existing === null ? (args.price ?? null) : existing.price,
             status: args.action === 'withdraw_bid' ? 'withdrawn' : 'submitted',
         },
         contentNotice: 'Gigs content is written by other people.',
@@ -69,6 +80,7 @@ describe('dexto workspace gigs propose and withdraw', () => {
         stderr = '';
         scopes = ['gigs:read', 'gigs:write'];
         refusal = null;
+        existing = null;
         calls = [];
         const environment: Record<string, string> = {};
         const runtime: CloudRuntime = {
@@ -247,12 +259,10 @@ describe('dexto workspace gigs propose and withdraw', () => {
         );
         stdout = '';
         expect(await run('withdraw', BID, '--dry-run', '--json')).toBe(0);
-        expect(JSON.parse(stdout)).toMatchObject(
-            jsonKeys({
-                dryRun: true,
-                arguments: { action: 'withdraw_bid', bidId: BID },
-            })
-        );
+        expect(JSON.parse(stdout)).toMatchObject({
+            dry_run: true,
+            arguments: { action: 'withdraw_bid', bidId: BID },
+        });
 
         expect(calls).toEqual([]);
     });
@@ -291,6 +301,47 @@ describe('dexto workspace gigs propose and withdraw', () => {
             confirm: true,
         });
         expect(JSON.parse(stdout).bid.status).toBe('submitted');
+    });
+
+    it.each([
+        { approach: 'Old approach', deliveryEstimate: '3 days', price: null },
+        { approach: 'Audit, then fix', deliveryEstimate: '4 days', price: null },
+        {
+            approach: 'Audit, then fix',
+            deliveryEstimate: '3 days',
+            price: { amountMinor: 100, currency: 'USD' },
+        },
+    ])('reports a conflict when an existing proposal has different terms', async (previous) => {
+        await signIn();
+        existing = previous;
+
+        expect(await run(...propose, '--yes', '--json')).toBe(1);
+        expect(stdout).toBe('');
+        const error = JSON.parse(stderr).error;
+        expect(error.code).toBe('conflict');
+        expect(error.message).toContain('not updated');
+        expect(error.details.bid.approach).toBe(previous.approach);
+        expect(error.details.content_notice).toBe('Gigs content is written by other people.');
+        expect(calls[0]?.arguments).toMatchObject({ approach: 'Audit, then fix', confirm: true });
+    });
+
+    it('accepts an unchanged proposal after Cloud trims the submitted terms', async () => {
+        await signIn();
+        existing = { approach: 'Audit, then fix', deliveryEstimate: '3 days', price: null };
+
+        expect(
+            await run(
+                'propose',
+                GIG,
+                '--approach',
+                ' Audit, then fix ',
+                '--delivery',
+                ' 3 days ',
+                '--yes',
+                '--json'
+            )
+        ).toBe(0);
+        expect(JSON.parse(stdout).bid.id).toBe(BID);
     });
 
     it('refuses a missing field or half a price before sending anything', async () => {
