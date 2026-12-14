@@ -60,7 +60,8 @@ async function changeProposal(
     context: CommandContext,
     input: CommandInput,
     call: Record<string, unknown>,
-    title: string
+    title: string,
+    approvalDetails = ''
 ): Promise<void> {
     if (flag(input, 'dry-run')) {
         const message = 'Nothing was sent, so Dexto checked nothing.';
@@ -77,7 +78,11 @@ async function changeProposal(
         throw new CommandFailure('failed', "This Dexto can't send Gig proposals yet.", null);
     const agreed = await agreeToCall(
         context,
-        { level: toolCallLevel(tool, call), schema: tool.inputSchema, title },
+        {
+            level: toolCallLevel(tool, call),
+            schema: tool.inputSchema,
+            title: title + approvalDetails,
+        },
         flag(input, 'yes')
     );
     const value = await queryWorkspaceTool(context, TOOL, { ...call, ...agreed });
@@ -129,7 +134,19 @@ const propose: Command = {
             gigId,
             ...priceOf(input),
         };
-        await changeProposal(context, input, call, `Send a proposal on Gig ${gigId}`);
+        const price = call.price;
+        const priceText =
+            price === undefined
+                ? 'not set'
+                : `${price.amountMinor} ${JSON.stringify(price.currency)} minor units`;
+        const details = `\nApproach: ${JSON.stringify(call.approach)}\nDelivery: ${JSON.stringify(call.deliveryEstimate)}\nPrice: ${priceText}`;
+        await changeProposal(
+            context,
+            input,
+            call,
+            `Send a proposal on Gig ${JSON.stringify(gigId)}`,
+            details
+        );
     },
 };
 

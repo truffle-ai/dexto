@@ -164,6 +164,66 @@ describe('dexto workspace gigs propose and withdraw', () => {
         expect(calls).toEqual([]);
     });
 
+    it.each([
+        { priceArgs: [], priceText: 'Price: not set', price: undefined },
+        {
+            priceArgs: ['--price', '50000', '--currency', 'USD'],
+            priceText: 'Price: 50000 "USD" minor units',
+            price: { amountMinor: 50000, currency: 'USD' },
+        },
+    ])(
+        'shows the submitted terms before interactive approval',
+        async ({ priceArgs, priceText, price }) => {
+            await signIn();
+            const prompts: string[] = [];
+            host = {
+                ...host,
+                runtime: {
+                    ...host.runtime,
+                    prompt: async (question) => {
+                        prompts.push(question);
+                        return 'yes';
+                    },
+                },
+            };
+
+            expect(await run(...propose, ...priceArgs)).toBe(0);
+            expect(prompts).toHaveLength(1);
+            expect(prompts[0]).toContain(`Gig "${GIG}"`);
+            expect(prompts[0]).toContain('Approach: "Audit, then fix"');
+            expect(prompts[0]).toContain('Delivery: "3 days"');
+            expect(prompts[0]).toContain(priceText);
+            expect(calls[0]?.arguments).toMatchObject({
+                approach: 'Audit, then fix',
+                deliveryEstimate: '3 days',
+                ...(price === undefined ? {} : { price }),
+                confirm: true,
+            });
+            if (price === undefined) expect(calls[0]?.arguments).not.toHaveProperty('price');
+        }
+    );
+
+    it('sends nothing when a person declines the displayed proposal', async () => {
+        await signIn();
+        const prompts: string[] = [];
+        host = {
+            ...host,
+            runtime: {
+                ...host.runtime,
+                prompt: async (question) => {
+                    prompts.push(question);
+                    return 'no';
+                },
+            },
+        };
+
+        expect(await run(...propose, '--price', '50000', '--currency', 'USD')).toBe(4);
+        expect(prompts[0]).toContain('Approach: "Audit, then fix"');
+        expect(prompts[0]).toContain('Delivery: "3 days"');
+        expect(prompts[0]).toContain('Price: 50000 "USD" minor units');
+        expect(calls).toEqual([]);
+    });
+
     it('shows a dry run of either write without signing in or sending anything', async () => {
         await rm(dir, { recursive: true, force: true });
 
