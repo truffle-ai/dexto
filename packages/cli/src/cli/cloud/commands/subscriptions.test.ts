@@ -287,6 +287,21 @@ describe('subscription accounts over the Dexto MCP', () => {
             expect(output()).toEqual(jsonKeys(statusReply));
         });
 
+        it.each([true, false])(
+            'preserves invisible Unicode in account names (explicit JSON: %s)',
+            async (explicitJson) => {
+                const name = 'Work\u200b\u200fPro';
+                replies = [{ ...statusReply, accounts: [{ ...ready, name }] }];
+                expect(
+                    await cli('subscriptions', 'status', ...(explicitJson ? ['--json'] : [])),
+                    stderr
+                ).toBe(0);
+                expect(output().accounts[0].name).toBe(name);
+                expect(stdout).not.toContain('\u200b');
+                expect(stdout).not.toContain('\u200f');
+            }
+        );
+
         it("forwards --chat as the sessionId and keeps the last run's source", async () => {
             replies = [chatReply];
             expect(await cli('subscriptions', 'status', '--chat', CHAT, '--json'), stderr).toBe(0);

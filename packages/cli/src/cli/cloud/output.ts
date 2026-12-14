@@ -120,7 +120,7 @@ export function printedSchema(schema: unknown): unknown {
 
 /** One JSON value on one line, keys snake_case, for commands that stream a record per event. */
 export function jsonLine(value: unknown): string {
-    return `${JSON.stringify(jsonKeys(value))}\n`;
+    return `${safeJson(jsonKeys(value), 0)}\n`;
 }
 
 /** A list as every command prints it in JSON; a page's second cursor name is left out. */
