@@ -1,9 +1,13 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandContext } from '../command.js';
+import type { Connection } from '../connection.js';
 import { createOutput } from '../output.js';
+import { runCloud, type CloudHost } from '../run.js';
+import type { CloudRuntime } from '../runtime.js';
 import { postgresCommands } from './postgres.js';
 
 const query = vi.hoisted(() => vi.fn());
@@ -158,42 +162,11 @@ describe('workspace postgres migrate', () => {
         }
     );
 
-    it('asks for interactive approval before consuming terminal stdin', async () => {
-        const { context } = signedIn(['data_resources:write']);
-        const steps: string[] = [];
-        const runtime = {
-            ...context.runtime,
-            prompt: async () => {
-                if (steps.includes('stdin')) throw new Error('stdin is already exhausted');
-                steps.push('approval');
-                return 'yes';
-            },
-            readStdin: async () => {
-                steps.push('stdin');
-                return 'select 1;';
-            },
-        };
-        const interactiveContext = { ...context, runtime };
-        offers('dexto_postgres_migrate', 'approve', true);
-        query.mockResolvedValueOnce({ status: 'applied' });
-
-        await command('workspace postgres migrate').run(interactiveContext, {
-            positionals: [RESOURCE, '002', '-'],
-            values: {},
-        });
-
-        expect(steps).toEqual(['approval', 'stdin']);
-        expect(query).toHaveBeenCalledWith(
-            interactiveContext,
-            'dexto_postgres_migrate',
-            expect.objectContaining({ sql: 'select 1;', confirm: true })
-        );
-    });
-
-    it('does not read terminal SQL when approval is declined', async () => {
+    it('requires prior --yes before consuming migration stdin', async () => {
         const { context } = signedIn(['data_resources:write']);
         const readStdin = vi.fn(async () => 'select 1;');
-        const runtime = { ...context.runtime, prompt: async () => 'no', readStdin };
+        const prompt = vi.fn(async () => 'yes');
+        const runtime = { ...context.runtime, prompt, readStdin };
 
         await expect(
             command('workspace postgres migrate').run(
@@ -201,13 +174,132 @@ describe('workspace postgres migrate', () => {
                 { positionals: [RESOURCE, '002', '-'], values: {} }
             )
         ).rejects.toMatchObject({ kind: 'needs_confirmation' });
+        expect(prompt).not.toHaveBeenCalled();
+        expect(readStdin).not.toHaveBeenCalled();
+        expect(query).not.toHaveBeenCalled();
+    });
+
+    it('checks the write scope before reading migration stdin', async () => {
+        const { context } = signedIn([]);
+        const readStdin = vi.fn(async () => 'select 1;');
+        const runtime = { ...context.runtime, readStdin };
+
+        await expect(
+            command('workspace postgres migrate').run(
+                { ...context, runtime },
+                { positionals: [RESOURCE, '002', '-'], values: { yes: true } }
+            )
+        ).rejects.toMatchObject({ kind: 'needs_permission', scopes: ['data_resources:write'] });
         expect(readStdin).not.toHaveBeenCalled();
         expect(listTools).not.toHaveBeenCalled();
         expect(query).not.toHaveBeenCalled();
     });
 
-    it('refuses empty or unreadable SQL before signing in', async () => {
-        const { context } = signedIn([], '  \n');
+    it.each(['yes', 'no'])(
+        'identifies the file and digest in approval without printing SQL (%s)',
+        async (answer) => {
+            const sql = "select 'MIGRATION_PRIVATE_MARKER';";
+            const file = path.join(
+                await mkdtemp(path.join(os.tmpdir(), 'postgres-')),
+                'review.sql'
+            );
+            await writeFile(file, sql);
+            const { context } = signedIn(['data_resources:write']);
+            const prompt = vi.fn(async (_question: string) => answer);
+            const runtime = { ...context.runtime, prompt };
+            offers('dexto_postgres_migrate', 'approve', true);
+            query.mockResolvedValue({ status: 'applied' });
+            const run = () =>
+                command('workspace postgres migrate').run(
+                    { ...context, runtime },
+                    { positionals: [RESOURCE, '002', file], values: {} }
+                );
+            if (answer === 'yes') await run();
+            else await expect(run()).rejects.toMatchObject({ kind: 'needs_confirmation' });
+
+            const question = prompt.mock.calls[0]?.[0];
+            expect(question).toContain(file);
+            expect(question).toContain(createHash('sha256').update(sql).digest('hex'));
+            expect(question).not.toContain('MIGRATION_PRIVATE_MARKER');
+            if (answer === 'yes')
+                expect(query).toHaveBeenCalledWith(
+                    expect.anything(),
+                    'dexto_postgres_migrate',
+                    expect.objectContaining({ sql, confirm: true })
+                );
+            else expect(query).not.toHaveBeenCalled();
+        }
+    );
+
+    it('grants a missing scope before reading stdin and permits a later confirmed retry', async () => {
+        let scopes: string[] = [];
+        const readStdin = vi.fn(async () => 'select 1;');
+        const runtime = {
+            color: false,
+            environment: {},
+            homeDirectory: os.tmpdir(),
+            fetch: globalThis.fetch,
+            prompt: vi.fn(async () => 'yes'),
+            readStdin,
+            runProcess: async () => ({ exitCode: 0, output: '' }),
+            signal: new AbortController().signal,
+            sleep: async () => undefined,
+            stdoutIsTerminal: true,
+            writeBytes: async () => undefined,
+            writeError: () => {},
+            writeOutput: () => {},
+        } satisfies CloudRuntime;
+        const resolveConnection = async () =>
+            ({
+                kind: 'oauth',
+                profile: 'default',
+                apiBaseUrl: 'https://example.test',
+                cloudProject: null,
+                login: {
+                    scopes,
+                    signedInAs: null,
+                    savedAt: '2026-01-01',
+                    appUrl: 'https://example.test',
+                    resource: 'mcp',
+                    tokenEndpoint: 'token',
+                    clientId: 'cli',
+                },
+            }) as unknown as Connection;
+        const grant = vi.fn<CloudHost['signInForScopes']>(
+            async (_overrides, requested, confirm) => {
+                if (!(await confirm(requested))) return false;
+                scopes = [...requested];
+                return true;
+            }
+        );
+        const host = {
+            commands: postgresCommands,
+            groups: {},
+            runtime,
+            resolveConnection,
+            signIn: async () => {
+                throw new Error('Unexpected sign-in');
+            },
+            signInForScopes: grant,
+        } satisfies CloudHost;
+        offers('dexto_postgres_migrate', 'approve', true);
+        query.mockResolvedValue({ status: 'applied' });
+        const args = ['workspace', 'postgres', 'migrate', RESOURCE, '002', '-'];
+
+        expect(await runCloud(host, args)).toBe(4);
+        expect(grant).toHaveBeenCalledOnce();
+        expect(readStdin).not.toHaveBeenCalled();
+        expect(await runCloud(host, [...args, '--yes'])).toBe(0);
+        expect(readStdin).toHaveBeenCalledOnce();
+        expect(query).toHaveBeenCalledWith(
+            expect.anything(),
+            'dexto_postgres_migrate',
+            expect.objectContaining({ sql: 'select 1;', confirm: true })
+        );
+    });
+
+    it('refuses empty or unreadable SQL before sending anything', async () => {
+        const { context } = signedIn(['data_resources:write'], '  \n');
         await expect(
             command('workspace postgres migrate').run(context, {
                 positionals: [RESOURCE, '003', '-'],

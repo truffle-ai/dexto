@@ -1,6 +1,8 @@
 // Private Postgres databases on the account MCP: create one, migrate it, and let a Function use it.
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { requireConsent } from '../../interaction.js';
+import { resolve } from 'node:path';
+import { CommandFailure } from '../../failure.js';
 import {
     argument,
     choiceOption,
@@ -11,6 +13,7 @@ import {
     type CommandContext,
 } from '../command.js';
 import { DRY_RUN, writeWorkspaceTool } from './managed-function-writes.js';
+import { requireLoginScopes } from './deploys.js';
 
 const create: Command = {
     path: ['workspace', 'postgres', 'create'],
@@ -45,25 +48,25 @@ const migrate: Command = {
         const resourceId = argument(input, 0, 'resource_id');
         const migrationId = argument(input, 1, 'migration_id');
         const file = argument(input, 2, 'file');
-        const title = `Apply migration ${migrationId} to Postgres database ${resourceId}`;
-        let approvedInput = input;
-        if (
-            file === '-' &&
-            context.runtime.prompt !== null &&
-            !flag(input, 'yes') &&
-            !flag(input, 'dry-run')
-        ) {
-            await requireConsent(
-                context,
-                false,
-                `"${title}" asks before reading SQL from your terminal.`
-            );
-            approvedInput = { ...input, values: { ...input.values, yes: true } };
+        if (file === '-' && !flag(input, 'dry-run')) {
+            await context.connection({ pin: true });
+            await requireLoginScopes(context, ['data_resources:write']);
+            if (!flag(input, 'yes'))
+                throw new CommandFailure(
+                    'needs_confirmation',
+                    'Review the migration SQL before supplying it on stdin, then run with --yes.',
+                    null
+                );
         }
         const sql = await readSql(context, file);
+        const source =
+            file === '-'
+                ? 'stdin'
+                : `file ${JSON.stringify(resolve(file))} (SHA-256 ${createHash('sha256').update(sql).digest('hex')})`;
+        const title = `Apply migration ${JSON.stringify(migrationId)} to Postgres database ${JSON.stringify(resourceId)} from ${source}. Review the SQL before approving`;
         await writeWorkspaceTool(
             context,
-            approvedInput,
+            input,
             'data_resources:write',
             'dexto_postgres_migrate',
             {
