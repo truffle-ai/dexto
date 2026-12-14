@@ -12,8 +12,9 @@ Connect Dexto to [ClickHouse Loom](https://github.com/ClickHouse/loom) to read a
 
 - Node.js 22 and pnpm.
 - A running Loom deployment. Follow the [Loom quickstart](https://clickhouse.github.io/loom/getting-started/quickstart/) to install and start Loom first.
+- Authentication enabled on that deployment: `LOOM_AUTH_REQUIRED=true` with `LOOM_IDENTITY_PROVIDER` set to `trust-network` or `gateway`. `single-user` mode turns authentication off, so a caller without a token can write and a viewer token limits nothing; keep it for one local user ([deployment settings](https://loom.clickhouse.com/docs/operations/deployment)).
 - The deployment's complete MCP URL, including `/mcp`, reachable from the machine running Dexto. Use HTTPS for a remote deployment. Use the default `core` toolset for this example; the `assistant` toolset does not expose `loom_op`.
-- A dedicated Loom token with the `viewer` role scoped to the namespace you intend to read. Ask your deployment administrator to issue it. Do not use an operator token.
+- A dedicated, scoped Loom token whose `ns_roles` gives the namespace you intend to read the `viewer` role. Ask your deployment administrator to issue it. A flat token with `roles: [viewer]` is not enough: it can still write where its subject holds a live writer grant, while nothing widens a scoped token ([tokens and grants](https://loom.clickhouse.com/docs/guides/tokens-and-grants)). Do not use an operator token.
 - A memory key already saved in that namespace, such as a project's build command. The script reads existing data and creates no memory.
 
 Provide these values through your shell or secret manager:
@@ -24,6 +25,7 @@ Provide these values through your shell or secret manager:
 | `LOOM_TOKEN` | The scoped viewer token |
 | `LOOM_NAMESPACE` | The namespace permitted by that token |
 | `LOOM_MEMORY_KEY` | The exact key of the memory to read |
+| `LOOM_USER_ID` | Optional. The end user the memory was saved for; leave it unset for a memory saved with no user |
 
 Keep the token out of source files, committed YAML, command history and logs. The example uses the token only in the HTTP Authorization header.
 
@@ -61,6 +63,8 @@ const read = {
     arguments: {
         namespace: requiredEnv('LOOM_NAMESPACE'),
         memory_key: requiredEnv('LOOM_MEMORY_KEY'),
+        // Without user_id, Loom reads the row saved with no user ('-').
+        ...(process.env.LOOM_USER_ID ? { user_id: process.env.LOOM_USER_ID } : {}),
     },
 };
 const logger = createLogger({
@@ -86,13 +90,13 @@ try {
 }
 ```
 
-Run it from a trusted terminal after setting the four environment variables:
+Run it from a trusted terminal after setting the four required environment variables, plus `LOOM_USER_ID` for a memory saved for one user:
 
 ```bash
 node read-loom.mjs
 ```
 
-The manager discovers tools over MCP, then calls Loom's `loom_op` tool with `op: 'memory.get'`. Loom fills the caller identity from the token; the request explicitly selects the namespace and memory key. See the [Loom MCP reference](https://clickhouse.github.io/loom/reference/mcp/) for toolsets and authentication.
+The manager discovers tools over MCP, then calls Loom's `loom_op` tool with `op: 'memory.get'`. Loom fills the caller identity from the token; the request explicitly selects the namespace and memory key, and the user when `LOOM_USER_ID` is set. See the [Loom MCP reference](https://clickhouse.github.io/loom/reference/mcp/) for toolsets and authentication.
 
 The MCP response contains the memory result. A found memory includes `found: true` and its stored value; `found: false` means no matching memory was returned. The script prints this response, so choose a memory suitable for display in your terminal. A missing key is not a connection failure. An authentication error, unavailable server or tool error must not be interpreted as an empty memory.
 
@@ -113,11 +117,11 @@ mcpServers:
 
 Dexto expands the environment variables when it loads the configuration. Ask the agent to read the known memory key in the permitted namespace. Starting an agent requires its separately configured model and may incur provider costs; the standalone example above does not.
 
-This connection exposes Loom tools to Dexto. It does not replace Dexto's session storage or automatically copy conversations into Loom. The viewer token cannot write memories. Granting additional roles or sending retrieved content to a model is a separate application decision. Code and document retrieval also require those data to be indexed or ingested in the Loom deployment; connecting the endpoint alone does not populate them.
+This connection exposes Loom tools to Dexto. It does not replace Dexto's session storage or automatically copy conversations into Loom. The scoped viewer token cannot write memories. Granting additional roles or sending retrieved content to a model is a separate application decision. Code and document retrieval also require those data to be indexed or ingested in the Loom deployment; connecting the endpoint alone does not populate them.
 
 ## Troubleshooting
 
 - **Connection fails:** Check the full endpoint URL, reachability and token expiry. Keep `connectionMode: strict` when the agent requires Loom.
 - **`loom_op` is absent:** Check the endpoint's toolset. This example expects the default `core` roster and one server connection.
-- **No matching memory:** Check the exact key and namespace with the deployment administrator. A viewer token cannot create the missing memory.
+- **No matching memory:** Check the exact key and namespace with the deployment administrator. A memory saved for a user is found only with that user's `LOOM_USER_ID`. A viewer token cannot create the missing memory.
 - **Need direct-call authorization controls:** See [Standalone MCP Manager](./mcp-manager.md#authorization-and-current-limits). The manager does not apply an agent's tool approval policy; this script makes one explicit read authorized by the viewer token.
