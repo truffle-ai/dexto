@@ -1,5 +1,171 @@
 # dexto
 
+## 3.0.0
+
+### Major Changes
+
+- db89858: **Breaking: every cloud command's `--json` output has one shape** (DEXTO-3899).
+
+    **Migrating a script.** Three mechanical changes cover every command; the lists below name each one.
+    1. A list's items are under `data`. Replace the command's old list key with `data` (for example `dexto loops list --json | jq '.automations'` becomes `jq '.data'`), and page with `has_more` and `next_after` (pass it back as `--after`).
+    2. Every key the CLI prints is `snake_case`. Rename each camelCase key the script reads (`.updatedAt` → `.updated_at`, `.pagination.nextCursor` → `.pagination.next_cursor`). The rule is exact: each word break in a camelCase key becomes `_` and the key is lowercased, a run of capitals staying one word (`pdfURL` → `pdf_url`); a key that isn't camelCase (it has `_`, `-` or starts with a capital) is printed as is. Keys inside your own data (listed in the `snake_case` keys section below) keep their case.
+    3. Check exit codes: a malformed id now exits 2 (`invalid_input`) before any request, and a well-formed id that matches nothing exits 5 (`not_found`).
+
+    `dexto <command> --help --json` prints each command's `json_output` schema with the new names.
+
+    **Lists.** Every list prints `{data: [...], has_more, next_after}`. A list that isn't paged prints `has_more: false, next_after: null`. Other facts about the list sit beside `data`. Commands whose shape changed:
+    - `loops list`: `automations` → `data`; `nextCursor` → `next_after` (+ `has_more`)
+    - `apps list`, `apps uninstalled`: `apps` → `data`
+    - `applications list`: `applications` → `data`; `deployments` stays beside it
+    - `chat agents` / `chat computers` / `chat browser-profiles`: `agents` / `computers` / `profiles` → `data`
+    - `workspace sites records list`: `records` → `data`
+    - `workspace share received`: `shared` → `data`; `invitations` stays beside it
+    - `docs search`, `cloud search`: `results` → `data`
+    - `connections list`: `connections` → `data`
+    - `import list`: `sessions` → `data`; `skills` stays beside it
+    - `cloud files list`, `cloud models runs list`: the deprecated `next_cursor` is no longer printed; use `next_after`
+    - `subscriptions list`: `accounts` → `data`
+    - `chat queue list`: `followUps` → `data`; `paused` and `session_id` stay beside it
+    - `admin access list`: `features` → `data`
+    - `admin users find`: `users` → `data`; `hasMore` → `has_more`, `nextCursor` → `next_after`; `--after <cursor>` reads the next page; `since` and `totals` stay beside it
+    - `applications operations`, `applications history`: `operations` / `events` → `data`
+    - `apps services`: `services` → `data`; `untrusted_content` stays beside it
+    - `loops slack-destinations`: `destinations` → `data`; `message` stays beside it
+    - `workspace gigs search` / `posted` / `bids` / `proposals`: `gigs` / `bids` → `data`; `action`, `content_notice` and `limit` stay beside it
+    - Lists that printed only `{data}` now also print `has_more: false, next_after: null` (`messages list`, `issues list`, `issues projects`, `projects tasks list`, `workspace functions list`, `gpus profiles`, `cloud environments list`, `cloud environments builds list`, `admin credits list` among them)
+    - `profile get`, `profile set`: print the profile itself, not `{profile: ...}`
+
+    **snake_case keys.** Every key the CLI prints is snake_case: workspace-tool results, `/v1` values and the CLI's own objects alike. The keys inside someone's data keep their case. These are a tool's input and schemas (`input_schema`, `confirm_schema`, `arguments`, `input`), `_meta`, a record's `value`, `metadata`, `headers`, `env`, `variables`, and `data` when it is an object. Input you send with `--data` is unchanged. Renamed keys, by where they appear:
+    - Chats: `updatedAt` → `updated_at`, `createdAt` → `created_at`, `activeRunId` → `active_run_id`, `lastRun` → `last_run`, `lastActivity` → `last_activity`, `pagination.nextCursor` → `pagination.next_cursor`, `pagination.hasMore` → `pagination.has_more`, `isSystem` → `is_system`, `nextAction` → `next_action`, `sessionId` → `session_id`, `timedOut` → `timed_out`, `pullRequests` → `pull_requests`, `startedAt` → `started_at`, `leftOut` → `left_out`, `mimeType` → `mime_type`, `sizeBytes` → `size_bytes`, `billingRoutes` → `billing_routes`, `chatId` → `chat_id`
+    - Loops: `nextRunAt` → `next_run_at`, `scheduleType` → `schedule_type`, `triggeredAt` → `triggered_at`
+    - Apps and Applications: `actionsAvailable` → `actions_available`, `launchUrl` → `launch_url`, `toolName` → `tool_name`, `appId` → `app_id`, `dataDeletedOn` → `data_deleted_on`, `endpointUrl` → `endpoint_url`, `activeAppId` → `active_app_id`
+    - AutoBots: `waitingOnYou` → `waiting_on_you`, `conversationSessionId` → `conversation_session_id`, `createdAt` → `created_at`, `updatedAt` → `updated_at`
+    - Direct messages: `conversationId` → `conversation_id`, `readSequence` → `read_sequence`, `lastSequence` → `last_sequence`, `unreadCount` → `unread_count`, `lastActivityAt` → `last_activity_at`, `participants[].userId` / `displayName` / `avatarUrl` → `user_id` / `display_name` / `avatar_url`, `messageId` → `message_id`, `requestKey` → `request_key`, `threadRoot` → `thread_root`, `untrustedContent` → `untrusted_content`
+    - Issues and Project tasks: `issueLink` → `issue_link`, `waitingOn` → `waiting_on`, `canTriage` → `can_triage`, `openAsk` → `open_ask`, `taskId` → `task_id`, `requestId` → `request_id`
+    - Chat queue, continue and delete: `followUp` → `follow_up`, `queuedAt` → `queued_at`, `sessionId` → `session_id`, `idempotencyKey` → `idempotency_key`, `cloudCopy` → `cloud_copy`
+    - Subscriptions: `organizationId` → `organization_id`, `usage.observedAt` → `usage.observed_at`, `attemptId` → `attempt_id`, `nextCommand` → `next_command`
+    - GitHub connection settings: `pushAndOpenPrsAsDexto` → `push_and_open_prs_as_dexto`, `dispatchableWorkflows` → `dispatchable_workflows`, `reviewMergedPullRequests` → `review_merged_pull_requests`
+    - Gigs: `contentNotice` → `content_notice`, `contentTrust` → `content_trust`, `amountMinor` → `amount_minor`, `deliveryEstimate` → `delivery_estimate`, `checkedByDexto` → `checked_by_dexto`
+    - GPUs and Functions: `profileId` → `profile_id`, `estimatedUsdPerHour` → `estimated_usd_per_hour`, `maximumRuntimeMinutes` → `maximum_runtime_minutes`, `exitCode` → `exit_code`, `requiredScope` → `required_scope`
+    - Applications lifecycle and publish: `desiredState` → `desired_state`, `completedAt` → `completed_at`, `currentVisibility` → `current_visibility`, `currentSiteId` → `current_site_id`
+    - Loops Slack destinations: `channelId` → `channel_id`, `channelName` → `channel_name`, `installationId` → `installation_id`, `teamName` → `team_name`
+    - Every `--dry-run`: `dryRun` → `dry_run` (the `arguments` it shows keep their names); error `details.requestKey` → `details.request_key`; feedback receipts: `requestId` → `request_id`
+    - Channels and network: `authorName` → `author_name`, `messageId` → `message_id`, `nextTextOffset` → `next_text_offset`, `previousCursor` → `previous_cursor`, `nextCursor` → `next_cursor`, `threadId` → `thread_id`, `readSequence` → `read_sequence`, `lastActivityAt` → `last_activity_at`
+    - Projects: `conversationSessionId` → `conversation_session_id`, `dailyChatCap` → `daily_chat_cap`, `startPolicy` → `start_policy`, `pinnedAt` → `pinned_at`, `folderId` → `folder_id`
+    - Notifications and site records: `createdAt` → `created_at`, `readAt` → `read_at`, `updatedAt` → `updated_at`
+    - Artifacts: `artifactId` → `artifact_id`, `preferredSurface` → `preferred_surface`, `htmlPath` → `html_path`
+    - Skills and marketplace: `contentPath` → `content_path`, `versionId` → `version_id`, `savedBy.displayName` → `saved_by.display_name`, `installsCount` → `installs_count`, `latestRelease.releaseId` → `latest_release.release_id`, `fileCount` → `file_count`, `listingId` → `listing_id`, `skillId` → `skill_id`
+    - Contacts and sharing: `contactId` → `contact_id`, `userId` → `user_id`, `organizationId` → `organization_id`, `displayName` → `display_name`
+    - Computer keys: `enrolledComputers` → `enrolled_computers`, `maxComputers` → `max_computers`, `expiresAt` → `expires_at`
+    - Connections: `authType` → `auth_type`, `methodId` → `method_id`, `lastTestedAt` → `last_tested_at`, `maskedIdentifier` → `masked_identifier`, `nextAction` → `next_action`, `nextCommand` → `next_command`, `attemptId` → `attempt_id`
+    - Credits: `credits balance` prints `balance_usd` (was `creditsUsd`), the same name `billing` uses. Checkouts: `topupId` → `topup_id`, `checkoutUrl` → `checkout_url`, `expiresAt` → `expires_at`, `balanceUsd` → `balance_usd`, `lastFailureReason` → `last_failure_reason`
+    - Workspace tools: `inputSchema` → `input_schema`, `confirmSchema` → `confirm_schema`, `actionLevels` → `action_levels` (the schemas inside keep their property names)
+    - Models (`models list`, `cloud models list`, `cloud models get`): `pricing.inputPerM` → `input_per_m`, `outputPerM` → `output_per_m`, `cacheReadPerM` → `cache_read_per_m`, `cacheWritePerM` → `cache_write_per_m`, `reasoningPerM` → `reasoning_per_m`, `contextOver200kPerM` → `context_over200k_per_m`, `inputTokensAbove` → `input_tokens_above`; `capabilities.maxInputTokens` → `max_input_tokens`, `supportsToolCall` → `supports_tool_call`
+    - `workspace call` and `workspace <app> <operation>` print the tool's result with the same rule. A camelCase key not listed here becomes snake_case the same way.
+    - Help's `json_output` schemas use the printed names.
+
+    **Exit codes.** A malformed id fails before any request, with error code `invalid_input` and exit code 2. A well-formed id that matches nothing exits 5 (`not_found`).
+    - Run ids (`trace view`, `span list`) and Site and record ids must be UUIDs. A chat must be named by its id or a link (a chat's or its Project's, which Dexto reads as before). A Project must be named by its id or link.
+    - `chat get nope`, `projects get nope` and `trace view nope` now exit 2 instead of 5.
+    - `cloud models get <unknown>` and `cloud models run <unknown>` now exit 5 instead of 2.
+    - A tool's invalid-arguments error exits 2 (`invalid_input`) instead of 1.
+
+### Minor Changes
+
+- 0c5b70e: `dexto asks answer <ask-id>` answers an ask that waits on you from the terminal: each `--pick` is the option label for the next question, in order, and `--note` says the answer in your own words (alone, it answers without a pick). It has `--json` and `--dry-run`, never prompts, and needs the `sessions:write` permission.
+- 0e29c12: `dexto gpus provision|start|stop|delete` and `dexto gpus process start|stop` provision, start, stop and delete your Dexto-managed GPU sandboxes and start or stop processes in them, with `--json`, `--dry-run` and `--yes`. They need the `gpu:write` permission, which the CLI can now ask for at sign-in.
+- 292f3ab: Add `dexto subscriptions status [--chat <id>]`: each Claude and ChatGPT account's headroom, the account new work uses per product and, with `--chat`, the source that chat's last run actually used. It reads `dexto_accounts_status` and needs `models:read`.
+
+### Patch Changes
+
+- 82922f3: Fix Anthropic API key verification in the CLI by probing Claude Haiku 4.5.
+- c63eade: Declare the CLI's Node.js requirement in npm and show upgrade instructions before login or startup on unsupported versions, instead of crashing on a missing runtime API.
+- e300bdf: Choosing a model with no endpoint now uses its provider's default endpoint instead of keeping the previous model's custom `baseURL`. LLM switch updates accept `baseURL: null` to ask for the default endpoint; leaving `baseURL` out still keeps the current one. The TUI model picker and `dexto acp` model selection use it.
+- Updated dependencies [0e29c12]
+- Updated dependencies [e300bdf]
+- Updated dependencies [72c2292]
+    - @dexto/agent-management@1.25.0
+    - @dexto/core@1.25.0
+    - @dexto/tui@1.25.0
+    - @dexto/analytics@1.25.0
+    - @dexto/image-local@1.25.0
+    - @dexto/image-logger-agent@1.25.0
+    - @dexto/agent-config@1.25.0
+    - @dexto/client-sdk@1.25.0
+    - @dexto/storage@1.25.0
+    - @dexto/llm@1.25.0
+    - @dexto/cloud-client@1.25.0
+    - @dexto/registry@1.25.0
+
+## 2.18.0
+
+### Minor Changes
+
+- 95fc4bf: `dexto chat delete` deletes one of your own cloud chats, the same way `dexto_chat_delete` does, and takes `--json`, `--profile`, `--yes` and `--dry-run` like the other cloud chat commands. A chat stored on this machine is deleted with `--local`, which also deletes its synced copy. Both ask first; pass `--yes` when not at a terminal.
+- 272efb7: Add `dexto workspace gigs` commands to search and read Dexto Gigs: search, get, posted, proposals, bids, match and thread. They need `gigs:read`, which `dexto login` now asks for.
+
+### Patch Changes
+
+- d48451a: Bound direct-message list, read and send requests. A timed-out send reports its request key and may have completed, so check the conversation before retrying with that key.
+- 8a0eaf7: `dexto chat history` works on cloud chats, takes `--json`, and no longer starts a local agent or syncs Skills for one. `chat history <id>` reads every message of a cloud chat, oldest first. Add `--local` for a chat on this machine, as with `chat list --local`. A chat id the chosen side doesn't have fails with `not_found` (exit 5) and the command for the other side. `chat history` now needs a chat id.
+- 9400b4e: `dexto login` now asks for every read permission the CLI's own commands need, including ones Dexto Cloud does not advertise, such as `artifacts:read`. After a fresh sign-in, `dexto artifacts list` and the other read-only commands work without `--scope`.
+- 5d20e88: Resolve Agent bundle deployments by Cloud project and manifest slug. Local development and CI use the same deployed Agent without sharing a receipt. Older deployments can be adopted from their original checkout or with `--agent-id`.
+- d131e64: `--project` and `DEXTO_CLOUD_PROJECT` are checked against your Cloud projects before a command reaches Dexto. A value that names none of them, such as a Dexto Project id, fails with exit 5, lists your Cloud projects and points Dexto Projects at `--in-project`, instead of being ignored. `whoami` checks it too. A developer key acts in its own project and ignores a named one, as before.
+- 36efe37: A cloud command's help now lists the commands under it. `dexto import --help` names `dexto import list`, and `dexto credits topup --help` names `dexto credits topup status <id>`; the JSON help gains a `commands` list of their `usage` and `summary`.
+- Updated dependencies [272efb7]
+- Updated dependencies [9400b4e]
+- Updated dependencies [ab44add]
+    - @dexto/agent-management@1.24.0
+    - @dexto/cloud-client@1.24.0
+    - @dexto/analytics@1.24.0
+    - @dexto/image-local@1.24.0
+    - @dexto/image-logger-agent@1.24.0
+    - @dexto/tui@1.24.0
+    - @dexto/client-sdk@1.24.0
+    - @dexto/core@1.24.0
+    - @dexto/storage@1.24.0
+    - @dexto/llm@1.24.0
+    - @dexto/agent-config@1.24.0
+    - @dexto/registry@1.24.0
+
+## 2.17.0
+
+### Minor Changes
+
+- f9ceadd: Add `dexto apps services [--service <id>]` to list the agent services your installed Apps offer, and `dexto projects tasks request-service` / `dexto projects tasks service-result` to request one on a Project's open task and read its result. `request-service` takes the service input with `--data` or `--file`, makes and prints a request id when `--request-id` is not given, and supports `--dry-run`. They call `dexto_agent_services_list`, `dexto_project_service_request` and `dexto_project_service_review` and need `apps:read`; `projects:write` and `sessions:write` to request; `projects:read` to read a result.
+- 430950c: Add `dexto applications source <deployment-id> [--out <file>]` to download a release's exact retained source as a ZIP, checked against its archive digest before it is saved.
+- bb2723c: Add `dexto apps records update <ref>` to replace one shared App record you can edit, checked against `--expected-version` (a newer record fails as a conflict). It asks first (`--yes` when nobody can be asked) and picks and prints a `requestId` when `--request-id` isn't given, so a retry never edits twice.
+- 38097bc: Add `dexto chat queue list|edit|cancel` to see a cloud chat's queued follow-ups, change one's words, or cancel one before it runs. A follow-up a turn already took is refused, pointing at `dexto chat cancel`.
+- faff83d: Deploy an Agent bundle, Site, or Function with `dexto cloud deploy ./folder`. A bundle can publish private Function tools and an optional Site bound to the Agent version. Inspect the deploy with `--dry-run` and use `--json` in CI.
+- 4facd0d: Add `dexto issues projects`, `list`, `read`, `create` and `comment` to file bugs and requests to the Projects in your organization that take issues, and follow them.
+- f7eb1e0: Add `dexto messages list` and `read` to list your Dexto direct conversations and read their messages and reply threads. Reading marks nothing read.
+- ce33993: Add `dexto messages send` to send exact text to one of your Dexto direct conversations. It asks first (`--yes` once you agree), keeps Dexto's block and membership checks, and retries reuse the same `--request-key`. If an older server handled the original send, check the conversation before retrying after a new sign-in: it may not deduplicate.
+- 0854e81: Add `dexto resolve` to find what a Dexto link, readable path or short reference names, as you may reach it, or browse your organization's directory.
+- cf21e1a: Add `dexto feedback submit` to send Dexto a structured bug report as you, from a JSON file, stdin or `--data`, and print its receipt with `--json`. The CLI now names the `feedback:write` sign-in scope.
+
+### Patch Changes
+
+- 8b2fa0a: `dexto chat queue edit` refuses a blank message before it calls Dexto or shows a `--dry-run` call, and a follow-up a turn already took now points at `dexto chat queue list` instead of `dexto chat cancel`, which could stop a newer turn.
+- 6b3b012: Preserve HTTP error classifications and API details in `dexto messages send --json` while returning the retry key.
+- 85808af: `dexto gpus profiles|list|get|process|logs` inspect your Dexto-managed GPU profiles, sandboxes, processes and one bounded page of a process's stdout or stderr, with `--json`. They need the `gpu:read` permission, which the CLI can now ask for at sign-in.
+- dcb4db1: Add `dexto loops slack-destinations <channel>` to find a Slack channel's `installationId` and `channelId` for a Loop's Slack reporting, over `dexto_automation_slack_destinations`, with `--json` (DEXTO-5433). It needs `automations:read` and `connections:read`, and prints the tool's own guidance when the Dexto bot and you share no public channel of that name. `dexto loops create --help` points to it.
+- 7a1339c: `dexto projects tasks file` files a task on a Project by where your own tools track it (`--ref`, such as a Linear issue key) with `--title` and optional `--description`; filing the same ref again updates its open task instead of adding one. `dexto projects tasks close` cancels an open task with a `--reason` posted on it; a shipped task is refused. Both need the `projects:write` permission, and `--dry-run` shows the call without making it.
+- Updated dependencies [faff83d]
+- Updated dependencies [cf21e1a]
+- Updated dependencies [85808af]
+    - @dexto/agent-management@1.23.0
+    - @dexto/analytics@1.23.0
+    - @dexto/image-local@1.23.0
+    - @dexto/image-logger-agent@1.23.0
+    - @dexto/tui@1.23.0
+    - @dexto/client-sdk@1.23.0
+    - @dexto/core@1.23.0
+    - @dexto/storage@1.23.0
+    - @dexto/llm@1.23.0
+    - @dexto/agent-config@1.23.0
+    - @dexto/cloud-client@1.23.0
+    - @dexto/registry@1.23.0
+
 ## 2.16.2
 
 ### Patch Changes

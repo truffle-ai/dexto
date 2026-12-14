@@ -42,12 +42,28 @@ export class CommandFailure extends Error {
     readonly kind: FailureKind;
     readonly details: unknown;
 
-    constructor(kind: FailureKind, message: string, fix: string | null, details: unknown = null) {
-        super(message);
+    constructor(
+        kind: FailureKind,
+        message: string,
+        fix: string | null,
+        details: unknown = null,
+        options?: ErrorOptions
+    ) {
+        super(message, options);
         this.name = 'CommandFailure';
         this.fix = fix;
         this.kind = kind;
         this.details = details;
+    }
+}
+
+/** Adds command-specific details while retaining the original failure for the reporter. */
+export class FailureWithDetails extends Error {
+    constructor(
+        readonly failure: unknown,
+        readonly details: Record<string, unknown>
+    ) {
+        super(failure instanceof Error ? failure.message : 'The command failed.');
     }
 }
 

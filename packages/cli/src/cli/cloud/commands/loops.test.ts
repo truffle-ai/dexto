@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { builtCloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const AGENT = '6f1f3c55-1e7a-4b8e-9d2b-3a1f5a6c7d80';
@@ -28,6 +29,22 @@ const RUN = {
     id: RUN_ID,
     status: 'succeeded',
     triggeredAt: '2026-11-23T09:00:00.000Z',
+};
+const PRINTED_LOOP = {
+    enabled: true,
+    id: LOOP_ID,
+    instruction: 'Summarize new issues.',
+    name: 'Morning triage',
+    next_run_at: '2026-11-24T09:00:00.000Z',
+    schedule: { type: 'cron', expression: '0 9 * * *', timezone: 'UTC' },
+    schedule_type: 'cron',
+    trigger: { kind: 'schedule' },
+};
+const PRINTED_RUN = {
+    automation_id: LOOP_ID,
+    id: RUN_ID,
+    status: 'succeeded',
+    triggered_at: '2026-11-23T09:00:00.000Z',
 };
 /** The Loop tools that change a Loop, as the Dexto MCP lists them, each at its own level. */
 const listedTools = (createLevel = 'work') =>
@@ -164,12 +181,16 @@ describe('dexto loops', () => {
         await rm(path.dirname(dir), { recursive: true, force: true });
     });
 
-    it('lists with the tool and prints its own response, nextCursor included, as JSON', async () => {
+    it('lists with the tool and prints the page as data with next_after, as JSON', async () => {
         const page = { automations: [LOOP], nextCursor: 'cursor-2' };
         replies = [page];
         expect(await runCloud(host, ['loops', 'list', '--json'])).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_automations_list', arguments: {} }]);
-        expect(JSON.parse(stdout)).toEqual(page);
+        expect(JSON.parse(stdout)).toEqual({
+            data: [PRINTED_LOOP],
+            has_more: true,
+            next_after: 'cursor-2',
+        });
     });
 
     it.each([
@@ -231,12 +252,15 @@ describe('dexto loops', () => {
     it('gets one Loop by id, and its recent runs with --history', async () => {
         replies = [{ automation: LOOP }, { automation: LOOP, executions: [RUN] }];
         expect(await runCloud(host, ['loops', 'get', LOOP_ID, '--json'])).toBe(0);
-        expect(JSON.parse(stdout)).toEqual({ automation: LOOP });
+        expect(JSON.parse(stdout)).toEqual({ automation: PRINTED_LOOP });
         stdout = '';
         expect(
             await runCloud(host, ['loops', 'get', LOOP_ID, '--history-limit', '50', '--json'])
         ).toBe(0);
-        expect(JSON.parse(stdout)).toEqual({ automation: LOOP, executions: [RUN] });
+        expect(JSON.parse(stdout)).toEqual({
+            automation: PRINTED_LOOP,
+            executions: [PRINTED_RUN],
+        });
         expect(calls).toEqual([
             { name: 'dexto_automation_get', arguments: { automationId: LOOP_ID } },
             {
@@ -333,7 +357,7 @@ describe('dexto loops', () => {
             expect(calls).toEqual([
                 { name: 'dexto_automation_trigger', arguments: { automationId: LOOP_ID } },
             ]);
-            expect(JSON.parse(stdout)).toEqual(TRIGGERED);
+            expect(JSON.parse(stdout)).toEqual(jsonKeys(TRIGGERED));
         });
 
         it('tells people which run started', async () => {
@@ -455,7 +479,7 @@ describe('dexto loops', () => {
                 ])
             ).toBe(0);
             expect(calls).toEqual([{ name: 'dexto_automation_create', arguments: SCHEDULED }]);
-            expect(JSON.parse(stdout)).toEqual({ automation: LOOP });
+            expect(JSON.parse(stdout)).toEqual(jsonKeys({ automation: LOOP }));
         });
 
         it('creates an event-triggered Loop from a file on stdin', async () => {
@@ -464,7 +488,7 @@ describe('dexto loops', () => {
             replies = [created];
             expect(await runCloud(host, ['loops', 'create', '--file', '-', '--json'])).toBe(0);
             expect(calls).toEqual([{ name: 'dexto_automation_create', arguments: EVENT }]);
-            expect(JSON.parse(stdout)).toEqual(created);
+            expect(JSON.parse(stdout)).toEqual(jsonKeys(created));
         });
 
         it('tells people which Loop it created', async () => {
@@ -558,7 +582,7 @@ describe('dexto loops', () => {
                     arguments: { automationId: LOOP_ID, ...change },
                 },
             ]);
-            expect(JSON.parse(stdout)).toEqual({ automation: LOOP });
+            expect(JSON.parse(stdout)).toEqual(jsonKeys({ automation: LOOP }));
         });
 
         it('puts a Loop back on a schedule and pauses it, and tells people', async () => {
@@ -641,4 +665,101 @@ describe('dexto loops', () => {
             expect(calls).toEqual([]);
         }
     );
+
+    describe('slack-destinations', () => {
+        const SCOPES = ['cloud:read', 'automations:read', 'connections:read'];
+        const LAUNCH = {
+            channelId: 'C0LAUNCH',
+            channelName: 'release-ops',
+            installationId: '5b7a1e2c-3d4f-4a5b-8c6d-7e8f9a0b1c2d',
+            teamName: 'Acme',
+        };
+        const NOT_SHARED =
+            'No public Slack channel named #release-ops that you and the Dexto bot are both in. Invite the bot to it (/invite @Dexto) and link your Slack account in Settings › Connections › Slack; the person picks a private channel for a Loop in the Loops app.';
+
+        beforeEach(async () => {
+            await signInWith(dir, SCOPES);
+        });
+
+        it('forwards the channel as given and prints the tool response as JSON', async () => {
+            replies = [{ destinations: [LAUNCH] }];
+            expect(
+                await runCloud(host, ['loops', 'slack-destinations', '#release-ops', '--json'])
+            ).toBe(0);
+            expect(calls).toEqual([
+                {
+                    name: 'dexto_automation_slack_destinations',
+                    arguments: { channel: '#release-ops' },
+                },
+            ]);
+            expect(JSON.parse(stdout)).toEqual(
+                jsonKeys({ data: [LAUNCH], has_more: false, next_after: null })
+            );
+        });
+
+        it('keeps the tool guidance in JSON when no channel matched', async () => {
+            replies = [{ destinations: [], message: NOT_SHARED }];
+            expect(
+                await runCloud(host, ['loops', 'slack-destinations', 'release-ops', '--json'])
+            ).toBe(0);
+            expect(JSON.parse(stdout)).toEqual({
+                data: [],
+                has_more: false,
+                message: NOT_SHARED,
+                next_after: null,
+            });
+        });
+
+        it('shows people each match with its workspace and ids, and the guidance when none', async () => {
+            stdoutIsTerminal = true;
+            replies = [{ destinations: [LAUNCH] }];
+            expect(await runCloud(host, ['loops', 'slack-destinations', 'release-ops'])).toBe(0);
+            for (const text of ['Acme', '#release-ops', LAUNCH.installationId, LAUNCH.channelId])
+                expect(stdout).toContain(text);
+            expect(stderr).toBe('');
+
+            stdout = '';
+            replies = [{ destinations: [], message: NOT_SHARED }];
+            expect(await runCloud(host, ['loops', 'slack-destinations', 'release-ops'])).toBe(0);
+            expect(stdout).toContain('None.');
+            expect(stderr).toContain('Invite the bot to it (/invite @Dexto)');
+        });
+
+        it('needs a channel name', async () => {
+            expect(await runCloud(host, ['loops', 'slack-destinations', '--json'])).toBe(2);
+            expect(calls).toEqual([]);
+        });
+
+        it.each([
+            [['cloud:read', 'automations:read'], 'connections:read'],
+            [['cloud:read', 'connections:read'], 'automations:read'],
+        ])(
+            'asks a sign-in with only %j to sign in again before any call',
+            async (scopes, missing) => {
+                await signInWith(dir, scopes);
+                expect(
+                    await runCloud(host, ['loops', 'slack-destinations', 'release-ops', '--json'])
+                ).toBe(3);
+                const { error } = JSON.parse(stderr);
+                expect(error.code).toBe('needs_permission');
+                expect(error.fix).toMatch(new RegExp(`^dexto login .*--scope ${missing}$`));
+                expect(calls).toEqual([]);
+            }
+        );
+
+        it("returns the server's own refusal of the input as invalid_input", async () => {
+            rpcError = {
+                code: -32602,
+                message: 'Invalid Dexto Slack destinations input.',
+                data: { kind: 'invalid_arguments', retryable: false },
+            };
+            expect(
+                await runCloud(host, ['loops', 'slack-destinations', 'x'.repeat(90), '--json'])
+            ).toBe(2);
+            expect(JSON.parse(stderr).error).toMatchObject({
+                code: 'invalid_input',
+                message: 'Invalid Dexto Slack destinations input.',
+            });
+        });
+    });
 });

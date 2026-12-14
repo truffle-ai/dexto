@@ -1,5 +1,41 @@
 # @dexto/tui
 
+## 1.25.0
+
+### Patch Changes
+
+- e300bdf: Choosing a model with no endpoint now uses its provider's default endpoint instead of keeping the previous model's custom `baseURL`. LLM switch updates accept `baseURL: null` to ask for the default endpoint; leaving `baseURL` out still keeps the current one. The TUI model picker and `dexto acp` model selection use it.
+- Updated dependencies [0e29c12]
+- Updated dependencies [e300bdf]
+- Updated dependencies [72c2292]
+    - @dexto/agent-management@1.25.0
+    - @dexto/core@1.25.0
+    - @dexto/llm@1.25.0
+    - @dexto/registry@1.25.0
+
+## 1.24.0
+
+### Patch Changes
+
+- Updated dependencies [272efb7]
+- Updated dependencies [9400b4e]
+    - @dexto/agent-management@1.24.0
+    - @dexto/core@1.24.0
+    - @dexto/llm@1.24.0
+    - @dexto/registry@1.24.0
+
+## 1.23.0
+
+### Patch Changes
+
+- Updated dependencies [faff83d]
+- Updated dependencies [cf21e1a]
+- Updated dependencies [85808af]
+    - @dexto/agent-management@1.23.0
+    - @dexto/core@1.23.0
+    - @dexto/llm@1.23.0
+    - @dexto/registry@1.23.0
+
 ## 1.22.8
 
 ### Patch Changes

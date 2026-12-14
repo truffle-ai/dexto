@@ -5,6 +5,7 @@ import { dextoAccounts } from '@dexto/agent-management';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
+import { jsonKeys } from '../output.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
 
@@ -169,25 +170,29 @@ describe('dexto workspace gigs propose and withdraw', () => {
         expect(
             await run(...propose, '--price', '50000', '--currency', 'USD', '--dry-run', '--json')
         ).toBe(0);
-        expect(JSON.parse(stdout)).toEqual({
-            dryRun: true,
-            checkedByDexto: false,
-            tool: 'dexto_gigs_finding',
-            arguments: {
-                action: 'submit_bid',
-                approach: 'Audit, then fix',
-                deliveryEstimate: '3 days',
-                gigId: GIG,
-                price: { amountMinor: 50000, currency: 'USD' },
-            },
-            message: 'Nothing was sent, so Dexto checked nothing.',
-        });
+        expect(JSON.parse(stdout)).toEqual(
+            jsonKeys({
+                dryRun: true,
+                checkedByDexto: false,
+                tool: 'dexto_gigs_finding',
+                arguments: {
+                    action: 'submit_bid',
+                    approach: 'Audit, then fix',
+                    deliveryEstimate: '3 days',
+                    gigId: GIG,
+                    price: { amountMinor: 50000, currency: 'USD' },
+                },
+                message: 'Nothing was sent, so Dexto checked nothing.',
+            })
+        );
         stdout = '';
         expect(await run('withdraw', BID, '--dry-run', '--json')).toBe(0);
-        expect(JSON.parse(stdout)).toMatchObject({
-            dryRun: true,
-            arguments: { action: 'withdraw_bid', bidId: BID },
-        });
+        expect(JSON.parse(stdout)).toMatchObject(
+            jsonKeys({
+                dryRun: true,
+                arguments: { action: 'withdraw_bid', bidId: BID },
+            })
+        );
 
         expect(calls).toEqual([]);
     });
@@ -209,8 +214,8 @@ describe('dexto workspace gigs propose and withdraw', () => {
                 },
             },
         ]);
-        // The Gigs reply is printed unchanged, its content notice and trust marks included.
-        expect(JSON.parse(stdout)).toEqual(answer({ action: 'submit_bid' }));
+        // The Gigs reply keeps its content notice and trust marks in the CLI's JSON shape.
+        expect(JSON.parse(stdout)).toEqual(jsonKeys(answer({ action: 'submit_bid' })));
     });
 
     it('sends an optional price as minor units and currency', async () => {

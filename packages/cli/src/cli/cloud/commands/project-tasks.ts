@@ -11,6 +11,7 @@ import {
     DRY_RUN_OPTION,
     flag,
     listOption,
+    projectArgument,
     readJsonBody,
     requiredOption,
     showDryRun,
@@ -69,6 +70,19 @@ const AskResultSchema = z
     })
     .passthrough();
 
+/** A task as `file` and `close` return it: what the call wrote, nothing projects:read guards. */
+const FiledTaskSchema = z
+    .object({
+        id: z.string(),
+        identifier: z.string(),
+        title: z.string(),
+        stage: z.string(),
+        externalRef: z.string().nullable(),
+    })
+    .passthrough();
+const FileResultSchema = z.object({ task: FiledTaskSchema, created: z.boolean() }).passthrough();
+const CloseResultSchema = z.object({ task: FiledTaskSchema }).passthrough();
+
 function parsed<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
     const result = schema.safeParse(value);
     if (!result.success)
@@ -96,7 +110,7 @@ const list: Command = {
         schema: z.toJSONSchema(z.object({ data: z.array(TaskSchema) })),
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         await requireLoginScopes(context, ['projects:read']);
         const { tasks } = parsed(
             z.object({ tasks: z.array(TaskSchema) }).passthrough(),
@@ -125,7 +139,7 @@ const get: Command = {
         schema: z.toJSONSchema(TaskDetailSchema),
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const task = taskId(argument(input, 1, 'task'));
         await requireLoginScopes(context, ['projects:read']);
         context.output.record(
@@ -188,7 +202,7 @@ const ask: Command = {
         'dry-run': { type: 'boolean', description: 'Show the call without filing the ask.' },
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const task = taskId(argument(input, 1, 'task'));
         const question = requiredOption(input, 'question');
         const options = listOption(input, 'option');
@@ -296,7 +310,7 @@ const requestService: Command = {
         ...DRY_RUN_OPTION,
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const task = taskId(argument(input, 1, 'task'));
         const serviceId = requiredOption(input, 'service');
         const installId = requiredOption(input, 'install');
@@ -342,7 +356,7 @@ const serviceResult: Command = {
         schema: z.toJSONSchema(ServiceOutcomeSchema),
     },
     async run(context, input) {
-        const project = argument(input, 0, 'project');
+        const project = projectArgument(input);
         const task = taskId(argument(input, 1, 'task'));
         const id = requestId(argument(input, 2, 'request_id'));
         await requireLoginScopes(context, ['projects:read', 'apps:read']);
@@ -360,10 +374,106 @@ const serviceResult: Command = {
     },
 };
 
+const file: Command = {
+    path: ['projects', 'tasks', 'file'],
+    arguments: '<project>',
+    summary:
+        'File a task on a Project by where your own tools track it (--ref, such as a Linear issue key). The open task with that ref takes the title and description; with none, a task is added to Up next.',
+    examples: [
+        'dexto projects tasks file "$PROJECT_ID" --ref DEXTO-4375 --title "Ship the bridge" --description "Why and how to verify." --json',
+    ],
+    jsonOutput: {
+        description:
+            'The task (id, identifier, title, stage, externalRef) and `created`: false when an open task already had the ref and took the new title and description.',
+        schema: z.toJSONSchema(FileResultSchema),
+    },
+    options: {
+        ref: {
+            type: 'string',
+            valueName: 'REF',
+            description:
+                'Where your own tools track the task (required); filing the same ref again updates its open task instead of adding one.',
+        },
+        title: { type: 'string', valueName: 'TEXT', description: 'The task title (required).' },
+        description: {
+            type: 'string',
+            valueName: 'TEXT',
+            description: "The task's description.",
+        },
+        ...DRY_RUN_OPTION,
+    },
+    async run(context, input) {
+        const project = projectArgument(input);
+        const externalRef = requiredOption(input, 'ref');
+        const title = requiredOption(input, 'title');
+        const description = stringOption(input, 'description');
+        const args = {
+            project,
+            externalRef,
+            title,
+            ...(description === undefined ? {} : { description }),
+        };
+        if (flag(input, 'dry-run')) return showDryRun(context, 'dexto_project_task_file', args);
+        await requireLoginScopes(context, ['projects:write']);
+        const result = parsed(
+            FileResultSchema,
+            await queryWorkspaceTool(context, 'dexto_project_task_file', args),
+            'filed task'
+        );
+        context.output.result(
+            result,
+            `${result.created ? 'Filed' : 'Updated'} ${result.task.identifier} (${result.task.id}) for ${externalRef}, in ${result.task.stage}.`
+        );
+    },
+};
+
+const close: Command = {
+    path: ['projects', 'tasks', 'close'],
+    arguments: '<project> <task>',
+    summary:
+        "Close a Project's open task with a reason: it moves to Cancelled with the reason posted on it, and its open asks leave Needs you. A shipped task is refused.",
+    examples: [
+        'dexto projects tasks close "$PROJECT_ID" "$TASK_ID" --reason "replaced by TASK-9" --json',
+    ],
+    jsonOutput: {
+        description:
+            'The task (id, identifier, title, stage, externalRef); a task already cancelled is returned as it is.',
+        schema: z.toJSONSchema(CloseResultSchema),
+    },
+    options: {
+        reason: {
+            type: 'string',
+            valueName: 'TEXT',
+            description:
+                'Why it closes, posted on the task, such as "replaced by TASK-9" (required).',
+        },
+        ...DRY_RUN_OPTION,
+    },
+    async run(context, input) {
+        const project = projectArgument(input);
+        const task = taskId(argument(input, 1, 'task'));
+        const reason = requiredOption(input, 'reason');
+        const args = { project, task, reason };
+        if (flag(input, 'dry-run')) return showDryRun(context, 'dexto_project_task_close', args);
+        await requireLoginScopes(context, ['projects:write']);
+        const result = parsed(
+            CloseResultSchema,
+            await queryWorkspaceTool(context, 'dexto_project_task_close', args),
+            'closed task'
+        );
+        context.output.result(
+            result,
+            `Closed ${result.task.identifier} (${result.task.id}): ${result.task.stage}.`
+        );
+    },
+};
+
 export const projectTaskCommands: readonly Command[] = [
     list,
     get,
     ask,
+    file,
+    close,
     requestService,
     serviceResult,
 ];

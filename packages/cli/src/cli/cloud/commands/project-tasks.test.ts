@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const PROJECT_ID = '3f0c9a52-1b7e-4c1a-9d55-0a4f7e2b8c11';
@@ -146,7 +147,7 @@ describe('projects tasks over the Dexto MCP', () => {
         expect(calls).toEqual([
             { name: 'dexto_project_tasks_list', arguments: { project: PROJECT_ID } },
         ]);
-        expect(output()).toEqual({ data: [task] });
+        expect(output()).toEqual({ data: [jsonKeys(task)], has_more: false, next_after: null });
     });
 
     it('shows a task with its answered ask', async () => {
@@ -163,7 +164,7 @@ describe('projects tasks over the Dexto MCP', () => {
                 arguments: { project: PROJECT_ID, task: TASK_ID },
             },
         ]);
-        expect(output().asks).toEqual([answered]);
+        expect(output().asks).toEqual(jsonKeys([answered]));
     });
 
     it('shows a task with an open worker ask', async () => {
@@ -183,7 +184,21 @@ describe('projects tasks over the Dexto MCP', () => {
             },
         ];
         expect(await cli('projects', 'tasks', 'get', PROJECT_ID, TASK_ID), stderr).toBe(0);
-        expect(output().task.openAsk).toEqual(workerAsk);
+        expect(output().task.open_ask).toEqual(jsonKeys(workerAsk));
+    });
+
+    it.each([
+        [['list', 'nope']],
+        [['get', 'nope', TASK_ID]],
+        [['ask', 'nope', TASK_ID]],
+        [['request-service', 'nope', TASK_ID]],
+        [['service-result', 'nope', TASK_ID, '5e2b7c10-3d4a-4f8e-9b61-7a0c4b7e9f35']],
+        [['file', 'nope']],
+        [['close', 'nope', TASK_ID]],
+    ])('refuses a malformed Project before calling the server: %j', async (args) => {
+        expect(await cli('projects', 'tasks', ...args)).toBe(2);
+        expect(JSON.parse(stderr).error.code).toBe('invalid_input');
+        expect(calls).toEqual([]);
     });
 
     it('checks the task id and the read permission before calling the server', async () => {
@@ -233,7 +248,7 @@ describe('projects tasks over the Dexto MCP', () => {
                 },
             },
         ]);
-        expect(output()).toEqual({ ask: filedAsk, requestId: 'req-1' });
+        expect(output()).toEqual(jsonKeys({ ask: filedAsk, requestId: 'req-1' }));
     });
 
     it('makes a request id when none is given and previews with --dry-run', async () => {
@@ -317,7 +332,7 @@ describe('projects tasks over the Dexto MCP', () => {
                     },
                 },
             ]);
-            expect(output()).toEqual(accepted);
+            expect(output()).toEqual(jsonKeys(accepted));
         });
 
         it('makes a request id when none is given and previews with --dry-run', async () => {
@@ -386,7 +401,7 @@ describe('projects tasks over the Dexto MCP', () => {
                     arguments: { project: PROJECT_ID, task: TASK_ID, requestId: REQUEST_ID },
                 },
             ]);
-            expect(output()).toEqual(ready);
+            expect(output()).toEqual(jsonKeys(ready));
             for (const outcome of [
                 { requestId: REQUEST_ID, taskId: TASK_ID, status: 'pending' },
                 {
@@ -399,7 +414,7 @@ describe('projects tasks over the Dexto MCP', () => {
                 stdout = '';
                 replies = [outcome];
                 expect(await cli(...result), stderr).toBe(0);
-                expect(output()).toEqual(outcome);
+                expect(output()).toEqual(jsonKeys(outcome));
             }
         });
 
@@ -435,6 +450,163 @@ describe('projects tasks over the Dexto MCP', () => {
         expect(await cli('projects', 'tasks', 'ask', PROJECT_ID, TASK_ID, '--option', 'A')).toBe(2);
         await signIn(['projects:read']);
         expect(await cli(...base, '--option', 'A', '--option', 'B')).toBe(3);
+        expect(stderr).toContain('projects:write');
+        expect(calls).toEqual([]);
+    });
+
+    const filedTask = {
+        id: TASK_ID,
+        identifier: 'TASK-7',
+        title: 'Ship the bridge',
+        stage: 'up_next',
+        externalRef: 'DEXTO-4375',
+    };
+
+    it('files a task by its ref, forwarding the title and description', async () => {
+        replies = [{ task: filedTask, created: true }];
+        expect(
+            await cli(
+                'projects',
+                'tasks',
+                'file',
+                PROJECT_ID,
+                '--ref',
+                'DEXTO-4375',
+                '--title',
+                'Ship the bridge',
+                '--description',
+                'Why and how to verify.'
+            ),
+            stderr
+        ).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_project_task_file',
+                arguments: {
+                    project: PROJECT_ID,
+                    externalRef: 'DEXTO-4375',
+                    title: 'Ship the bridge',
+                    description: 'Why and how to verify.',
+                },
+            },
+        ]);
+        expect(output()).toEqual(jsonKeys({ task: filedTask, created: true }));
+    });
+
+    it('files the same ref again without a description, returning the open task', async () => {
+        replies = [{ task: { ...filedTask, title: 'Ship it' }, created: false }];
+        const args = ['projects', 'tasks', 'file', PROJECT_ID, '--ref', 'DEXTO-4375'];
+        expect(await cli(...args, '--title', 'Ship it'), stderr).toBe(0);
+        expect(calls[0]?.arguments).toEqual({
+            project: PROJECT_ID,
+            externalRef: 'DEXTO-4375',
+            title: 'Ship it',
+        });
+        expect(output().created).toBe(false);
+    });
+
+    it('refuses a file without its ref, title or write permission before calling the server', async () => {
+        expect(await cli('projects', 'tasks', 'file', PROJECT_ID, '--title', 'T')).toBe(2);
+        expect(await cli('projects', 'tasks', 'file', PROJECT_ID, '--ref', 'R')).toBe(2);
+        await signIn(['projects:read']);
+        expect(
+            await cli('projects', 'tasks', 'file', PROJECT_ID, '--ref', 'R', '--title', 'T')
+        ).toBe(3);
+        expect(stderr).toContain('projects:write');
+        expect(calls).toEqual([]);
+    });
+
+    it('closes a task with its reason', async () => {
+        const cancelled = { ...filedTask, stage: 'cancelled' };
+        replies = [{ task: cancelled }];
+        expect(
+            await cli(
+                'projects',
+                'tasks',
+                'close',
+                PROJECT_ID,
+                TASK_ID,
+                '--reason',
+                'replaced by TASK-9'
+            ),
+            stderr
+        ).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_project_task_close',
+                arguments: { project: PROJECT_ID, task: TASK_ID, reason: 'replaced by TASK-9' },
+            },
+        ]);
+        expect(output()).toEqual(jsonKeys({ task: cancelled }));
+    });
+
+    it('previews file and close with --dry-run without calling the server', async () => {
+        await signIn(['projects:read']);
+        expect(
+            await cli(
+                'projects',
+                'tasks',
+                'file',
+                PROJECT_ID,
+                '--ref',
+                'DEXTO-4375',
+                '--title',
+                'Ship the bridge',
+                '--dry-run'
+            ),
+            stderr
+        ).toBe(0);
+        expect(output()).toEqual({
+            dry_run: true,
+            tool: 'dexto_project_task_file',
+            arguments: { project: PROJECT_ID, externalRef: 'DEXTO-4375', title: 'Ship the bridge' },
+        });
+        stdout = '';
+        expect(
+            await cli(
+                'projects',
+                'tasks',
+                'close',
+                PROJECT_ID,
+                TASK_ID,
+                '--reason',
+                'replaced by TASK-9',
+                '--dry-run'
+            ),
+            stderr
+        ).toBe(0);
+        expect(output()).toEqual({
+            dry_run: true,
+            tool: 'dexto_project_task_close',
+            arguments: { project: PROJECT_ID, task: TASK_ID, reason: 'replaced by TASK-9' },
+        });
+        expect(calls).toEqual([]);
+    });
+
+    it("passes the server's refusal of a shipped task through", async () => {
+        replies = [
+            new RpcError({
+                code: -32004,
+                message: 'This task is shipped or cancelled.',
+                data: { kind: 'invalid_state' },
+            }),
+        ];
+        expect(
+            await cli('projects', 'tasks', 'close', PROJECT_ID, TASK_ID, '--reason', 'done')
+        ).toBe(1);
+        expect(stderr + stdout).toContain('This task is shipped or cancelled.');
+        expect(calls).toHaveLength(1);
+    });
+
+    it('refuses a close without a task id, reason or write permission before calling the server', async () => {
+        expect(await cli('projects', 'tasks', 'close', PROJECT_ID, 'TASK-7', '--reason', 'x')).toBe(
+            2
+        );
+        expect(await cli('projects', 'tasks', 'close', PROJECT_ID, TASK_ID)).toBe(2);
+        await signIn(['projects:read']);
+        expect(await cli('projects', 'tasks', 'close', PROJECT_ID, TASK_ID, '--reason', 'x')).toBe(
+            3
+        );
         expect(stderr).toContain('projects:write');
         expect(calls).toEqual([]);
     });

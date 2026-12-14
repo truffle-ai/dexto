@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const unusedSignIn = async (): Promise<never> => {
@@ -53,6 +54,46 @@ const received = {
         },
     ],
 };
+
+/** `access` as the CLI prints it, with snake_case keys. */
+const printedAccess = {
+    access: 'people',
+    organization: null,
+    people: [
+        {
+            avatar_url: null,
+            email: 'ana@example.com',
+            name: 'Ana',
+            role: 'viewer',
+            since: '2026-11-20T00:00:00.000Z',
+            user_id: '5b0e7c8a-1d2e-4f3a-9b4c-5d6e7f8a9b0c',
+        },
+    ],
+    public: null,
+    title: 'Roadmap.md',
+};
+
+/** `received.shared` as the CLI prints it, with snake_case keys. */
+const printedShared = [
+    {
+        target: { kind: 'drive', id: 'file-2' },
+        title: 'Q4 plan',
+        path: '/drive/file-2',
+        url: 'https://app.dexto.ai/drive/file-2',
+        owner: { display_name: 'Ana', handle: 'ana' },
+        resource_id: 'resource-2',
+        via: 'organization',
+    },
+    {
+        target: { kind: 'skill', id: 'skill-1' },
+        title: 'Release notes',
+        path: '/skills/skill-1',
+        url: 'https://app.dexto.ai/skills/skill-1',
+        owner: { display_name: 'Bo', handle: null },
+        resource_id: 'resource-1',
+        via: 'person',
+    },
+];
 
 /** One MCP answer: the tool's structured result, or a JSON-RPC refusal. */
 type Reply = { result: unknown } | { error: { code: number; message: string; data?: unknown } };
@@ -188,7 +229,7 @@ describe('sharing over the Dexto MCP', () => {
                 },
             },
         ]);
-        expect(output()).toEqual(result);
+        expect(output()).toEqual(jsonKeys(result));
     });
 
     it('shares an App record with multiple people with the requested role and notification setting', async () => {
@@ -313,7 +354,7 @@ describe('sharing over the Dexto MCP', () => {
             ),
             stderr
         ).toBe(0);
-        expect(output()).toEqual({ organizationId: 'org-1' });
+        expect(output()).toEqual({ organization_id: 'org-1' });
         stdout = '';
         expect(
             await cli(
@@ -328,7 +369,7 @@ describe('sharing over the Dexto MCP', () => {
             ),
             stderr
         ).toBe(0);
-        expect(output()).toEqual({ userId: '5b0e7c8a-1d2e-4f3a-9b4c-5d6e7f8a9b0c' });
+        expect(output()).toEqual({ user_id: '5b0e7c8a-1d2e-4f3a-9b4c-5d6e7f8a9b0c' });
         expect(calls).toEqual([
             {
                 name: 'dexto_share',
@@ -362,7 +403,7 @@ describe('sharing over the Dexto MCP', () => {
             stderr
         ).toBe(0);
         expect(output()).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_share',
             arguments: {
                 action: 'people',
@@ -557,7 +598,7 @@ describe('sharing over the Dexto MCP', () => {
             expect(calls).toEqual([
                 { name: 'dexto_share_access', arguments: { kind: 'drive', id: 'file-1' } },
             ]);
-            expect(output()).toEqual(access);
+            expect(output()).toEqual(printedAccess);
         });
 
         it('passes the App and collection for an App record', async () => {
@@ -678,7 +719,12 @@ describe('sharing over the Dexto MCP', () => {
             replies = [{ result: received }];
             expect(await cli('workspace', 'share', 'received', '--json'), stderr).toBe(0);
             expect(calls).toEqual([{ name: 'dexto_share_received', arguments: {} }]);
-            expect(output()).toEqual(received);
+            expect(output()).toEqual({
+                data: printedShared,
+                has_more: false,
+                invitations: received.invitations,
+                next_after: null,
+            });
         });
 
         it('narrows to one kind', async () => {
@@ -777,7 +823,7 @@ describe('sharing over the Dexto MCP', () => {
                     arguments: { action: 'public', kind: 'drive', id: 'file-1', confirm: true },
                 },
             ]);
-            expect(output()).toEqual(link);
+            expect(output()).toEqual(jsonKeys(link));
         });
 
         it('prints the link and the download command in text', async () => {
@@ -810,7 +856,7 @@ describe('sharing over the Dexto MCP', () => {
                 0
             );
             expect(output()).toEqual({
-                dryRun: true,
+                dry_run: true,
                 tool: 'dexto_share',
                 arguments: { action: 'public', kind: 'drive', id: 'file-1' },
             });
