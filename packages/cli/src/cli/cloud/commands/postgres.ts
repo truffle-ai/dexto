@@ -1,8 +1,10 @@
 // Private Postgres databases on the account MCP: create one, migrate it, and let a Function use it.
 import { readFile } from 'node:fs/promises';
+import { requireConsent } from '../../interaction.js';
 import {
     argument,
     choiceOption,
+    flag,
     UsageError,
     YES_OPTION,
     type Command,
@@ -42,14 +44,36 @@ const migrate: Command = {
     async run(context, input) {
         const resourceId = argument(input, 0, 'resource_id');
         const migrationId = argument(input, 1, 'migration_id');
-        const sql = await readSql(context, argument(input, 2, 'file'));
+        const file = argument(input, 2, 'file');
+        const title = `Apply migration ${migrationId} to Postgres database ${resourceId}`;
+        let approvedInput = input;
+        if (
+            file === '-' &&
+            context.runtime.prompt !== null &&
+            !flag(input, 'yes') &&
+            !flag(input, 'dry-run')
+        ) {
+            await requireConsent(
+                context,
+                false,
+                `"${title}" asks before reading SQL from your terminal.`
+            );
+            approvedInput = { ...input, values: { ...input.values, yes: true } };
+        }
+        const sql = await readSql(context, file);
         await writeWorkspaceTool(
             context,
-            input,
+            approvedInput,
             'data_resources:write',
             'dexto_postgres_migrate',
-            { resourceId, migrationId, sql },
-            `Apply migration ${migrationId} to Postgres database ${resourceId}`
+            {
+                resourceId,
+                migrationId,
+                sql: flag(input, 'dry-run')
+                    ? `[redacted; ${Buffer.byteLength(sql, 'utf8')} bytes]`
+                    : sql,
+            },
+            title
         );
     },
 };

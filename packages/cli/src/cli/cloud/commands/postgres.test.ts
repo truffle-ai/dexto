@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandContext } from '../command.js';
+import { createOutput } from '../output.js';
 import { postgresCommands } from './postgres.js';
 
 const query = vi.hoisted(() => vi.fn());
@@ -125,6 +126,84 @@ describe('workspace postgres migrate', () => {
             'dexto_postgres_migrate',
             expect.objectContaining({ sql: 'select 1;' })
         );
+    });
+
+    it.each(['json', 'table'] as const)(
+        'redacts migration SQL from %s dry-run output',
+        async (format) => {
+            const marker = 'MIGRATION_SENSITIVE_MARKER';
+            const { context } = signedIn([], `select '${marker}';`);
+            let stdout = '';
+            const runtime = {
+                ...context.runtime,
+                prompt: async () => {
+                    throw new Error('Dry run asked for approval');
+                },
+                writeOutput: (text: string) => {
+                    stdout += text;
+                },
+                writeError: () => {},
+            };
+            const dryRunContext = { ...context, runtime, output: createOutput(runtime, format) };
+
+            await command('workspace postgres migrate').run(dryRunContext, {
+                positionals: [RESOURCE, '002', '-'],
+                values: { 'dry-run': true },
+            });
+
+            expect(stdout).not.toContain(marker);
+            expect(stdout).toMatch(/redacted/i);
+            expect(listTools).not.toHaveBeenCalled();
+            expect(query).not.toHaveBeenCalled();
+        }
+    );
+
+    it('asks for interactive approval before consuming terminal stdin', async () => {
+        const { context } = signedIn(['data_resources:write']);
+        const steps: string[] = [];
+        const runtime = {
+            ...context.runtime,
+            prompt: async () => {
+                if (steps.includes('stdin')) throw new Error('stdin is already exhausted');
+                steps.push('approval');
+                return 'yes';
+            },
+            readStdin: async () => {
+                steps.push('stdin');
+                return 'select 1;';
+            },
+        };
+        const interactiveContext = { ...context, runtime };
+        offers('dexto_postgres_migrate', 'approve', true);
+        query.mockResolvedValueOnce({ status: 'applied' });
+
+        await command('workspace postgres migrate').run(interactiveContext, {
+            positionals: [RESOURCE, '002', '-'],
+            values: {},
+        });
+
+        expect(steps).toEqual(['approval', 'stdin']);
+        expect(query).toHaveBeenCalledWith(
+            interactiveContext,
+            'dexto_postgres_migrate',
+            expect.objectContaining({ sql: 'select 1;', confirm: true })
+        );
+    });
+
+    it('does not read terminal SQL when approval is declined', async () => {
+        const { context } = signedIn(['data_resources:write']);
+        const readStdin = vi.fn(async () => 'select 1;');
+        const runtime = { ...context.runtime, prompt: async () => 'no', readStdin };
+
+        await expect(
+            command('workspace postgres migrate').run(
+                { ...context, runtime },
+                { positionals: [RESOURCE, '002', '-'], values: {} }
+            )
+        ).rejects.toMatchObject({ kind: 'needs_confirmation' });
+        expect(readStdin).not.toHaveBeenCalled();
+        expect(listTools).not.toHaveBeenCalled();
+        expect(query).not.toHaveBeenCalled();
     });
 
     it('refuses empty or unreadable SQL before signing in', async () => {
