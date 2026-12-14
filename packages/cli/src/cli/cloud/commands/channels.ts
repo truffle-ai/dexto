@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 
+import { safeText } from '@dexto/tui/signal-text';
 import { z } from 'zod';
 
 import { requireConsent } from '../../interaction.js';
@@ -32,8 +33,13 @@ const ChannelSchema = z
     })
     .passthrough();
 const ListSchema = z.object({ channels: z.array(ChannelSchema) }).passthrough();
+/** A file on a message, as the server lists it; older servers send none. */
+const AttachmentsSchema = z
+    .array(z.object({ mimeType: z.string(), name: z.string() }).passthrough())
+    .default([]);
 const MessageSchema = z
     .object({
+        attachments: AttachmentsSchema,
         authorName: z.string(),
         id: z.string(),
         nextTextOffset: z.number().nullable(),
@@ -46,7 +52,7 @@ const PageSchema = z
         nextCursor: z.number().nullable(),
         previousCursor: z.number().nullable(),
         threadRoot: z
-            .object({ id: z.string(), text: z.string() })
+            .object({ attachments: AttachmentsSchema, id: z.string(), text: z.string() })
             .passthrough()
             .nullable()
             .optional(),
@@ -221,11 +227,11 @@ const send: Command = {
 function printPage(context: CommandContext, page: z.output<typeof PageSchema>): void {
     const root = page.threadRoot;
     if (root != null && !page.messages.some((message) => message.id === root.id))
-        context.runtime.writeOutput(`Thread root (${root.id}):\n${root.text}\n\n`);
+        context.runtime.writeOutput(`Thread root (${root.id}):\n${body(root)}\n\n`);
     if (page.messages.length === 0)
         context.runtime.writeOutput(page.threadRoot == null ? 'No messages.\n' : 'No replies.\n');
     for (const message of page.messages) {
-        context.runtime.writeOutput(`${message.authorName} (${message.id}):\n${message.text}\n\n`);
+        context.runtime.writeOutput(`${message.authorName} (${message.id}):\n${body(message)}\n\n`);
         if (message.nextTextOffset !== null)
             context.output.note(
                 `More of ${message.id}: add --text-offset ${message.nextTextOffset}`
@@ -237,6 +243,22 @@ function printPage(context: CommandContext, page: z.output<typeof PageSchema>): 
         context.output.note(`Newer messages: add --after ${page.nextCursor}`);
     for (const thread of page.recentThreads)
         context.output.note(`Recent thread ${thread.title}: add --thread ${thread.rootMessageId}`);
+}
+
+/**
+ * A message's text, then one line per attached file, so a file-only message does not read as
+ * empty. File names are the sender's, so each is kept to one line of plain text.
+ */
+function body(message: { attachments: z.output<typeof AttachmentsSchema>; text: string }): string {
+    const files = message.attachments.map(
+        (file) => `Attachment: ${oneLine(file.name)} (${oneLine(file.mimeType)})`
+    );
+    if (files.length === 0) return message.text;
+    return [...(message.text.length === 0 ? [] : [message.text]), ...files].join('\n');
+}
+
+function oneLine(text: string): string {
+    return safeText(text).replace(/\s+/gu, ' ').trim();
 }
 
 export const channelCommands: readonly Command[] = [list, read, send];
