@@ -2072,6 +2072,13 @@
     "examples": false
   },
   {
+    "command": "workspace gigs propose",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "workspace gigs publish",
     "json": true,
     "dryRun": true,
@@ -2091,6 +2098,13 @@
     "dryRun": false,
     "nonInteractiveFlag": false,
     "examples": false
+  },
+  {
+    "command": "workspace gigs withdraw",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
   },
   {
     "command": "workspace mcp-servers import",
