@@ -1,5 +1,11 @@
 # dexto
 
+## 3.1.2
+
+### Patch Changes
+
+- 8e973ec: Add `dexto projects handoff` to hand a brief with files, chat outputs, chats and links to a Project's coordinator.
+
 ## 3.1.1
 
 ### Patch Changes
