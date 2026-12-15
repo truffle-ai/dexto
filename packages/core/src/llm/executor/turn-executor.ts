@@ -75,7 +75,7 @@ import {
     mapProviderError as mapCoreProviderError,
 } from './provider-error.js';
 import { isRejectedModelRequest, withholdRequestMedia } from './withheld-media.js';
-import { isEmptyModelResponse } from './empty-response.js';
+import { isContentFilteredBeforeOutput, isEmptyModelResponse } from './empty-response.js';
 import { LLMError } from '../errors.js';
 import { LLMErrorCode } from '../error-codes.js';
 import { createSafeDownload } from '../safe-download.js';
@@ -1932,13 +1932,9 @@ export class TurnExecutor {
             }
 
             // The provider's filter ended the reply before any text or tool call. Its response
-            // (with the billed usage) was already emitted; the turn fails with its own outcome.
-            if (
-                result.finishReason === 'content-filter' &&
-                result.text === '' &&
-                result.toolCalls.length === 0 &&
-                !this.stepAbortController.signal.aborted
-            ) {
+            // (with the billed usage) was already emitted and nothing was stored; the turn fails
+            // with its own outcome.
+            if (isContentFilteredBeforeOutput(result) && !this.stepAbortController.signal.aborted) {
                 throw LLMError.contentFiltered(this.llmContext.provider, this.llmContext.model);
             }
 
