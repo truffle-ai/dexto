@@ -1,5 +1,15 @@
 # @dexto/tui
 
+## 1.25.1
+
+### Patch Changes
+
+- Updated dependencies [e9c88f1]
+    - @dexto/agent-management@1.25.1
+    - @dexto/core@1.25.1
+    - @dexto/llm@1.25.1
+    - @dexto/registry@1.25.1
+
 ## 1.25.0
 
 ### Patch Changes

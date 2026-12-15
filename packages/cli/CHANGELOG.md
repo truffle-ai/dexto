@@ -1,5 +1,29 @@
 # dexto
 
+## 3.1.0
+
+### Minor Changes
+
+- 8739ae3: Add `dexto workspace gigs propose` and `withdraw` to send and take back a Gig proposal; both need `gigs:write` and ask first.
+- 9d60bef: Add `dexto workspace sites collections list` to list a Site's managed data collections, with each one's schema and access policy.
+- e9c88f1: Add `dexto workspace postgres create <name>`, `migrate <resource_id> <migration_id> <file|->` and `grant <resource_id> <function_id> --access read|write`. They call `dexto_postgres_create`, `dexto_postgres_migrate` and `dexto_postgres_grant`, need `data_resources:write` (now a scope the CLI can ask for), ask first and take `--yes`, `--dry-run` and `--json`.
+
+### Patch Changes
+
+- Updated dependencies [e9c88f1]
+    - @dexto/agent-management@1.25.1
+    - @dexto/analytics@1.25.1
+    - @dexto/image-local@1.25.1
+    - @dexto/image-logger-agent@1.25.1
+    - @dexto/tui@1.25.1
+    - @dexto/client-sdk@1.25.1
+    - @dexto/core@1.25.1
+    - @dexto/storage@1.25.1
+    - @dexto/llm@1.25.1
+    - @dexto/agent-config@1.25.1
+    - @dexto/cloud-client@1.25.1
+    - @dexto/registry@1.25.1
+
 ## 3.0.0
 
 ### Major Changes
