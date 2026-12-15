@@ -388,11 +388,14 @@ export async function putAppFile(
     return { id: item.id, mimeType: contentTypeFor(localPath), name: path.basename(localPath) };
 }
 
-/** Adds a file to an owned folder, reusing unchanged bytes and versioning only that name. */
+/**
+ * Adds a file to a Drive folder (null for the top), reusing unchanged bytes and versioning only
+ * that name.
+ */
 export async function putFolderFile(
     context: CommandContext,
     localPath: string,
-    parentId: string
+    parentId: string | null
 ): Promise<Record<string, unknown>> {
     const info = await stat(localPath);
     const sha256 = await hashFile(localPath);
