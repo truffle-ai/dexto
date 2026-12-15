@@ -1,5 +1,15 @@
 # @dexto/agent-management
 
+## 1.25.1
+
+### Patch Changes
+
+- e9c88f1: Add `dexto workspace postgres create <name>`, `migrate <resource_id> <migration_id> <file|->` and `grant <resource_id> <function_id> --access read|write`. They call `dexto_postgres_create`, `dexto_postgres_migrate` and `dexto_postgres_grant`, need `data_resources:write` (now a scope the CLI can ask for), ask first and take `--yes`, `--dry-run` and `--json`.
+    - @dexto/core@1.25.1
+    - @dexto/llm@1.25.1
+    - @dexto/agent-config@1.25.1
+    - @dexto/tools-builtins@1.25.1
+
 ## 1.25.0
 
 ### Minor Changes
