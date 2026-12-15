@@ -1931,6 +1931,17 @@ export class TurnExecutor {
                 this.logger.warn('Withheld media the model provider rejected', { withheldCount });
             }
 
+            // The provider's filter ended the reply before any text or tool call. Its response
+            // (with the billed usage) was already emitted; the turn fails with its own outcome.
+            if (
+                result.finishReason === 'content-filter' &&
+                result.text === '' &&
+                result.toolCalls.length === 0 &&
+                !this.stepAbortController.signal.aborted
+            ) {
+                throw LLMError.contentFiltered(this.llmContext.provider, this.llmContext.model);
+            }
+
             if (!isEmptyModelResponse(result)) {
                 return result;
             }
