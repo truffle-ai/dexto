@@ -5608,6 +5608,202 @@ describe('TurnExecutor Integration Tests', () => {
         });
     });
 
+    describe('Content-filtered replies', () => {
+        // A filtered reply still bills the prompt.
+        const filteredUsage = { inputTokens: 1200, outputTokens: 0, totalTokens: 1200 };
+        const createAbortableExecutor = (abortSignal: AbortSignal) =>
+            new TurnExecutor(
+                createMockModel(),
+                toolManager,
+                contextManager,
+                sessionEventBus,
+                resourceManager,
+                sessionId,
+                { maxSteps: 10 },
+                llmContext,
+                logger,
+                steerQueue,
+                followUpQueue,
+                undefined,
+                abortSignal
+            );
+
+        it.each([
+            { name: 'no output', reasoning: undefined },
+            { name: 'only reasoning', reasoning: 'Thinking' },
+        ])(
+            'fails once with llm_content_filtered when the reply is filtered with $name',
+            async ({ reasoning }) => {
+                vi.mocked(streamText).mockImplementation(
+                    () =>
+                        createMockStream({
+                            ...(reasoning !== undefined && { reasoning }),
+                            finishReason: 'content-filter',
+                            usage: filteredUsage,
+                        }) as unknown as ReturnType<typeof streamText>
+                );
+
+                const retryingHandler = vi.fn();
+                const responseHandler = vi.fn();
+                const errorHandler = vi.fn();
+                const completeHandler = vi.fn();
+                sessionEventBus.on('llm:retrying', retryingHandler);
+                sessionEventBus.on('llm:response', responseHandler);
+                sessionEventBus.on('llm:error', errorHandler);
+                sessionEventBus.on('run:complete', completeHandler);
+
+                await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+
+                await expect(executor.execute({ mcpManager }, true)).rejects.toMatchObject({
+                    code: 'llm_content_filtered',
+                    type: 'third_party',
+                    retryDisposition: 'non_retryable',
+                });
+
+                // Never retried: a filtered reply is an outcome, not a glitch.
+                expect(streamText).toHaveBeenCalledTimes(1);
+                expect(retryingHandler).not.toHaveBeenCalled();
+                // The step's usage is recorded exactly once, through its response.
+                expect(responseHandler).toHaveBeenCalledTimes(1);
+                expect(responseHandler).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        content: '',
+                        finishReason: 'content-filter',
+                        tokenUsage: expect.objectContaining({ inputTokens: 1200 }),
+                    })
+                );
+                expect(errorHandler).toHaveBeenCalledTimes(1);
+                expect(errorHandler).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        recoverable: false,
+                        error: expect.objectContaining({ code: 'llm_content_filtered' }),
+                    })
+                );
+                expect(completeHandler).toHaveBeenCalledTimes(1);
+                expect(completeHandler).toHaveBeenCalledWith(
+                    expect.objectContaining({ finishReason: 'error' })
+                );
+            }
+        );
+
+        // Providers often open the text block with an empty delta before the filter stops them.
+        const filteredStream = () =>
+            ({
+                fullStream: (async function* () {
+                    yield { type: 'reasoning-delta', text: 'Thinking' };
+                    yield { type: 'text-delta', text: '' };
+                    yield {
+                        type: 'finish',
+                        finishReason: 'content-filter',
+                        totalUsage: filteredUsage,
+                    };
+                })(),
+            }) as unknown as ReturnType<typeof streamText>;
+
+        it('keeps a filtered reply out of history but still reports its usage once', async () => {
+            vi.mocked(streamText).mockImplementation(filteredStream);
+
+            const responseHandler = vi.fn();
+            sessionEventBus.on('llm:response', responseHandler);
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+
+            await expect(executor.execute({ mcpManager }, true)).rejects.toMatchObject({
+                code: 'llm_content_filtered',
+            });
+
+            expect(responseHandler).toHaveBeenCalledTimes(1);
+            expect(responseHandler).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    tokenUsage: expect.objectContaining({ inputTokens: 1200 }),
+                })
+            );
+            await expect(contextManager.getHistory()).resolves.toEqual([
+                expect.objectContaining({ role: 'user' }),
+            ]);
+        });
+
+        it('lets the next turn succeed with a provider that rejects empty assistant messages', async () => {
+            const hasEmptyAssistantMessage = (messages: unknown): boolean =>
+                Array.isArray(messages) &&
+                messages.some(
+                    (message: { role?: string; content?: unknown }) =>
+                        message.role === 'assistant' &&
+                        (message.content === '' ||
+                            (Array.isArray(message.content) && message.content.length === 0))
+                );
+            vi.mocked(streamText)
+                .mockImplementationOnce(filteredStream)
+                .mockImplementationOnce((options) => {
+                    if (hasEmptyAssistantMessage(options.messages)) {
+                        throw new Error('Provider rejected an empty assistant message');
+                    }
+                    return createMockStream({
+                        text: 'Answer',
+                        finishReason: 'stop',
+                    }) as unknown as ReturnType<typeof streamText>;
+                });
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+            await expect(executor.execute({ mcpManager }, true)).rejects.toMatchObject({
+                code: 'llm_content_filtered',
+            });
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Rephrased' }]);
+            const result = await executor.execute({ mcpManager }, true);
+
+            expect(result.text).toBe('Answer');
+            expect(streamText).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps a reply that was filtered after visible text', async () => {
+            vi.mocked(streamText).mockImplementation(
+                () =>
+                    createMockStream({
+                        text: 'Partial answer',
+                        finishReason: 'content-filter',
+                        usage: { inputTokens: 1200, outputTokens: 3, totalTokens: 1203 },
+                    }) as unknown as ReturnType<typeof streamText>
+            );
+
+            const errorHandler = vi.fn();
+            sessionEventBus.on('llm:error', errorHandler);
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+
+            const result = await executor.execute({ mcpManager }, true);
+
+            expect(result.text).toBe('Partial answer');
+            expect(result.finishReason).toBe('content-filter');
+            expect(errorHandler).not.toHaveBeenCalled();
+        });
+
+        it('does not raise llm_content_filtered when the step was aborted', async () => {
+            const abortController = new AbortController();
+            vi.mocked(streamText).mockImplementation(
+                () =>
+                    ({
+                        fullStream: (async function* () {
+                            yield {
+                                type: 'finish',
+                                finishReason: 'content-filter',
+                                totalUsage: filteredUsage,
+                            };
+                            abortController.abort();
+                        })(),
+                    }) as unknown as ReturnType<typeof streamText>
+            );
+
+            const errorHandler = vi.fn();
+            sessionEventBus.on('llm:error', errorHandler);
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+            await createAbortableExecutor(abortController.signal).execute({ mcpManager }, true);
+
+            expect(errorHandler).not.toHaveBeenCalled();
+        });
+    });
+
     describe('Cleanup and Resource Management', () => {
         it('should clear steer queue on normal completion', async () => {
             await steerQueue.enqueue({ content: [{ type: 'text', text: 'Pending' }] });
