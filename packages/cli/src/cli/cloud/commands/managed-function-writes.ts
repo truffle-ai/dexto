@@ -1,4 +1,5 @@
 // Managed Function operations on the account MCP, distinct from Cloud project deployments.
+import type { dextoSignIn } from '@dexto/agent-management';
 import { CommandFailure, EXIT_CODES } from '../../failure.js';
 import { z } from 'zod';
 import {
@@ -24,7 +25,7 @@ const PACKAGE: PackageKind = {
     maxBytes: 25 * 1024 * 1024,
     purpose: 'function-package',
 };
-const DRY_RUN = {
+export const DRY_RUN = {
     'dry-run': {
         type: 'boolean',
         description: 'Preview locally without sending anything to Dexto.',
@@ -173,9 +174,10 @@ const credential: Command = {
             throw new UsageError('--name applies only to a declared secret.');
         const credential = kind === 'declared-secret' ? { kind, name } : { kind };
         try {
-            const result = await write(
+            const result = await writeWorkspaceTool(
                 context,
                 input,
+                'functions:write',
                 'dexto_function_credential_configure',
                 { projectId, deploymentId, credential },
                 `Configure ${kind === 'dexto-api-key' ? 'a Dexto API key' : `declared secret ${name}`} for deployment ${deploymentId} of Function ${projectId}`
@@ -223,9 +225,10 @@ const promote: Command = {
     async run(context, input) {
         const projectId = argument(input, 0, 'function_id');
         const deploymentId = argument(input, 1, 'deployment_id');
-        await write(
+        await writeWorkspaceTool(
             context,
             input,
+            'functions:write',
             'dexto_function_promote',
             { projectId, deploymentId },
             `Promote deployment ${deploymentId} of Function ${projectId}`
@@ -242,9 +245,10 @@ const removeSecret: Command = {
     async run(context, input) {
         const projectId = argument(input, 0, 'function_id');
         const name = argument(input, 1, 'name');
-        await write(
+        await writeWorkspaceTool(
             context,
             input,
+            'functions:write',
             'dexto_function_secret_delete',
             { projectId, name },
             `Delete secret ${name} from Function ${projectId}`
@@ -252,9 +256,14 @@ const removeSecret: Command = {
     },
 };
 
-async function write(
+/**
+ * Calls one workspace write tool after the sign-in shows `scope`, asking first when the tool's
+ * level does; `--dry-run` prints the call instead of sending it.
+ */
+export async function writeWorkspaceTool(
     context: CommandContext,
     input: CommandInput,
+    scope: dextoSignIn.CliLoginScope,
     name: string,
     call: Record<string, unknown>,
     title: string
@@ -268,7 +277,7 @@ async function write(
         return null;
     }
     await context.connection({ pin: true });
-    await requireLoginScopes(context, ['functions:write']);
+    await requireLoginScopes(context, [scope]);
     const tool = (await listWorkspaceTools(context)).find((each) => each.name === name);
     if (tool === undefined)
         throw new CommandFailure('failed', `This Dexto does not offer ${name}.`, null);

@@ -2142,6 +2142,27 @@
     "examples": true
   },
   {
+    "command": "workspace postgres create",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace postgres grant",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace postgres migrate",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "workspace share access",
     "json": true,
     "dryRun": false,
@@ -2194,6 +2215,13 @@
     "command": "workspace share unshare-public",
     "json": true,
     "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "workspace sites collections list",
+    "json": true,
+    "dryRun": false,
     "nonInteractiveFlag": false,
     "examples": true
   },

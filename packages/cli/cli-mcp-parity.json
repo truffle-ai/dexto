@@ -175,12 +175,16 @@
         "workspace functions promote": ["dexto_function_promote"],
         "workspace functions secret delete": ["dexto_function_secret_delete"],
         "workspace mcp-servers import": ["dexto_mcp_server_import"],
+        "workspace postgres create": ["dexto_postgres_create"],
+        "workspace postgres grant": ["dexto_postgres_grant"],
+        "workspace postgres migrate": ["dexto_postgres_migrate"],
         "workspace network list": ["dexto_network_threads_list"],
         "workspace network mark-read": ["dexto_network_thread_mark_read"],
         "workspace network read": ["dexto_network_thread_get"],
         "workspace network send": ["dexto_network_send"],
         "workspace share access": ["dexto_share_access"],
         "workspace share received": ["dexto_share_received"],
+        "workspace sites collections list": ["dexto_site_collections_list"],
         "workspace sites records create": ["dexto_site_record_create"],
         "workspace sites records delete": ["dexto_site_record_delete"],
         "workspace sites records get": ["dexto_site_record_get"],
@@ -683,21 +687,6 @@
     ],
     "pendingCli": [
         {
-            "tool": "dexto_postgres_create",
-            "issue": "DEXTO-5882",
-            "reason": "The workspace postgres commands follow upstream."
-        },
-        {
-            "tool": "dexto_postgres_grant",
-            "issue": "DEXTO-5882",
-            "reason": "The workspace postgres commands follow upstream."
-        },
-        {
-            "tool": "dexto_postgres_migrate",
-            "issue": "DEXTO-5882",
-            "reason": "The workspace postgres commands follow upstream."
-        },
-        {
             "tool": "dexto_chat_approval_answer",
             "issue": "DEXTO-5432",
             "reason": "The approvals commands follow upstream."
@@ -786,11 +775,6 @@
             "tool": "dexto_chat_computer",
             "issue": "DEXTO-3102",
             "reason": "The computer command group (start, exec, stop) follows upstream."
-        },
-        {
-            "tool": "dexto_site_collections_list",
-            "issue": "DEXTO-3778",
-            "reason": "The Site collections list command follows upstream."
         },
         {
             "tool": "dexto_site_get",

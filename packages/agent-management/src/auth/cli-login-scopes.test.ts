@@ -27,6 +27,7 @@ describe('CLI_LOGIN_SCOPES', () => {
             'connectors:import',
             'contacts:read',
             'contacts:write',
+            'data_resources:write',
             'drive:read',
             'drive:write',
             'feedback:write',
