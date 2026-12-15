@@ -627,7 +627,6 @@ export class StreamProcessor {
                         const isEmptyResponse = isEmptyModelResponse({
                             text: this.accumulatedText,
                             finishReason: this.finishReason,
-                            usage,
                             toolCalls: this.modelToolCalls,
                         });
                         // A cancelled step that ended empty is a cancellation, not a reply.

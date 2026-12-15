@@ -158,8 +158,8 @@ export class LLMError {
     }
 
     /**
-     * The model ended its reply without answering (finish "other", no text, no tool calls,
-     * zero usage), including after one retry.
+     * The model ended its reply without answering (finish "other" or none, no text, no tool calls),
+     * including after one retry.
      */
     static emptyResponse(provider: LLMProvider, model: string, attempts: number) {
         return new DextoRuntimeError(

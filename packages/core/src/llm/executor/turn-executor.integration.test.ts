@@ -5366,6 +5366,111 @@ describe('TurnExecutor Integration Tests', () => {
             ]);
         });
 
+        // Gateways such as OpenRouter bill the prompt of an empty reply, so usage is not zero.
+        const billedUsage = { inputTokens: 1200, outputTokens: 0, totalTokens: 1200 };
+        const billedEmptyReply = (finishReason: string) =>
+            createMockStream({
+                reasoning: 'Thinking',
+                finishReason,
+                usage: billedUsage,
+            }) as unknown as ReturnType<typeof streamText>;
+
+        it.each(['other', 'unknown'])(
+            'retries once when a billed reply ends "%s" with no text or tool calls',
+            async (finishReason) => {
+                vi.mocked(streamText)
+                    .mockImplementationOnce(() => billedEmptyReply(finishReason))
+                    .mockImplementationOnce(
+                        () =>
+                            createMockStream({
+                                text: 'Recovered',
+                                finishReason: 'stop',
+                            }) as unknown as ReturnType<typeof streamText>
+                    );
+
+                const retryingHandler = vi.fn();
+                const responseHandler = vi.fn();
+                const errorHandler = vi.fn();
+                sessionEventBus.on('llm:retrying', retryingHandler);
+                sessionEventBus.on('llm:response', responseHandler);
+                sessionEventBus.on('llm:error', errorHandler);
+
+                await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+
+                const result = await executor.execute({ mcpManager }, true);
+
+                expect(result.text).toBe('Recovered');
+                expect(streamText).toHaveBeenCalledTimes(2);
+                expect(retryingHandler).toHaveBeenCalledTimes(1);
+                expect(retryingHandler).toHaveBeenCalledWith(
+                    expect.objectContaining({ reason: 'empty_response', attempt: 1 })
+                );
+                expect(errorHandler).not.toHaveBeenCalled();
+                // Only the kept reply is finalized and stored, with its own usage.
+                expect(responseHandler).toHaveBeenCalledTimes(1);
+                expect(responseHandler).toHaveBeenCalledWith(
+                    expect.objectContaining({ content: 'Recovered' })
+                );
+                expect(responseHandler.mock.calls[0]?.[0]?.tokenUsage?.inputTokens).not.toBe(
+                    billedUsage.inputTokens
+                );
+                await expect(contextManager.getHistory()).resolves.toEqual([
+                    expect.objectContaining({ role: 'user' }),
+                    expect.objectContaining({
+                        role: 'assistant',
+                        content: [{ type: 'text', text: 'Recovered' }],
+                    }),
+                ]);
+            }
+        );
+
+        it('fails once with the plain message when a billed retry is also empty', async () => {
+            vi.mocked(streamText).mockImplementation(() => billedEmptyReply('unknown'));
+
+            const responseHandler = vi.fn();
+            const errorHandler = vi.fn();
+            sessionEventBus.on('llm:response', responseHandler);
+            sessionEventBus.on('llm:error', errorHandler);
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+
+            await expect(executor.execute({ mcpManager }, true)).rejects.toMatchObject({
+                code: 'llm_empty_response',
+                message: 'The model ended its reply without answering. Try again.',
+            });
+
+            expect(streamText).toHaveBeenCalledTimes(2);
+            expect(responseHandler).not.toHaveBeenCalled();
+            expect(errorHandler).toHaveBeenCalledTimes(1);
+            await expect(contextManager.getHistory()).resolves.toEqual([
+                expect.objectContaining({ role: 'user' }),
+            ]);
+        });
+
+        it('does not retry a reply that stops on purpose without text', async () => {
+            vi.mocked(streamText).mockImplementation(
+                () =>
+                    createMockStream({
+                        finishReason: 'stop',
+                        usage: billedUsage,
+                    }) as unknown as ReturnType<typeof streamText>
+            );
+
+            const retryingHandler = vi.fn();
+            const errorHandler = vi.fn();
+            sessionEventBus.on('llm:retrying', retryingHandler);
+            sessionEventBus.on('llm:error', errorHandler);
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+
+            const result = await executor.execute({ mcpManager }, true);
+
+            expect(result.text).toBe('');
+            expect(streamText).toHaveBeenCalledTimes(1);
+            expect(retryingHandler).not.toHaveBeenCalled();
+            expect(errorHandler).not.toHaveBeenCalled();
+        });
+
         it('retries an empty reply that streamed an empty text delta without leaving a draft', async () => {
             vi.mocked(streamText)
                 .mockImplementationOnce(
@@ -5574,22 +5679,12 @@ describe('TurnExecutor Integration Tests', () => {
                 stream: { text: 'Partial', finishReason: 'other', usage: zeroUsage },
             },
             {
-                name: 'usage was reported',
-                stream: {
-                    finishReason: 'other',
-                    usage: { inputTokens: 10, outputTokens: 0, totalTokens: 10 },
-                },
-            },
-            {
-                name: 'the finish reason is not "other"',
+                name: 'the finish reason is "stop"',
                 stream: { finishReason: 'stop', usage: zeroUsage },
             },
             {
-                name: 'only cache usage was reported',
-                stream: {
-                    finishReason: 'other',
-                    usage: { ...zeroUsage, cachedInputTokens: 100 },
-                },
+                name: 'the finish reason is "length"',
+                stream: { finishReason: 'length', usage: zeroUsage },
             },
         ])('does not retry when $name', async ({ stream }) => {
             vi.mocked(streamText).mockImplementation(
