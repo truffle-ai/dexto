@@ -1,5 +1,26 @@
 # @dexto/core
 
+## 1.25.2
+
+### Patch Changes
+
+- 7c3202f: A reply that the provider's content filter ends before any text or tool call (reasoning alone counts as no output) now fails the turn with its own error, `llm_content_filtered`, instead of completing as an answerless turn. It is not retried, and no empty assistant message is left in history, so the next turn works with providers that reject one. The step's `llm:response`, with its billed usage, is still emitted once. A reply filtered after visible text, and an aborted step, behave as before.
+    - @dexto/llm@1.25.2
+
+## 1.25.1
+
+### Patch Changes
+
+- @dexto/llm@1.25.1
+
+## 1.25.0
+
+### Patch Changes
+
+- e300bdf: Choosing a model with no endpoint now uses its provider's default endpoint instead of keeping the previous model's custom `baseURL`. LLM switch updates accept `baseURL: null` to ask for the default endpoint; leaving `baseURL` out still keeps the current one. The TUI model picker and `dexto acp` model selection use it.
+- 72c2292: Every tool's `__meta` schema drops `additionalProperties: true`, JSON Schema's default: other metadata keys stay allowed, and a Slack Project turn with 51 tools sends about 300 fewer input tokens per model call.
+    - @dexto/llm@1.25.0
+
 ## 1.24.0
 
 ### Patch Changes

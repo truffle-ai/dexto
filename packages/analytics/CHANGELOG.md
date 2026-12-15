@@ -1,5 +1,31 @@
 # @dexto/analytics
 
+## 1.25.2
+
+### Patch Changes
+
+- Updated dependencies [7c3202f]
+    - @dexto/core@1.25.2
+    - @dexto/agent-management@1.25.2
+
+## 1.25.1
+
+### Patch Changes
+
+- Updated dependencies [e9c88f1]
+    - @dexto/agent-management@1.25.1
+    - @dexto/core@1.25.1
+
+## 1.25.0
+
+### Patch Changes
+
+- Updated dependencies [0e29c12]
+- Updated dependencies [e300bdf]
+- Updated dependencies [72c2292]
+    - @dexto/agent-management@1.25.0
+    - @dexto/core@1.25.0
+
 ## 1.24.0
 
 ### Patch Changes

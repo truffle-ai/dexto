@@ -1,5 +1,58 @@
 # @dexto/image-local
 
+## 1.25.2
+
+### Patch Changes
+
+- Updated dependencies [7c3202f]
+    - @dexto/core@1.25.2
+    - @dexto/agent-config@1.25.2
+    - @dexto/agent-management@1.25.2
+    - @dexto/storage@1.25.2
+    - @dexto/tools-builtins@1.25.2
+    - @dexto/tools-filesystem@1.25.2
+    - @dexto/tools-lifecycle@1.25.2
+    - @dexto/tools-plan@1.25.2
+    - @dexto/tools-process@1.25.2
+    - @dexto/tools-scheduler@1.25.2
+    - @dexto/tools-todo@1.25.2
+
+## 1.25.1
+
+### Patch Changes
+
+- Updated dependencies [e9c88f1]
+    - @dexto/agent-management@1.25.1
+    - @dexto/core@1.25.1
+    - @dexto/storage@1.25.1
+    - @dexto/agent-config@1.25.1
+    - @dexto/tools-filesystem@1.25.1
+    - @dexto/tools-builtins@1.25.1
+    - @dexto/tools-process@1.25.1
+    - @dexto/tools-todo@1.25.1
+    - @dexto/tools-plan@1.25.1
+    - @dexto/tools-scheduler@1.25.1
+    - @dexto/tools-lifecycle@1.25.1
+
+## 1.25.0
+
+### Patch Changes
+
+- Updated dependencies [0e29c12]
+- Updated dependencies [e300bdf]
+- Updated dependencies [72c2292]
+    - @dexto/agent-management@1.25.0
+    - @dexto/core@1.25.0
+    - @dexto/agent-config@1.25.0
+    - @dexto/storage@1.25.0
+    - @dexto/tools-builtins@1.25.0
+    - @dexto/tools-filesystem@1.25.0
+    - @dexto/tools-lifecycle@1.25.0
+    - @dexto/tools-plan@1.25.0
+    - @dexto/tools-process@1.25.0
+    - @dexto/tools-scheduler@1.25.0
+    - @dexto/tools-todo@1.25.0
+
 ## 1.24.0
 
 ### Patch Changes

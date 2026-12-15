@@ -12,6 +12,7 @@ import { applicationCommands } from './commands/applications.js';
 import { artifactCommands } from './commands/artifacts.js';
 import { autobotCommands } from './commands/autobots.js';
 import { contactCommands } from './commands/contacts.js';
+import { gigProposalCommands } from './commands/gig-proposals.js';
 import { marketplaceCommands } from './commands/marketplace.js';
 import { networkCommands } from './commands/network.js';
 import { publicArtifactCommands } from './commands/public-artifacts.js';
@@ -67,6 +68,7 @@ import { webCommands } from './commands/web.js';
 import { workspaceCommands } from './commands/workspace.js';
 import { workspaceFunctionCommands } from './commands/workspace-functions.js';
 import { managedFunctionCommands } from './commands/managed-function-writes.js';
+import { postgresCommands } from './commands/postgres.js';
 import { resolveConnection } from './connection.js';
 import { isHeld } from './held-commands.js';
 import type { CloudHost, Group } from './run.js';
@@ -123,6 +125,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...mcpServerCommands,
         ...workspaceFunctionCommands,
         ...managedFunctionCommands,
+        ...postgresCommands,
         ...gigPublishCommands,
         ...computerKeyCommands,
         ...shareCommands,
@@ -135,6 +138,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...gigCommands,
         ...autobotCommands,
         ...contactCommands,
+        ...gigProposalCommands,
         ...networkCommands,
         ...publicArtifactCommands,
         ...notificationCommands,

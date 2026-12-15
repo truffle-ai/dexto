@@ -11,7 +11,7 @@ import { getUsagePricingMetadata } from '../usage-metadata.js';
 import type { TokenUsageCostBreakdown } from '@dexto/llm';
 import type { LLMProvider, LLMPricingStatus, ReasoningVariant, TokenUsage } from '@dexto/llm';
 import { extractProviderErrorDetails, mapProviderError } from './provider-error.js';
-import { isEmptyModelResponse } from './empty-response.js';
+import { isContentFilteredBeforeOutput, isEmptyModelResponse } from './empty-response.js';
 import { LLMError } from '../errors.js';
 import { withoutSentReasoningDetails } from '../openrouter-reasoning-details.js';
 
@@ -669,13 +669,24 @@ export class StreamProcessor {
                             model: this.config.model,
                         });
 
-                        markTiming('metadata_persist_started');
-                        await this.persistAssistantResponseMetadata(
-                            usage,
-                            pricingMetadata,
-                            assistantOutputForFinishReason(this.finishReason)
-                        );
-                        markTiming('metadata_persist_finished');
+                        // TurnExecutor fails a reply filtered before any text or tool call, so it
+                        // must not leave an empty assistant message in history (some providers
+                        // reject one on the next turn). Its response below still reports usage.
+                        const filteredBeforeOutput =
+                            isContentFilteredBeforeOutput({
+                                text: this.accumulatedText,
+                                finishReason: this.finishReason,
+                                toolCalls: this.modelToolCalls,
+                            }) && !this.abortSignal.aborted;
+                        if (!filteredBeforeOutput) {
+                            markTiming('metadata_persist_started');
+                            await this.persistAssistantResponseMetadata(
+                                usage,
+                                pricingMetadata,
+                                assistantOutputForFinishReason(this.finishReason)
+                            );
+                            markTiming('metadata_persist_finished');
+                        }
 
                         // Skip empty responses when tools are being called
                         // The meaningful response will come after tool execution completes

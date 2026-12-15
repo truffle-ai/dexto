@@ -1,5 +1,11 @@
 # @dexto/cloud-client
 
+## 1.25.2
+
+## 1.25.1
+
+## 1.25.0
+
 ## 1.24.0
 
 ### Minor Changes

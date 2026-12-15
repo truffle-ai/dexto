@@ -647,10 +647,12 @@ dexto workspace artifacts get <id> --out ./plan.html
 dexto workspace artifacts share <id> --visibility link-shared --yes
 dexto workspace contacts search ada --json
 dexto workspace contacts connect ada --user <id> --organization <id> --yes
+dexto workspace gigs propose <gig_id> --approach "Audit, then fix" --delivery "3 days" --yes
 dexto workspace network list --json
 dexto workspace network read <thread_id> --before <cursor>
 dexto workspace network mark-read <thread_id> --through <sequence>
 dexto workspace network send <contact_id> "See you at 3." --idempotency-key reply-1 --yes
+dexto workspace sites collections list <site_id> --json
 dexto workspace sites records list <site_id> signups --limit 20 --json
 dexto workspace gigs search "landing page" --json
 dexto workspace gigs publish --title "Landing page" --description "Build it." --timeline "Two weeks" --yes
@@ -669,7 +671,11 @@ An operation that acts, approves or spends asks first; pass `--yes` only once yo
 `dexto workspace functions` reaches the managed Functions you own or can invoke, by their Function id. `list` shows each one's MCP and OpenAPI interfaces and whether you can invoke it; `get` shows a Function you own and its recent deployments. `invoke <function_id> <operation> --data '{"city":"Pune"}' --yes` calls one operation through Dexto's proxy and prints `{kind, status, body, ...}`; a Function that can't be reached exits with the proxy's reason (5 when it isn't found or isn't yours to invoke). Listing and reading need `functions:read`; invoking needs `functions:invoke`. `dexto cloud functions` is the separate Cloud project API.
 `dexto workspace contacts` manages your Dexto Contacts in the organization you are signed in to: `list` (`--query`, `--blocked`), `search`, `requests` and `invite-link` read them; `connect`, `accept`, `decline`, `remove`, `block` and `unblock` change them and ask first. Reading needs `contacts:read`; `search` and every change need `contacts:write`, because finding people reaches beyond your saved Contacts. `search` gives the `--user` and `--organization` that `connect` takes, and `list` and `requests` give the contact id the other changes take.
 
+`dexto workspace gigs propose <gig_id>` sends your proposal on a Gig: `--approach` and `--delivery` are required, and `--price` (minor units, such as 50000 for $500.00) goes with `--currency`; Gigs does not process payment. `dexto workspace gigs withdraw <bid_id>` takes a proposal back. Both need `gigs:write` and ask first; `--dry-run` prints the call and sends nothing. With `--json` each prints the Gigs reply with snake_case keys, including `content_notice` and the proposal's `content_trust`.
+
 `dexto workspace network` reads and answers your Network conversations (`list`, `read`, `mark-read`, `send`). `read` takes a thread id or `--contact <contact_id>`, pages back with the page's `previousCursor` as `--before`, and reads the rest of a long message with `--message <sequence> --offset <nextTextOffset>`; reading never marks anything read. `mark-read --through <sequence>` marks a conversation read up to the newest message you were told. `send` sends the exact text (or `-` for stdin) to an accepted connection's contact id once your person has agreed, and `--idempotency-key` makes a retry return the first send instead of sending twice. Reading needs `network:read`; marking read and sending need `network:write`.
+
+`dexto workspace sites collections list <site_id>` lists the managed data collections of a Site you own, so you know which names the record commands take. It needs `sites:read`; with `--json` it prints the collections as `data` beside `site_id` and `slug` (`has_more` is always false), where each collection has its `name`, its JSON `schema` and its `access` policy (`read`, `create`, `update`, `delete`); `--table` shows each name with its access.
 
 `dexto workspace sites records` reads and changes the records in a Site's data collections, as the Site's owner (`list`, `get`, `create`, `update`, `delete`). Each takes the Site's id and the collection's name; `get`, `update` and `delete` also take the record's id. `list` returns up to `--limit` records (1 to 100, default 50), private ones included. `create` and `update` take the value as JSON with `--data`, or `--file` (`-` for stdin), and the collection's schema checks it. Reading needs `sites:read`; writing needs `sites:write`, asks first and takes `--dry-run`. With `--json` each command prints the tool's result as it comes: `{collection, records, siteId, slug}` for `list`, `{collection, record, siteId, slug}` for the rest.
 
