@@ -671,11 +671,11 @@
         },
         {
             "tool": "dexto_gigs_finding",
-            "reason": "workspace gigs propose and withdraw cover submit_bid and withdraw_bid (actionCommands); DEXTO-3398 (in progress) adds the read actions, and the other write actions have none yet, so the tool stays here until every action has one."
+            "reason": "workspace gigs search, get, bids, match, thread, propose and withdraw cover search_gigs, get_gig, list_my_bids, get_match, read_thread, submit_bid and withdraw_bid (actionCommands); the write actions mark_delivered, send_message, propose_terms, accept_terms, verify_delivery and cancel_gig have no command yet, so the tool stays here until every action has one."
         },
         {
             "tool": "dexto_gigs_posting",
-            "reason": "workspace gigs publish covers publish_gig (actionCommands) and DEXTO-3398 (in progress) adds the read actions; its other write actions have none yet, so the tool stays here until every action has one."
+            "reason": "workspace gigs publish, posted and proposals cover publish_gig, list_posted_gigs and list_gig_bids (actionCommands); get_match and read_thread are covered only on dexto_gigs_finding, and the write actions accept_bid, request_changes, complete_gig, send_message, propose_terms, accept_terms, verify_delivery and cancel_gig have no command yet, so the tool stays here until every action has one."
         },
         {
             "tool": "dexto_open",
@@ -683,7 +683,7 @@
         },
         {
             "tool": "dexto_share",
-            "reason": "The organization, person and public link actions have commands, but the public link commands take Drive files only; public links for the other supported kinds still need named coverage."
+            "reason": "The organization, person and public link actions have commands, but workspace share public and unshare-public take Drive files only, so public links for App records (DEXTO-6058) still need named commands, as do approve_request and deny_request (DEXTO-4426)."
         }
     ],
     "pendingCli": [
