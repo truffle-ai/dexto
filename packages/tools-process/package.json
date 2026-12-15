@@ -1,6 +1,6 @@
 {
     "name": "@dexto/tools-process",
-    "version": "1.25.1",
+    "version": "1.25.2",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/truffle-ai/dexto.git",

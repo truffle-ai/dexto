@@ -1,5 +1,23 @@
 # dexto
 
+## 3.1.1
+
+### Patch Changes
+
+- Updated dependencies [7c3202f]
+    - @dexto/core@1.25.2
+    - @dexto/agent-config@1.25.2
+    - @dexto/agent-management@1.25.2
+    - @dexto/analytics@1.25.2
+    - @dexto/client-sdk@1.25.2
+    - @dexto/image-local@1.25.2
+    - @dexto/image-logger-agent@1.25.2
+    - @dexto/storage@1.25.2
+    - @dexto/tui@1.25.2
+    - @dexto/llm@1.25.2
+    - @dexto/cloud-client@1.25.2
+    - @dexto/registry@1.25.2
+
 ## 3.1.0
 
 ### Minor Changes
