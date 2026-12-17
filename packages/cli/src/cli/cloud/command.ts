@@ -137,6 +137,48 @@ export function argument(input: CommandInput, index: number, name: string): stri
     return value;
 }
 
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/**
+ * An id argument that is a UUID, such as a chat's, a run's or a Site's. One that can't be an id
+ * fails as invalid input before anything is sent, so only a well-formed id can be not found.
+ */
+export function uuidArgument(input: CommandInput, index: number, name: string): string {
+    const value = argument(input, index, name);
+    if (!UUID.test(value))
+        throw new CommandFailure('invalid_input', `${value} isn't a valid <${name}>.`, null);
+    return value;
+}
+
+/**
+ * A `<chat_id>`: a chat's id, or a link to it or its Project that Dexto reads as given. Anything
+ * else fails as invalid input before anything is sent.
+ */
+export function chatArgument(input: CommandInput, index: number): string {
+    const value = argument(input, index, 'chat_id');
+    if (!UUID.test(value) && !URL.canParse(value))
+        throw new CommandFailure('invalid_input', `${value} isn't a chat's id or link.`, null);
+    return value;
+}
+
+const PROJECT_PATH = /\/desktop\/apps\/chat\/projects\/([^/?#]+)\/?(?:[?#].*)?$/u;
+
+/** The Project's id, from its id or its page's link, for tools that take only the id. */
+export function projectId(project: string): string {
+    const trimmed = project.trim();
+    const id = UUID.test(trimmed) ? trimmed : PROJECT_PATH.exec(trimmed)?.[1];
+    if (id === undefined || !UUID.test(id))
+        throw new CommandFailure('invalid_input', `${project} isn't a Project's id or link.`, null);
+    return id.toLowerCase();
+}
+
+/** The `<project>` argument as given, id or link, once it is checked to be one. */
+export function projectArgument(input: CommandInput): string {
+    const project = argument(input, 0, 'project');
+    projectId(project);
+    return project;
+}
+
 /** `--limit` and `--after`, which every list takes. */
 export const PAGE_OPTIONS = {
     after: {
@@ -191,6 +233,16 @@ export function isJsonObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A text file's whole contents, or stdin for `-`, as they are; a file it can't read is named. */
+export async function readTextFile(context: CommandContext, file: string): Promise<string> {
+    if (file === '-') return await context.runtime.readStdin();
+    try {
+        return await readFile(file, 'utf8');
+    } catch {
+        throw new UsageError(`Can't read ${file}: give a text file's path, or - for stdin.`);
+    }
+}
+
 /** A value the person types, hidden when secret, or piped on stdin. */
 export async function readValue(
     context: Pick<CommandContext, 'runtime'>,
@@ -203,6 +255,25 @@ export async function readValue(
             : await context.runtime.prompt(question, { secret });
     if (value.length === 0) throw new UsageError('No value was given.');
     return value;
+}
+
+export const DRY_RUN_OPTION = {
+    'dry-run': {
+        description: 'Check the input and show the call, without making it.',
+        type: 'boolean',
+    },
+} as const satisfies Record<string, OptionSpec>;
+
+/** What a write would call, said instead of calling it. */
+export function showDryRun(
+    context: CommandContext,
+    tool: string,
+    call: Record<string, unknown>
+): void {
+    context.output.result(
+        { dryRun: true, tool, arguments: call },
+        `Would call ${tool} with ${JSON.stringify(call)}.`
+    );
 }
 
 export const YES_OPTION = {

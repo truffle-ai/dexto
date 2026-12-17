@@ -11,8 +11,9 @@ import { getUsagePricingMetadata } from '../usage-metadata.js';
 import type { TokenUsageCostBreakdown } from '@dexto/llm';
 import type { LLMProvider, LLMPricingStatus, ReasoningVariant, TokenUsage } from '@dexto/llm';
 import { extractProviderErrorDetails, mapProviderError } from './provider-error.js';
-import { isEmptyModelResponse } from './empty-response.js';
+import { isContentFilteredBeforeOutput, isEmptyModelResponse } from './empty-response.js';
 import { LLMError } from '../errors.js';
+import { withoutSentReasoningDetails } from '../openrouter-reasoning-details.js';
 
 /**
  * How long a model stream may send no event before its attempt counts as stalled. Production
@@ -189,9 +190,13 @@ export interface StreamProcessorConfig {
 export class StreamProcessor {
     private assistantMessageId: string | null = null;
     private actualTokens: TokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+    private startedModelSteps = 0;
+    private requestId: string | undefined;
     private finishReason: LLMFinishReason = 'unknown';
     private reasoningText: string = '';
     private reasoningMetadata: Record<string, unknown> | undefined;
+    /** The step's gateway reasoning items already stored on one of its tool calls, as JSON. */
+    private readonly storedReasoningDetails = new Set<string>();
     private accumulatedText: string = '';
     /** The stream block the last text or reasoning came from; a new id starts a new paragraph. */
     private lastTextBlockId: string | undefined;
@@ -467,9 +472,9 @@ export class StreamProcessor {
                                 arguments: JSON.stringify(event.input),
                             },
                         };
-                        const providerOptions = toolCallProviderOptions(
-                            this.config.provider,
-                            event.providerMetadata
+                        const providerOptions = withoutSentReasoningDetails(
+                            toolCallProviderOptions(this.config.provider, event.providerMetadata),
+                            this.storedReasoningDetails
                         );
                         if (providerOptions) toolCall.providerOptions = providerOptions;
 
@@ -491,7 +496,20 @@ export class StreamProcessor {
                         break;
                     }
 
-                    case 'finish-step':
+                    case 'start-step':
+                        this.startedModelSteps += 1;
+                        // A multi-step response cannot be attributed to one model call.
+                        if (this.startedModelSteps > 1) this.requestId = undefined;
+                        break;
+
+                    case 'finish-step': {
+                        const requestId = event.usage && Reflect.get(event.usage, 'requestId');
+                        this.requestId =
+                            this.startedModelSteps === 1 &&
+                            typeof requestId === 'string' &&
+                            requestId.length > 0
+                                ? requestId
+                                : undefined;
                         // Track token usage from completed steps for partial runs
                         // TODO: Token usage for cancelled mid-step responses is unavailable.
                         // LLM providers only send token counts in their final response chunk.
@@ -529,6 +547,7 @@ export class StreamProcessor {
                             this.hasStepUsage = true;
                         }
                         break;
+                    }
 
                     case 'finish': {
                         const finishEventReceivedAtMs = markTiming('finish_event_received');
@@ -650,13 +669,24 @@ export class StreamProcessor {
                             model: this.config.model,
                         });
 
-                        markTiming('metadata_persist_started');
-                        await this.persistAssistantResponseMetadata(
-                            usage,
-                            pricingMetadata,
-                            assistantOutputForFinishReason(this.finishReason)
-                        );
-                        markTiming('metadata_persist_finished');
+                        // TurnExecutor fails a reply filtered before any text or tool call, so it
+                        // must not leave an empty assistant message in history (some providers
+                        // reject one on the next turn). Its response below still reports usage.
+                        const filteredBeforeOutput =
+                            isContentFilteredBeforeOutput({
+                                text: this.accumulatedText,
+                                finishReason: this.finishReason,
+                                toolCalls: this.modelToolCalls,
+                            }) && !this.abortSignal.aborted;
+                        if (!filteredBeforeOutput) {
+                            markTiming('metadata_persist_started');
+                            await this.persistAssistantResponseMetadata(
+                                usage,
+                                pricingMetadata,
+                                assistantOutputForFinishReason(this.finishReason)
+                            );
+                            markTiming('metadata_persist_finished');
+                        }
 
                         // Skip empty responses when tools are being called
                         // The meaningful response will come after tool execution completes
@@ -925,6 +955,7 @@ export class StreamProcessor {
             ...this.getReasoningResponseFields(),
             tokenUsage: config.tokenUsage,
             ...(this.assistantMessageId && { messageId: this.assistantMessageId }),
+            ...(this.requestId && { requestId: this.requestId }),
             ...(this.usageScopeId && { usageScopeId: this.usageScopeId }),
             ...(config.estimatedCost !== undefined && {
                 estimatedCost: config.estimatedCost,
@@ -954,6 +985,7 @@ export class StreamProcessor {
 
         await this.contextManager.updateAssistantMessage(this.assistantMessageId, {
             tokenUsage,
+            ...(this.requestId && { requestId: this.requestId }),
             ...(pricingMetadata.estimatedCost !== undefined && {
                 estimatedCost: pricingMetadata.estimatedCost,
             }),

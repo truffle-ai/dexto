@@ -51,9 +51,11 @@ export type LLMExecutionControl = {
      * change within a turn: input steered in after a turn-ending tool continues the turn, and a
      * host that has its answer can let that step end in text. Steps whose model cannot be forced
      * (Claude while it thinks) leave the choice to the model, so keep `beforeTurnEnd` as the
-     * fallback.
+     * fallback. Returning a tool name requires that specific advertised tool instead of any tool.
      */
-    requiresToolCall?: ((context: RequiresToolCallContext) => Promise<boolean>) | undefined;
+    requiresToolCall?:
+        | ((context: RequiresToolCallContext) => Promise<boolean | { toolName: string }>)
+        | undefined;
 };
 
 export type RequiresToolCallContext = {

@@ -9,7 +9,13 @@ import { SystemPromptManager } from '../systemPrompt/manager.js';
 import { SkillsContributor } from '../systemPrompt/contributors.js';
 import type { Skills } from '../skills/index.js';
 import { ResourceManager, expandMessageReferences } from '../resources/index.js';
-import { expandBlobReferences, fileTypesToMimePatterns } from '../context/utils.js';
+import {
+    estimateMessagesTokens,
+    expandBlobReferences,
+    fileTypesToMimePatterns,
+    filterCompacted,
+    prepareModelVisibleMessages,
+} from '../context/utils.js';
 import type { ContentPart, InternalMessage } from '../context/types.js';
 import { PromptManager } from '../prompts/index.js';
 import type { PromptsConfig } from '../prompts/schemas.js';
@@ -2288,7 +2294,16 @@ export class DextoAgent {
             logger: session.logger,
         });
 
-        if (summaryMessages.length === 0) {
+        // On a short chat the summary can outweigh the few messages it hides, so adding it would
+        // grow the context. The system prompt and tools are the same either way: compare the
+        // messages as the model sees them (a pruned tool result costs only its placeholder).
+        const modelVisibleTokens = (messages: readonly InternalMessage[]) =>
+            estimateMessagesTokens(prepareModelVisibleMessages(filterCompacted(messages)).messages);
+        const growsContext =
+            summaryMessages.length > 0 &&
+            modelVisibleTokens([...history, ...summaryMessages]) >= modelVisibleTokens(history);
+
+        if (summaryMessages.length === 0 || growsContext) {
             this.logger.debug(`Compaction skipped for session ${sessionId} - nothing to compact`);
             this.agentEventBus.emit('context:compacted', {
                 originalTokens,

@@ -834,7 +834,7 @@ function buildDeveloperInstructions(
 
     if (options.toolChoice?.type === 'tool') {
         instructions.push(
-            `If you need a tool, use only the host tool named "${options.toolChoice.toolName}".`
+            `You must call the host tool named "${options.toolChoice.toolName}" before your final answer.`
         );
     }
 

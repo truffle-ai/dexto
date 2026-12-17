@@ -29,6 +29,7 @@ import type { LLMContext } from '@dexto/llm';
 import type { ValidatedLLMConfig } from '../schemas.js';
 import type { Logger } from '../../logger/v2/types.js';
 import type { CompactionStrategy } from '../../context/compaction/types.js';
+import { ReactiveOverflowCompactionStrategy } from '../../context/compaction/strategies/reactive-overflow-compaction.js';
 import type { BeforeTurnEndDecision, LLMExecutionControl } from '../services/types.js';
 import type { InternalMessage } from '../../context/types.js';
 import { InMemoryDextoStores, InMemoryToolOutputStore } from '../../storage/stores/in-memory.js';
@@ -1012,7 +1013,7 @@ describe('TurnExecutor Integration Tests', () => {
                 "["llm:chunk",{"chunkType":"text","content":"n"}]",
                 "["llm:chunk",{"chunkType":"text","content":"g"}]",
                 "["llm:chunk",{"chunkType":"text","content":"."}]",
-                "["llm:response",{"content":"Checking.","reasoning":"Hm.","provider":"openai","model":"gpt-4","tokenUsage":{"inputTokens":100,"outputTokens":50,"totalTokens":150,"cacheReadTokens":0,"cacheWriteTokens":0},"messageId":"<id>","estimatedCost":0.006,"costBreakdown":{"inputUsd":0.003,"outputUsd":0.003,"reasoningUsd":0,"cacheReadUsd":0,"cacheWriteUsd":0,"totalUsd":0.006},"pricingStatus":"estimated","estimatedInputTokens":145,"finishReason":"tool-calls"}]",
+                "["llm:response",{"content":"Checking.","reasoning":"Hm.","provider":"openai","model":"gpt-4","tokenUsage":{"inputTokens":100,"outputTokens":50,"totalTokens":150,"cacheReadTokens":0,"cacheWriteTokens":0},"messageId":"<id>","estimatedCost":0.006,"costBreakdown":{"inputUsd":0.003,"outputUsd":0.003,"reasoningUsd":0,"cacheReadUsd":0,"cacheWriteUsd":0,"totalUsd":0.006},"pricingStatus":"estimated","estimatedInputTokens":138,"finishReason":"tool-calls"}]",
                 "["llm:tool-call",{"toolName":"stream_tool","presentationSnapshot":{"version":1,"source":{"type":"local"},"header":{"title":"Stream Tool"}},"args":{"value":"one"},"callId":"call-stream"}]",
                 "["llm:tool-result",{"toolName":"stream_tool","presentationSnapshot":{"version":1,"source":{"type":"local"},"header":{"title":"Stream Tool"}},"callId":"call-stream","success":true,"sanitized":{"content":[{"type":"text","text":"tool done"}],"meta":{"toolName":"stream_tool","toolCallId":"call-stream","success":true}},"rawResult":"tool done"}]",
                 "["llm:chunk",{"chunkType":"text","content":"D"}]",
@@ -3194,6 +3195,57 @@ describe('TurnExecutor Integration Tests', () => {
             );
         });
 
+        it('requires the named tool when the host asks for it on a step', async () => {
+            toolManager.addTools([replyTool()]);
+            vi.mocked(streamText).mockImplementationOnce(() => replyStep('call-final', 'done'));
+            await contextManager.addUserMessage([{ type: 'text', text: 'Answer me' }]);
+            await executorWith({ requiresToolCall: async () => ({ toolName: 'reply' }) }).execute(
+                { mcpManager },
+                true
+            );
+            expect(vi.mocked(streamText).mock.calls[0]?.[0].toolChoice).toEqual({
+                type: 'tool',
+                toolName: 'reply',
+            });
+        });
+
+        it('requires a named tool only after the host continues a text-only turn', async () => {
+            let reminded = false;
+            toolManager.addTools([replyTool()]);
+            vi.mocked(streamText)
+                .mockImplementationOnce(() => textStep('Private working answer.'))
+                .mockImplementationOnce(() => replyStep('call-final', 'done'));
+            await contextManager.addUserMessage([{ type: 'text', text: 'Answer me' }]);
+            await executorWith({
+                requiresToolCall: async () => (reminded ? { toolName: 'reply' } : false),
+                beforeTurnEnd: async () => {
+                    reminded = true;
+                    return {
+                        kind: 'continue',
+                        content: [{ type: 'text', text: 'Send the answer.' }],
+                    };
+                },
+            }).execute({ mcpManager }, true);
+            expect(streamText).toHaveBeenCalledTimes(2);
+            expect(vi.mocked(streamText).mock.calls[0]?.[0]).not.toHaveProperty('toolChoice');
+            expect(vi.mocked(streamText).mock.calls[1]?.[0].toolChoice).toEqual({
+                type: 'tool',
+                toolName: 'reply',
+            });
+        });
+
+        it('rejects a required tool that is not advertised before calling the model', async () => {
+            toolManager.addTools([replyTool()]);
+            await contextManager.addUserMessage([{ type: 'text', text: 'Answer me' }]);
+            await expect(
+                executorWith({ requiresToolCall: async () => ({ toolName: 'missing' }) }).execute(
+                    { mcpManager },
+                    true
+                )
+            ).rejects.toThrow('The host required a tool that is not advertised on this step.');
+            expect(streamText).not.toHaveBeenCalled();
+        });
+
         it('requires a tool call on every step when the host asks for one', async () => {
             toolManager.addTools([replyTool()]);
             vi.mocked(streamText)
@@ -3272,7 +3324,10 @@ describe('TurnExecutor Integration Tests', () => {
                 sessionEventBus,
                 resourceManager,
                 sessionId,
-                { maxSteps: 10, executionControl: { requiresToolCall: async () => true } },
+                {
+                    maxSteps: 10,
+                    executionControl: { requiresToolCall: async () => ({ toolName: 'reply' }) },
+                },
                 { provider: 'anthropic', model: 'claude-sonnet-4-6' },
                 logger,
                 steerQueue,
@@ -5553,6 +5608,202 @@ describe('TurnExecutor Integration Tests', () => {
         });
     });
 
+    describe('Content-filtered replies', () => {
+        // A filtered reply still bills the prompt.
+        const filteredUsage = { inputTokens: 1200, outputTokens: 0, totalTokens: 1200 };
+        const createAbortableExecutor = (abortSignal: AbortSignal) =>
+            new TurnExecutor(
+                createMockModel(),
+                toolManager,
+                contextManager,
+                sessionEventBus,
+                resourceManager,
+                sessionId,
+                { maxSteps: 10 },
+                llmContext,
+                logger,
+                steerQueue,
+                followUpQueue,
+                undefined,
+                abortSignal
+            );
+
+        it.each([
+            { name: 'no output', reasoning: undefined },
+            { name: 'only reasoning', reasoning: 'Thinking' },
+        ])(
+            'fails once with llm_content_filtered when the reply is filtered with $name',
+            async ({ reasoning }) => {
+                vi.mocked(streamText).mockImplementation(
+                    () =>
+                        createMockStream({
+                            ...(reasoning !== undefined && { reasoning }),
+                            finishReason: 'content-filter',
+                            usage: filteredUsage,
+                        }) as unknown as ReturnType<typeof streamText>
+                );
+
+                const retryingHandler = vi.fn();
+                const responseHandler = vi.fn();
+                const errorHandler = vi.fn();
+                const completeHandler = vi.fn();
+                sessionEventBus.on('llm:retrying', retryingHandler);
+                sessionEventBus.on('llm:response', responseHandler);
+                sessionEventBus.on('llm:error', errorHandler);
+                sessionEventBus.on('run:complete', completeHandler);
+
+                await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+
+                await expect(executor.execute({ mcpManager }, true)).rejects.toMatchObject({
+                    code: 'llm_content_filtered',
+                    type: 'third_party',
+                    retryDisposition: 'non_retryable',
+                });
+
+                // Never retried: a filtered reply is an outcome, not a glitch.
+                expect(streamText).toHaveBeenCalledTimes(1);
+                expect(retryingHandler).not.toHaveBeenCalled();
+                // The step's usage is recorded exactly once, through its response.
+                expect(responseHandler).toHaveBeenCalledTimes(1);
+                expect(responseHandler).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        content: '',
+                        finishReason: 'content-filter',
+                        tokenUsage: expect.objectContaining({ inputTokens: 1200 }),
+                    })
+                );
+                expect(errorHandler).toHaveBeenCalledTimes(1);
+                expect(errorHandler).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        recoverable: false,
+                        error: expect.objectContaining({ code: 'llm_content_filtered' }),
+                    })
+                );
+                expect(completeHandler).toHaveBeenCalledTimes(1);
+                expect(completeHandler).toHaveBeenCalledWith(
+                    expect.objectContaining({ finishReason: 'error' })
+                );
+            }
+        );
+
+        // Providers often open the text block with an empty delta before the filter stops them.
+        const filteredStream = () =>
+            ({
+                fullStream: (async function* () {
+                    yield { type: 'reasoning-delta', text: 'Thinking' };
+                    yield { type: 'text-delta', text: '' };
+                    yield {
+                        type: 'finish',
+                        finishReason: 'content-filter',
+                        totalUsage: filteredUsage,
+                    };
+                })(),
+            }) as unknown as ReturnType<typeof streamText>;
+
+        it('keeps a filtered reply out of history but still reports its usage once', async () => {
+            vi.mocked(streamText).mockImplementation(filteredStream);
+
+            const responseHandler = vi.fn();
+            sessionEventBus.on('llm:response', responseHandler);
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+
+            await expect(executor.execute({ mcpManager }, true)).rejects.toMatchObject({
+                code: 'llm_content_filtered',
+            });
+
+            expect(responseHandler).toHaveBeenCalledTimes(1);
+            expect(responseHandler).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    tokenUsage: expect.objectContaining({ inputTokens: 1200 }),
+                })
+            );
+            await expect(contextManager.getHistory()).resolves.toEqual([
+                expect.objectContaining({ role: 'user' }),
+            ]);
+        });
+
+        it('lets the next turn succeed with a provider that rejects empty assistant messages', async () => {
+            const hasEmptyAssistantMessage = (messages: unknown): boolean =>
+                Array.isArray(messages) &&
+                messages.some(
+                    (message: { role?: string; content?: unknown }) =>
+                        message.role === 'assistant' &&
+                        (message.content === '' ||
+                            (Array.isArray(message.content) && message.content.length === 0))
+                );
+            vi.mocked(streamText)
+                .mockImplementationOnce(filteredStream)
+                .mockImplementationOnce((options) => {
+                    if (hasEmptyAssistantMessage(options.messages)) {
+                        throw new Error('Provider rejected an empty assistant message');
+                    }
+                    return createMockStream({
+                        text: 'Answer',
+                        finishReason: 'stop',
+                    }) as unknown as ReturnType<typeof streamText>;
+                });
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+            await expect(executor.execute({ mcpManager }, true)).rejects.toMatchObject({
+                code: 'llm_content_filtered',
+            });
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Rephrased' }]);
+            const result = await executor.execute({ mcpManager }, true);
+
+            expect(result.text).toBe('Answer');
+            expect(streamText).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps a reply that was filtered after visible text', async () => {
+            vi.mocked(streamText).mockImplementation(
+                () =>
+                    createMockStream({
+                        text: 'Partial answer',
+                        finishReason: 'content-filter',
+                        usage: { inputTokens: 1200, outputTokens: 3, totalTokens: 1203 },
+                    }) as unknown as ReturnType<typeof streamText>
+            );
+
+            const errorHandler = vi.fn();
+            sessionEventBus.on('llm:error', errorHandler);
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+
+            const result = await executor.execute({ mcpManager }, true);
+
+            expect(result.text).toBe('Partial answer');
+            expect(result.finishReason).toBe('content-filter');
+            expect(errorHandler).not.toHaveBeenCalled();
+        });
+
+        it('does not raise llm_content_filtered when the step was aborted', async () => {
+            const abortController = new AbortController();
+            vi.mocked(streamText).mockImplementation(
+                () =>
+                    ({
+                        fullStream: (async function* () {
+                            yield {
+                                type: 'finish',
+                                finishReason: 'content-filter',
+                                totalUsage: filteredUsage,
+                            };
+                            abortController.abort();
+                        })(),
+                    }) as unknown as ReturnType<typeof streamText>
+            );
+
+            const errorHandler = vi.fn();
+            sessionEventBus.on('llm:error', errorHandler);
+
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+            await createAbortableExecutor(abortController.signal).execute({ mcpManager }, true);
+
+            expect(errorHandler).not.toHaveBeenCalled();
+        });
+    });
+
     describe('Cleanup and Resource Management', () => {
         it('should clear steer queue on normal completion', async () => {
             await steerQueue.enqueue({ content: [{ type: 'text', text: 'Pending' }] });
@@ -5920,7 +6171,10 @@ describe('TurnExecutor Integration Tests', () => {
     });
 
     describe('Context Pruning and Compaction Boundaries', () => {
-        function createExecutorWithCompaction(compactionStrategy: CompactionStrategy) {
+        function createExecutorWithCompaction(
+            compactionStrategy: CompactionStrategy,
+            contextWindow = 100_000
+        ) {
             return new TurnExecutor(
                 createMockModel(),
                 toolManager,
@@ -5933,7 +6187,7 @@ describe('TurnExecutor Integration Tests', () => {
                 logger,
                 steerQueue,
                 followUpQueue,
-                { contextWindow: 100_000 },
+                { contextWindow },
                 undefined,
                 compactionStrategy
             );
@@ -6288,6 +6542,89 @@ describe('TurnExecutor Integration Tests', () => {
             expect(compactionStrategy.compact).toHaveBeenCalledTimes(1);
         });
 
+        it('stops with a clear error after a switch to a smaller model when the summary fails', async () => {
+            // Real compaction strategy; only the model calls are mocked.
+            const compactionStrategy = new ReactiveOverflowCompactionStrategy({});
+            vi.mocked(generateText).mockRejectedValue(new Error('prompt is too long'));
+            vi.mocked(streamText).mockImplementation(
+                () =>
+                    createMockStream({
+                        text: 'Noted',
+                        finishReason: 'stop',
+                        usage: { inputTokens: 1_500, outputTokens: 1, totalTokens: 1_501 },
+                    }) as unknown as ReturnType<typeof streamText>
+            );
+            const padding = ' with plenty of detail'.repeat(40);
+            await contextManager.addUserMessage([
+                { type: 'text', text: `The code word is PELICAN${padding}` },
+            ]);
+            await contextManager.addAssistantMessage(`Noted${padding}`, []);
+            await contextManager.addUserMessage([{ type: 'text', text: `Question 2${padding}` }]);
+            await contextManager.addAssistantMessage(`Answer 2${padding}`, []);
+            await contextManager.addUserMessage([{ type: 'text', text: `Question 3${padding}` }]);
+
+            // The big-window model answers without compacting.
+            const bigWindowResult = await createExecutorWithCompaction(
+                compactionStrategy,
+                1_000_000
+            ).execute({ mcpManager }, true);
+            expect(bigWindowResult.text).toBe('Noted');
+            expect(generateText).not.toHaveBeenCalled();
+            expect(streamText).toHaveBeenCalledTimes(1);
+
+            // Switch to a model whose window the history no longer fits.
+            await contextManager.addUserMessage([{ type: 'text', text: 'What is the code word?' }]);
+            const historyBefore = await contextManager.getHistory();
+            const compactedHandler = vi.fn();
+            const errorHandler = vi.fn();
+            sessionEventBus.on('context:compacted', compactedHandler);
+            sessionEventBus.on('llm:error', errorHandler);
+
+            const failure = await createExecutorWithCompaction(compactionStrategy, 200)
+                .execute({ mcpManager }, true)
+                .then(
+                    () => undefined,
+                    (error: unknown) => error
+                );
+
+            expect(failure).toMatchObject({
+                code: 'context_compaction_failed',
+                retryDisposition: 'non_retryable',
+                message: expect.not.stringMatching(/context.?length|token/i),
+            });
+            // Whole span, then its first half, then that half's first message: a summary that
+            // always fails stops once a single message fails (one call per halving level).
+            expect(generateText).toHaveBeenCalledTimes(3);
+            expect(streamText).toHaveBeenCalledTimes(1);
+            expect(compactedHandler).not.toHaveBeenCalled();
+            expect(errorHandler).toHaveBeenCalledWith(
+                expect.objectContaining({ error: failure, recoverable: false })
+            );
+            await expect(contextManager.getHistory()).resolves.toEqual(historyBefore);
+        });
+
+        it('still sends the request when compaction fails but the history fits the model window', async () => {
+            const compactionStrategy = createTestCompactionStrategy((tokens) => tokens > 10);
+            vi.mocked(compactionStrategy.compact).mockResolvedValue([]);
+            vi.mocked(streamText).mockImplementation(() => {
+                return createMockStream({
+                    text: 'Response',
+                    finishReason: 'stop',
+                    usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                }) as unknown as ReturnType<typeof streamText>;
+            });
+
+            await seedCompactionEligibleHistory();
+
+            const result = await createExecutorWithCompaction(compactionStrategy).execute(
+                { mcpManager },
+                true
+            );
+
+            expect(result.text).toBe('Response');
+            expect(streamText).toHaveBeenCalledTimes(1);
+        });
+
         it('compacts through the model-history boundary instead of raw history', async () => {
             const compactionStrategy = createTestCompactionStrategy((tokens) => tokens > 10);
             vi.mocked(streamText).mockImplementation((options) => {
@@ -6314,6 +6651,76 @@ describe('TurnExecutor Integration Tests', () => {
             expect(rawHistorySpy).not.toHaveBeenCalled();
             expect(modelHistorySpy).toHaveBeenCalled();
             expect(compactionStrategy.compact).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps exactly the turns an overflow re-compaction preserved', async () => {
+            // The real strategy, compacting on every step: the second compaction reads the model
+            // history, which starts at the first summary, so its count can't index the full one.
+            const reactive = new ReactiveOverflowCompactionStrategy({});
+            const compactionStrategy: CompactionStrategy = {
+                name: reactive.name,
+                getSettings: () => reactive.getSettings(),
+                getModelLimits: (contextWindow) => reactive.getModelLimits(contextWindow),
+                shouldCompact: (tokens) => tokens > 10,
+                compact: (history, context) => reactive.compact(history, context),
+            };
+            vi.mocked(generateText).mockResolvedValue({
+                text: '<session_compaction>Overflow summary</session_compaction>',
+            } as Awaited<ReturnType<typeof generateText>>);
+            vi.mocked(streamText).mockImplementation(
+                () =>
+                    createMockStream({
+                        text: 'Response',
+                        finishReason: 'stop',
+                        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                    }) as unknown as ReturnType<typeof streamText>
+            );
+            const compactingExecutor = createExecutorWithCompaction(compactionStrategy);
+            async function addTurns(from: number, to: number) {
+                for (let i = from; i < to; i++) {
+                    await contextManager.addUserMessage([{ type: 'text', text: `Question ${i}` }]);
+                    await contextManager.addAssistantMessage(`Answer ${i}`, []);
+                }
+            }
+            async function modelHistoryTexts() {
+                const { messages } = await contextManager.loadModelHistory();
+                return messages.map((message) =>
+                    message.metadata?.isSummary === true
+                        ? 'summary'
+                        : Array.isArray(message.content)
+                          ? message.content
+                                .map((part) => ('text' in part ? part.text : ''))
+                                .join('')
+                          : String(message.content)
+                );
+            }
+
+            await addTurns(0, 10);
+            await compactingExecutor.execute({ mcpManager }, true);
+            expect(await modelHistoryTexts()).toEqual([
+                'summary',
+                'Question 8',
+                'Answer 8',
+                'Question 9',
+                'Answer 9',
+                'Response',
+            ]);
+
+            await addTurns(10, 20);
+            await compactingExecutor.execute({ mcpManager }, true);
+
+            const history = await contextManager.getHistory();
+            const summaries = history.filter((message) => message.metadata?.isSummary === true);
+            expect(summaries).toHaveLength(2);
+            expect(summaries[1]?.metadata?.isRecompaction).toBe(true);
+            expect(await modelHistoryTexts()).toEqual([
+                'summary',
+                'Question 18',
+                'Answer 18',
+                'Question 19',
+                'Answer 19',
+                'Response',
+            ]);
         });
 
         describe('history reads per step', () => {

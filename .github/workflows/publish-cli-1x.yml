@@ -161,5 +161,5 @@ jobs:
           # Check again right before publishing, in case another release moved latest meanwhile.
           latest="$(NPM_CONFIG_USERCONFIG=/dev/null npm view dexto dist-tags.latest)" || { echo "cannot read dexto latest from npm" >&2; exit 1; }
           [[ "$(node -e "$VERSION_VS_LATEST" "$VERSION" "$latest")" == newer ]] || { echo "npm latest is now $latest; refusing to publish $VERSION" >&2; exit 1; }
-          npm publish "$TARBALL" --tag latest --access public
+          bash scripts/npm-publish-guard.sh npm publish "$TARBALL" --tag latest --access public
           NPM_CONFIG_USERCONFIG=/dev/null npm view dexto dist-tags || echo "::warning::Published, but could not read dexto dist-tags; verify them on npm."

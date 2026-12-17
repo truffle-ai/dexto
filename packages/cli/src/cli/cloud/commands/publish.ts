@@ -265,6 +265,7 @@ const publish: Command = {
         try {
             response = await unwrap(
                 await client.POST('/v1/sites/publish', {
+                    params: { header: { 'Dexto-Cloud-Project': connection.cloudProject } },
                     body: {
                         ...call,
                         slug: preview.slug,
