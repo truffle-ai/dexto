@@ -28,8 +28,10 @@
       "inputSchema": {
         "properties": {
           "appId": {},
+          "authorityRevision": {},
           "confirm": {},
-          "confirmAppId": {}
+          "confirmAppId": {},
+          "installId": {}
         }
       },
       "name": "dexto_app_data_remove"
