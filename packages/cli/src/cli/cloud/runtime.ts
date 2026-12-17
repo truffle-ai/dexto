@@ -99,6 +99,7 @@ export function nodeCloudRuntime(signal: AbortSignal): CloudRuntime {
         prompt: process.stdin.isTTY === true ? promptAtTerminal : null,
         readStdin: async () => {
             const chunks: Buffer[] = [];
+            process.stdin.resume();
             for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
             return Buffer.concat(chunks).toString('utf8');
         },

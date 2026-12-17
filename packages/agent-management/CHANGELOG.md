@@ -1,5 +1,69 @@
 # @dexto/agent-management
 
+## 1.25.2
+
+### Patch Changes
+
+- Updated dependencies [7c3202f]
+    - @dexto/core@1.25.2
+    - @dexto/agent-config@1.25.2
+    - @dexto/tools-builtins@1.25.2
+    - @dexto/llm@1.25.2
+
+## 1.25.1
+
+### Patch Changes
+
+- e9c88f1: Add `dexto workspace postgres create <name>`, `migrate <resource_id> <migration_id> <file|->` and `grant <resource_id> <function_id> --access read|write`. They call `dexto_postgres_create`, `dexto_postgres_migrate` and `dexto_postgres_grant`, need `data_resources:write` (now a scope the CLI can ask for), ask first and take `--yes`, `--dry-run` and `--json`.
+    - @dexto/core@1.25.1
+    - @dexto/llm@1.25.1
+    - @dexto/agent-config@1.25.1
+    - @dexto/tools-builtins@1.25.1
+
+## 1.25.0
+
+### Minor Changes
+
+- 0e29c12: `dexto gpus provision|start|stop|delete` and `dexto gpus process start|stop` provision, start, stop and delete your Dexto-managed GPU sandboxes and start or stop processes in them, with `--json`, `--dry-run` and `--yes`. They need the `gpu:write` permission, which the CLI can now ask for at sign-in.
+
+### Patch Changes
+
+- Updated dependencies [e300bdf]
+- Updated dependencies [72c2292]
+    - @dexto/core@1.25.0
+    - @dexto/agent-config@1.25.0
+    - @dexto/tools-builtins@1.25.0
+    - @dexto/llm@1.25.0
+
+## 1.24.0
+
+### Minor Changes
+
+- 272efb7: Add `dexto workspace gigs` commands to search and read Dexto Gigs: search, get, posted, proposals, bids, match and thread. They need `gigs:read`, which `dexto login` now asks for.
+
+### Patch Changes
+
+- 9400b4e: `dexto login` now asks for every read permission the CLI's own commands need, including ones Dexto Cloud does not advertise, such as `artifacts:read`. After a fresh sign-in, `dexto artifacts list` and the other read-only commands work without `--scope`.
+    - @dexto/core@1.24.0
+    - @dexto/llm@1.24.0
+    - @dexto/agent-config@1.24.0
+    - @dexto/tools-builtins@1.24.0
+
+## 1.23.0
+
+### Minor Changes
+
+- cf21e1a: Add `dexto feedback submit` to send Dexto a structured bug report as you, from a JSON file, stdin or `--data`, and print its receipt with `--json`. The CLI now names the `feedback:write` sign-in scope.
+
+### Patch Changes
+
+- faff83d: Deploy an Agent bundle, Site, or Function with `dexto cloud deploy ./folder`. A bundle can publish private Function tools and an optional Site bound to the Agent version. Inspect the deploy with `--dry-run` and use `--json` in CI.
+- 85808af: `dexto gpus profiles|list|get|process|logs` inspect your Dexto-managed GPU profiles, sandboxes, processes and one bounded page of a process's stdout or stderr, with `--json`. They need the `gpu:read` permission, which the CLI can now ask for at sign-in.
+    - @dexto/core@1.23.0
+    - @dexto/llm@1.23.0
+    - @dexto/agent-config@1.23.0
+    - @dexto/tools-builtins@1.23.0
+
 ## 1.22.8
 
 ### Patch Changes

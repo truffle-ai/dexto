@@ -75,7 +75,7 @@ import {
     mapProviderError as mapCoreProviderError,
 } from './provider-error.js';
 import { isRejectedModelRequest, withholdRequestMedia } from './withheld-media.js';
-import { isEmptyModelResponse } from './empty-response.js';
+import { isContentFilteredBeforeOutput, isEmptyModelResponse } from './empty-response.js';
 import { LLMError } from '../errors.js';
 import { LLMErrorCode } from '../error-codes.js';
 import { createSafeDownload } from '../safe-download.js';
@@ -1929,6 +1929,13 @@ export class TurnExecutor {
                 // later request of this session.
                 const withheldCount = await this.contextManager.withholdModelMedia();
                 this.logger.warn('Withheld media the model provider rejected', { withheldCount });
+            }
+
+            // The provider's filter ended the reply before any text or tool call. Its response
+            // (with the billed usage) was already emitted and nothing was stored; the turn fails
+            // with its own outcome.
+            if (isContentFilteredBeforeOutput(result) && !this.stepAbortController.signal.aborted) {
+                throw LLMError.contentFiltered(this.llmContext.provider, this.llmContext.model);
             }
 
             if (!isEmptyModelResponse(result)) {

@@ -486,7 +486,7 @@ export interface paths {
         put?: never;
         /**
          * Create a session
-         * @description Start a session for one of your end users, pinned to the agent's current version unless you name one.
+         * @description Start a session pinned to the agent's current version unless you name one. Include message to start the first turn and receive opening_run. Supply user only when you want to group sessions under your own label. An optional Idempotency-Key of up to 200 characters replays the same session and opening run for the same request.
          */
         post: operations["createAgentSession"];
         delete?: never;
@@ -574,7 +574,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel the active run
-         * @description Cancel the session's active run.
+         * @description Stop the session's active run. Pass expected_run_id to stop only that run. If it already finished, return its final status and leave any newer run active.
          */
         post: operations["cancelAgentRun"];
         delete?: never;
@@ -1670,7 +1670,7 @@ export interface paths {
         put?: never;
         /**
          * Deploy a Site
-         * @description Deploy a Site package, the deploy-request.json `pnpm run pack` writes, into the Cloud project. It creates the Site the first time its slug is deployed, provisions its data collections, deploys any Function it mounts and, unless promote is false, makes it the production release. Needs sites:write. The body is at most 80 MiB; a larger one gets 413, and an invalid package gets 400 naming every problem. A new Site on a slug that is reserved gets 400, one another Site has gets 409, and one past the person's new Sites for the day gets 429.
+         * @description Deploy a Site package, the deploy-request.json `pnpm run pack` writes, into the Cloud project. It creates the Site the first time its slug is deployed, provisions its data collections, deploys any Function it mounts and, unless promote is false, makes it the production release. Needs sites:write, and apps:write when the package includes an installable App. The body is at most 80 MiB; a larger one gets 413, and an invalid package gets 400 naming every problem. A new Site on a slug that is reserved gets 400, one another Site has gets 409, and one past the person's new Sites for the day gets 429.
          */
         post: operations["deploySite"];
         delete?: never;
@@ -1940,6 +1940,15 @@ export interface operations {
                             } | null;
                             /** @description The `reasoning_effort` values a chat completion may send for this model; empty when it takes none. */
                             reasoning_efforts: string[];
+                            /** @description The sources the calling person can name as `source` for this model now: Dexto credits, their own or their organization's provider key, or one of their ChatGPT accounts. Empty for any other credential. */
+                            sources: {
+                                /** @description The id to send as `source`. */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "anthropic_api_key" | "chatgpt_subscription" | "dexto" | "openai_api_key";
+                                /** @description The source's name, as the model picker shows it. */
+                                label: string;
+                            }[];
                         }[];
                         /** @constant */
                         object: "list";
@@ -2474,6 +2483,7 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     access_method?: "anthropic-api-key" | "dexto" | "openai-api-key" | "openai-chatgpt";
+                    source?: string;
                     frequency_penalty?: number;
                     include_reasoning?: boolean;
                     max_completion_tokens?: number;
@@ -7235,15 +7245,22 @@ export interface operations {
     createAgentSession: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 agent_id: string;
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": {
+                    /** @description Starts the first turn immediately. */
+                    message?: {
+                        /** @description The end user's message. */
+                        content: string;
+                    };
                     /**
                      * @description Your context for this session, such as a tenant id. Function tools receive it with every call; the model never sets it.
                      * @default {}
@@ -7251,8 +7268,8 @@ export interface operations {
                     metadata?: {
                         [key: string]: components["schemas"]["JsonValue"];
                     };
-                    /** @description Your identifier for the end user. Dexto stores it as a label. */
-                    user: string;
+                    /** @description A label from your app for grouping a person's sessions. Dexto assigns a unique label for this session when omitted. */
+                    user?: string;
                     /** @description Pin an existing version instead of the current one. */
                     version?: number;
                 };
@@ -7297,6 +7314,37 @@ export interface operations {
                         object: "agent_session";
                         user: string;
                         version: number;
+                        opening_run?: {
+                            /** @description Why the run stopped, beside its status; null while it has not. */
+                            stop_reason: ("completed" | "cancelled" | "spend_limit_reached" | "insufficient_credits" | "max_steps" | "error") | null;
+                            usage: {
+                                /** @description Credits charged so far for the run's model calls, searches, fetches, Function calls and media: every Cloud charge recorded with its run id. Sandbox compute and file storage are charged to the sandbox and the project, not the run. Charges settle as work finishes, so a later read can be higher. */
+                                credits: number;
+                                /** @description Model input tokens of the run so far, cached reads and writes included. */
+                                input_tokens: number;
+                                /** @description Model output tokens of the run so far. */
+                                output_tokens: number;
+                            };
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: uuid */
+                            id: string;
+                            /** @constant */
+                            object: "agent_run";
+                            /** Format: uuid */
+                            session_id: string;
+                            /** @enum {string} */
+                            status: "queued" | "running" | "waiting_approval" | "completed" | "failed" | "cancelled";
+                            /** @description The automation firing that started the run; null for a run a message started, or once the automation is deleted. */
+                            trigger: {
+                                /** Format: uuid */
+                                automation_id: string;
+                                /** Format: uuid */
+                                firing_id: string;
+                                /** @constant */
+                                type: "automation";
+                            } | null;
+                        };
                     };
                 };
             };
@@ -8078,7 +8126,10 @@ export interface operations {
     };
     cancelAgentRun: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The run the caller wants to stop, as returned by the session or send message request. */
+                expected_run_id?: string;
+            };
             header?: never;
             path: {
                 agent_id: string;
@@ -14131,7 +14182,7 @@ export interface operations {
                                 /** @enum {string} */
                                 trigger: "created" | "setup_changed" | "tool_added" | "weekly" | "platform_release" | "manual";
                             } | null;
-                            /** @description What a build installs. It holds no secret values: builds reach private registries through the organization's connections. */
+                            /** @description What a build installs. It holds no secret values: setup reaches private registries through setup_secrets, which name Vault secrets. */
                             spec: {
                                 /**
                                  * @description { "mode": "full" }, or { "mode": "allowlist", "hosts": [...] } to narrow the organization's network policy to those hostnames.
@@ -14185,6 +14236,11 @@ export interface operations {
                                     name: string;
                                     value: string;
                                 }[];
+                                /**
+                                 * @description Up to 20 ids of the owner's own Vault secrets that Dexto sends to websites, on a personal Environment only. While the setup script and tools run on a computer, their requests to each secret's sites carry it; the access is revoked before services start and the value never reaches the computer.
+                                 * @default []
+                                 */
+                                setup_secrets: string[];
                             };
                             /**
                              * @description building while a build is queued or runs; ready when the ready build matches the spec; out_of_date when it doesn't; failed when the latest build failed and none is ready; none before any build.
@@ -14312,7 +14368,7 @@ export interface operations {
             content: {
                 "application/json": {
                     name: string;
-                    /** @description What a build installs. It holds no secret values: builds reach private registries through the organization's connections. */
+                    /** @description What a build installs. It holds no secret values: setup reaches private registries through setup_secrets, which name Vault secrets. */
                     spec: {
                         /**
                          * @description { "mode": "full" }, or { "mode": "allowlist", "hosts": [...] } to narrow the organization's network policy to those hostnames.
@@ -14366,6 +14422,11 @@ export interface operations {
                             name: string;
                             value: string;
                         }[];
+                        /**
+                         * @description Up to 20 ids of the owner's own Vault secrets that Dexto sends to websites, on a personal Environment only. While the setup script and tools run on a computer, their requests to each secret's sites carry it; the access is revoked before services start and the value never reaches the computer.
+                         * @default []
+                         */
+                        setup_secrets?: string[];
                     };
                     /**
                      * @description Defaults to personal; a team Environment made by the organization's only member is stored personal.
@@ -14429,7 +14490,7 @@ export interface operations {
                             /** @enum {string} */
                             trigger: "created" | "setup_changed" | "tool_added" | "weekly" | "platform_release" | "manual";
                         } | null;
-                        /** @description What a build installs. It holds no secret values: builds reach private registries through the organization's connections. */
+                        /** @description What a build installs. It holds no secret values: setup reaches private registries through setup_secrets, which name Vault secrets. */
                         spec: {
                             /**
                              * @description { "mode": "full" }, or { "mode": "allowlist", "hosts": [...] } to narrow the organization's network policy to those hostnames.
@@ -14483,6 +14544,11 @@ export interface operations {
                                 name: string;
                                 value: string;
                             }[];
+                            /**
+                             * @description Up to 20 ids of the owner's own Vault secrets that Dexto sends to websites, on a personal Environment only. While the setup script and tools run on a computer, their requests to each secret's sites carry it; the access is revoked before services start and the value never reaches the computer.
+                             * @default []
+                             */
+                            setup_secrets: string[];
                         };
                         /**
                          * @description building while a build is queued or runs; ready when the ready build matches the spec; out_of_date when it doesn't; failed when the latest build failed and none is ready; none before any build.
@@ -14656,7 +14722,7 @@ export interface operations {
                             /** @enum {string} */
                             trigger: "created" | "setup_changed" | "tool_added" | "weekly" | "platform_release" | "manual";
                         } | null;
-                        /** @description What a build installs. It holds no secret values: builds reach private registries through the organization's connections. */
+                        /** @description What a build installs. It holds no secret values: setup reaches private registries through setup_secrets, which name Vault secrets. */
                         spec: {
                             /**
                              * @description { "mode": "full" }, or { "mode": "allowlist", "hosts": [...] } to narrow the organization's network policy to those hostnames.
@@ -14710,6 +14776,11 @@ export interface operations {
                                 name: string;
                                 value: string;
                             }[];
+                            /**
+                             * @description Up to 20 ids of the owner's own Vault secrets that Dexto sends to websites, on a personal Environment only. While the setup script and tools run on a computer, their requests to each secret's sites carry it; the access is revoked before services start and the value never reaches the computer.
+                             * @default []
+                             */
+                            setup_secrets: string[];
                         };
                         /**
                          * @description building while a build is queued or runs; ready when the ready build matches the spec; out_of_date when it doesn't; failed when the latest build failed and none is ready; none before any build.
@@ -14887,6 +14958,11 @@ export interface operations {
                             name: string;
                             value: string;
                         }[];
+                        /**
+                         * @description Up to 20 ids of the owner's own Vault secrets that Dexto sends to websites, on a personal Environment only. While the setup script and tools run on a computer, their requests to each secret's sites carry it; the access is revoked before services start and the value never reaches the computer.
+                         * @default []
+                         */
+                        setup_secrets?: string[];
                     };
                     /**
                      * @description personal: only its owner sees it. team: the organization's members use it.
@@ -14949,7 +15025,7 @@ export interface operations {
                             /** @enum {string} */
                             trigger: "created" | "setup_changed" | "tool_added" | "weekly" | "platform_release" | "manual";
                         } | null;
-                        /** @description What a build installs. It holds no secret values: builds reach private registries through the organization's connections. */
+                        /** @description What a build installs. It holds no secret values: setup reaches private registries through setup_secrets, which name Vault secrets. */
                         spec: {
                             /**
                              * @description { "mode": "full" }, or { "mode": "allowlist", "hosts": [...] } to narrow the organization's network policy to those hostnames.
@@ -15003,6 +15079,11 @@ export interface operations {
                                 name: string;
                                 value: string;
                             }[];
+                            /**
+                             * @description Up to 20 ids of the owner's own Vault secrets that Dexto sends to websites, on a personal Environment only. While the setup script and tools run on a computer, their requests to each secret's sites carry it; the access is revoked before services start and the value never reaches the computer.
+                             * @default []
+                             */
+                            setup_secrets: string[];
                         };
                         /**
                          * @description building while a build is queued or runs; ready when the ready build matches the spec; out_of_date when it doesn't; failed when the latest build failed and none is ready; none before any build.
@@ -18856,6 +18937,7 @@ export interface operations {
             query?: {
                 promote?: "true" | "false";
                 provider?: "aws-lambda" | "cloudflare-workers" | "local";
+                require_dexto_key?: "true";
             };
             header?: never;
             path?: never;
@@ -18929,6 +19011,8 @@ export interface operations {
                                 };
                                 /** @constant */
                                 owner?: "visitor";
+                                /** @constant */
+                                sharing?: "members";
                                 schema: unknown;
                                 /** @default [] */
                                 seed?: unknown[];
@@ -19020,6 +19104,20 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        app?: {
+                            /** @constant */
+                            status: "released";
+                            appId: string;
+                            appVersion: string;
+                            /** Format: uuid */
+                            deploymentId: string;
+                            installId: string | null;
+                        } | {
+                            /** @enum {string} */
+                            status: "not_released" | "refused";
+                            appId: string;
+                            message: string;
+                        };
                         /** @description The Function a Site with server routes mounts; null for a static Site. */
                         backend: {
                             /** Format: uuid */
@@ -20070,6 +20168,7 @@ export interface operations {
             query?: {
                 access?: "private" | "public";
                 promote?: "true" | "false";
+                require_private?: "true" | "false";
                 provider?: "aws-lambda" | "cloudflare-workers" | "local";
             };
             header?: never;

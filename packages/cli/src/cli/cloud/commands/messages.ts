@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { safeJson } from '@dexto/tui/signal-text';
 import { z } from 'zod';
 
-import { CommandFailure } from '../../failure.js';
+import { CommandFailure, FailureWithDetails } from '../../failure.js';
 import { requireConsent, rerunWith } from '../../interaction.js';
 import {
     argument,
@@ -34,6 +34,7 @@ const ListSchema = z
     .object({ conversations: z.array(ConversationSchema), nextCursor: z.string().nullable() })
     .passthrough();
 const SentSchema = z.object({ accepted: z.literal(true), messageId: z.string() }).passthrough();
+const DIRECT_MESSAGE_TIMEOUT_MS = 30_000;
 
 const list: Command = {
     options: { ...PAGE_OPTIONS, ...YES_OPTION },
@@ -45,10 +46,16 @@ const list: Command = {
         const limit = boundedOption(input, 'limit', 1, 100);
         await requireLoginScopes(context, ['messages:read']);
         const { conversations, nextCursor } = ListSchema.parse(
-            await queryWorkspaceTool(context, 'dexto_direct_conversations_list', {
-                ...(cursor === undefined ? {} : { cursor }),
-                ...(limit === undefined ? {} : { limit }),
-            })
+            await queryWorkspaceTool(
+                context,
+                'dexto_direct_conversations_list',
+                {
+                    ...(cursor === undefined ? {} : { cursor }),
+                    ...(limit === undefined ? {} : { limit }),
+                },
+                null,
+                { timeoutMs: DIRECT_MESSAGE_TIMEOUT_MS }
+            )
         );
         const page = {
             data: conversations,
@@ -76,9 +83,13 @@ const read: Command = {
     summary:
         'Read the newest messages of a direct conversation, or of one reply thread with --thread. Reading marks nothing read. Example: dexto messages read "$CONVERSATION_ID" --json',
     async run(context, input) {
-        await readConversationPage(context, input, 'dexto_direct_conversation_get', {
-            conversationId: argument(input, 0, 'conversation_id'),
-        });
+        await readConversationPage(
+            context,
+            input,
+            'dexto_direct_conversation_get',
+            { conversationId: argument(input, 0, 'conversation_id') },
+            DIRECT_MESSAGE_TIMEOUT_MS
+        );
     },
 };
 
@@ -172,24 +183,20 @@ const send: Command = {
         let sent: z.output<typeof SentSchema>;
         try {
             sent = SentSchema.parse(
-                await queryWorkspaceTool(context, 'dexto_direct_message_send', {
-                    ...call,
-                    confirm: true,
-                })
+                await queryWorkspaceTool(
+                    context,
+                    'dexto_direct_message_send',
+                    { ...call, confirm: true },
+                    null,
+                    {
+                        includeUnauthorizedDetails: context.output.json,
+                        timeoutMs: DIRECT_MESSAGE_TIMEOUT_MS,
+                    }
+                )
             );
         } catch (error) {
             if (!context.output.json) throw error;
-            if (error instanceof CommandFailure)
-                throw new CommandFailure(error.kind, error.message, error.fix, {
-                    requestKey: call.requestKey,
-                    ...(error.details === null ? {} : { cause: error.details }),
-                });
-            throw new CommandFailure(
-                'failed',
-                error instanceof Error ? error.message : 'The command failed.',
-                null,
-                { requestKey: call.requestKey }
-            );
+            throw new FailureWithDetails(error, { requestKey: call.requestKey });
         }
         context.output.result(
             { ...sent, requestKey: call.requestKey },

@@ -12,6 +12,7 @@ import { applicationCommands } from './commands/applications.js';
 import { artifactCommands } from './commands/artifacts.js';
 import { autobotCommands } from './commands/autobots.js';
 import { contactCommands } from './commands/contacts.js';
+import { gigProposalCommands } from './commands/gig-proposals.js';
 import { marketplaceCommands } from './commands/marketplace.js';
 import { networkCommands } from './commands/network.js';
 import { publicArtifactCommands } from './commands/public-artifacts.js';
@@ -20,6 +21,7 @@ import { connectionCommands } from './commands/connections.js';
 import { subscriptionCommands } from './commands/subscriptions.js';
 import { channelCommands } from './commands/channels.js';
 import { messageCommands } from './commands/messages.js';
+import { issueCommands } from './commands/issues.js';
 import { chatCommands } from './commands/chats.js';
 import { importCommands } from './commands/import.js';
 import { creditCommands } from './commands/credits.js';
@@ -27,9 +29,13 @@ import { adminAccessCommands } from './commands/admin-access.js';
 import { adminCreditCommands } from './commands/admin-credits.js';
 import { chatOutputsCommand } from './commands/chat-outputs.js';
 import { chatReadCommands } from './commands/chat-read.js';
+import { chatDeleteCommand } from './commands/chat-delete.js';
+import { chatQueueCommands } from './commands/chat-queue.js';
 import { chatShareCommand } from './commands/chat-share.js';
 import { chatProjectCommands } from './commands/chat-projects.js';
 import { projectTaskCommands } from './commands/project-tasks.js';
+import { projectHandoffCommands } from './commands/project-handoff.js';
+import { askCommands } from './commands/asks.js';
 import { projectInstructionCommands } from './commands/project-instructions.js';
 import { computerKeyCommands } from './commands/computer-keys.js';
 import { automationCommands } from './commands/automations.js';
@@ -38,8 +44,11 @@ import { deployCommands } from './commands/deploys.js';
 import { docsCommands } from './commands/docs.js';
 import { environmentCommands } from './commands/environments.js';
 import { driveCommands } from './commands/drive.js';
+import { feedbackCommands } from './commands/feedback.js';
 import { findCommands } from './commands/find.js';
+import { resolveCommands } from './commands/resolve.js';
 import { gigPublishCommands } from './commands/gig-publish.js';
+import { gigCommands } from './commands/gigs.js';
 import { loopCommands } from './commands/loops.js';
 import { profileCommands } from './commands/profile.js';
 import { publishCommands } from './commands/publish.js';
@@ -48,6 +57,7 @@ import { skillLibraryCommands } from './commands/skill-library.js';
 import { skillCommands } from './commands/skills.js';
 import { traceCommands } from './commands/traces.js';
 import { fileCommands } from './commands/files.js';
+import { gpuCommands } from './commands/gpus.js';
 import { modelCommands } from './commands/models.js';
 import { mcpServerCommands } from './commands/mcp-servers.js';
 import { projectCommands, projectsUse } from './commands/projects.js';
@@ -58,6 +68,7 @@ import { webCommands } from './commands/web.js';
 import { workspaceCommands } from './commands/workspace.js';
 import { workspaceFunctionCommands } from './commands/workspace-functions.js';
 import { managedFunctionCommands } from './commands/managed-function-writes.js';
+import { postgresCommands } from './commands/postgres.js';
 import { resolveConnection } from './connection.js';
 import { isHeld } from './held-commands.js';
 import type { CloudHost, Group } from './run.js';
@@ -114,22 +125,28 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...mcpServerCommands,
         ...workspaceFunctionCommands,
         ...managedFunctionCommands,
+        ...postgresCommands,
         ...gigPublishCommands,
         ...computerKeyCommands,
         ...shareCommands,
         ...driveCommands,
+        ...feedbackCommands,
         ...appCommands,
         ...appRecordCommands,
         ...applicationCommands,
         ...artifactCommands,
+        ...gigCommands,
         ...autobotCommands,
         ...contactCommands,
+        ...gigProposalCommands,
         ...networkCommands,
         ...publicArtifactCommands,
         ...notificationCommands,
+        ...gpuCommands,
         ...marketplaceCommands,
         ...siteRecordCommands,
         ...findCommands,
+        ...resolveCommands,
         ...docsCommands,
         ...loopCommands,
         ...profileCommands,
@@ -139,14 +156,19 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...traceCommands,
         ...channelCommands,
         ...messageCommands,
+        ...issueCommands,
         ...chatCommands,
         ...chatReadCommands,
         ...importCommands,
         chatOutputsCommand,
+        chatDeleteCommand,
+        ...chatQueueCommands,
         chatShareCommand,
         ...chatProjectCommands,
         ...projectTaskCommands,
+        ...askCommands,
         ...projectInstructionCommands,
+        ...projectHandoffCommands,
         ...connectionCommands,
         ...subscriptionCommands,
     ];

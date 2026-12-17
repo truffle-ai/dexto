@@ -111,7 +111,8 @@ export async function readConversationPage(
     context: CommandContext,
     input: CommandInput,
     tool: string,
-    target: Record<string, string>
+    target: Record<string, string>,
+    timeoutMs?: number
 ): Promise<void> {
     const before = integerOption(input, 'before');
     const after = integerOption(input, 'after');
@@ -120,13 +121,19 @@ export async function readConversationPage(
     if (before !== undefined && after !== undefined)
         throw new UsageError('Pass --before or --after, not both.');
     await requireLoginScopes(context, ['messages:read']);
-    const value = await queryWorkspaceTool(context, tool, {
-        ...target,
-        ...(before === undefined ? {} : { before }),
-        ...(after === undefined ? {} : { after }),
-        ...(textOffset === undefined ? {} : { textOffset }),
-        ...(thread === undefined ? {} : { threadRootMessageId: thread }),
-    });
+    const value = await queryWorkspaceTool(
+        context,
+        tool,
+        {
+            ...target,
+            ...(before === undefined ? {} : { before }),
+            ...(after === undefined ? {} : { after }),
+            ...(textOffset === undefined ? {} : { textOffset }),
+            ...(thread === undefined ? {} : { threadRootMessageId: thread }),
+        },
+        null,
+        timeoutMs === undefined ? undefined : { timeoutMs }
+    );
     const page = PageSchema.safeParse(value);
     if (page.success && page.data.threadRoot?.text.length === THREAD_ROOT_TEXT_LIMIT)
         context.output.note(

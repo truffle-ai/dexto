@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
+import { jsonKeys } from '../output.js';
 import type { CloudRuntime } from '../runtime.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
@@ -27,6 +28,16 @@ const project = {
     coordinator: { conversationSessionId: null, dailyChatCap: 10, startPolicy: 'start' },
     pinnedAt: null,
     updatedAt: '2026-11-10T00:00:00.000Z',
+};
+
+/** The same Project as the CLI prints it, with snake_case keys. */
+const printedProject = {
+    id: PROJECT_ID,
+    name: 'Roadmap',
+    description: null,
+    coordinator: { conversation_session_id: null, daily_chat_cap: 10, start_policy: 'start' },
+    pinned_at: null,
+    updated_at: '2026-11-10T00:00:00.000Z',
 };
 
 describe('projects over the Dexto MCP', () => {
@@ -131,7 +142,7 @@ describe('projects over the Dexto MCP', () => {
         expect(calls).toEqual([
             { name: 'dexto_projects_list', arguments: { query: 'road', importedFrom: 'codex' } },
         ]);
-        expect(output()).toEqual({ data: [project] });
+        expect(output()).toEqual({ data: [printedProject], has_more: false, next_after: null });
     });
 
     it('lists archived Projects with the other filters', async () => {
@@ -140,7 +151,7 @@ describe('projects over the Dexto MCP', () => {
         expect(calls).toEqual([
             { name: 'dexto_projects_list', arguments: { query: 'road', archived: true } },
         ]);
-        expect(output()).toEqual({ data: [project] });
+        expect(output()).toEqual({ data: [jsonKeys(project)], has_more: false, next_after: null });
     });
 
     it('checks filters and the sign-in permission before calling the server', async () => {
@@ -161,7 +172,7 @@ describe('projects over the Dexto MCP', () => {
     it('archives a Project with consent, and previews without changing it', async () => {
         expect(await cli('projects', 'archive', PROJECT_ID, '--dry-run'), stderr).toBe(0);
         expect(output()).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_project_archive',
             arguments: { project: PROJECT_ID },
         });
@@ -174,7 +185,7 @@ describe('projects over the Dexto MCP', () => {
             { name: 'dexto_project_archive', arguments: { project: PROJECT_ID } },
         ]);
         expect(output()).toEqual({
-            project: { ...project, archivedAt: '2026-11-27T00:00:00.000Z' },
+            project: jsonKeys({ ...project, archivedAt: '2026-11-27T00:00:00.000Z' }),
         });
     });
 
@@ -191,8 +202,17 @@ describe('projects over the Dexto MCP', () => {
         replies = [{ project: { ...project, archivedAt: null } }];
         expect(await cli('projects', 'restore', link, '--yes'), stderr).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_project_restore', arguments: { project: link } }]);
-        expect(output()).toEqual({ project: { ...project, archivedAt: null } });
+        expect(output()).toEqual(jsonKeys({ project: { ...project, archivedAt: null } }));
     });
+
+    it.each(['archive', 'restore'])(
+        '%s refuses a malformed Project before calling',
+        async (action) => {
+            expect(await cli('projects', action, 'nope')).toBe(2);
+            expect(JSON.parse(stderr).error.code).toBe('invalid_input');
+            expect(calls).toEqual([]);
+        }
+    );
 
     it.each(['archive', 'restore'])(
         '%s requires both write scopes and supports dry-run',
@@ -205,7 +225,7 @@ describe('projects over the Dexto MCP', () => {
             stdout = '';
             expect(await cli('projects', action, PROJECT_ID, '--dry-run'), stderr).toBe(0);
             expect(output()).toEqual({
-                dryRun: true,
+                dry_run: true,
                 tool: `dexto_project_${action}`,
                 arguments: { project: PROJECT_ID },
             });
@@ -220,7 +240,7 @@ describe('projects over the Dexto MCP', () => {
             expect(output().examples).toContain(
                 `dexto projects ${action} ${action === 'list' ? '--archived' : '"$PROJECT" --yes'} --json`
             );
-            expect(JSON.stringify(output().json_output.schema)).toContain('archivedAt');
+            expect(JSON.stringify(output().json_output.schema)).toContain('archived_at');
         }
     );
 
@@ -239,7 +259,7 @@ describe('projects over the Dexto MCP', () => {
                 arguments: { name: 'Roadmap', description: 'Plans' },
             },
         ]);
-        expect(output()).toEqual({ project });
+        expect(output()).toEqual({ project: printedProject });
     });
 
     it('updates only the fields named, and refuses an empty or out-of-range update', async () => {
@@ -386,7 +406,11 @@ describe('projects over the Dexto MCP', () => {
         const proposal = { status: 'proposed', proposal: { message: 'Fix' }, nextAction: 'say so' };
         replies = [proposal];
         expect(await cli('projects', 'start', PROJECT_ID, 'Fix')).toBe(6);
-        expect(output()).toEqual(proposal);
+        expect(output()).toEqual({
+            status: 'proposed',
+            proposal: { message: 'Fix' },
+            next_action: 'say so',
+        });
         expect(stderr + stdout).toContain('proposes chats first');
     });
 
@@ -421,7 +445,7 @@ describe('projects over the Dexto MCP', () => {
         replies = [{ recipes: [recipe] }];
         expect(await cli('projects', 'recipes'), stderr).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_automation_recipes_list', arguments: {} }]);
-        expect(output()).toEqual({ data: [recipe] });
+        expect(output()).toEqual({ data: [recipe], has_more: false, next_after: null });
     });
 
     it('shows each recipe with its schedule as text', async () => {
@@ -474,7 +498,16 @@ describe('projects over the Dexto MCP', () => {
                 },
             },
         ]);
-        expect(output()).toEqual({ automation });
+        expect(output()).toEqual({
+            automation: {
+                id: 'loop-1',
+                name: 'Dreams',
+                enabled: true,
+                next_run_at: '2026-11-24T03:00:00.000Z',
+                recipe_id: 'dreams',
+                chat_project_id: PROJECT_ID,
+            },
+        });
     });
 
     it("defaults to this computer's time zone and reports a Loop the server left paused", async () => {
@@ -496,6 +529,13 @@ describe('projects over the Dexto MCP', () => {
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         });
         expect(stdout).toContain('paused');
+    });
+
+    it('refuses a malformed Project id as invalid input, before calling Dexto', async () => {
+        await signIn(['projects:read']);
+        expect(await cli('projects', 'get', 'nope', '--json')).toBe(2);
+        expect(JSON.parse(stderr).error).toMatchObject({ code: 'invalid_input' });
+        expect(calls).toEqual([]);
     });
 
     it("takes the Project by its link and sends the recipe tool the Project's id", async () => {
@@ -645,7 +685,7 @@ describe('projects over the Dexto MCP', () => {
             ).toBe(0);
             expect(calls).toHaveLength(2);
             expect(output()).toMatchObject({
-                dryRun: true,
+                dry_run: true,
                 tool: 'dexto_drive',
                 arguments: { action: 'write', targetId: agentsFile().id, expectedRevision: 3 },
             });

@@ -1,5 +1,43 @@
 # @dexto/tools-scheduler
 
+## 1.25.2
+
+### Patch Changes
+
+- Updated dependencies [7c3202f]
+    - @dexto/core@1.25.2
+    - @dexto/agent-config@1.25.2
+
+## 1.25.1
+
+### Patch Changes
+
+- @dexto/core@1.25.1
+- @dexto/agent-config@1.25.1
+
+## 1.25.0
+
+### Patch Changes
+
+- Updated dependencies [e300bdf]
+- Updated dependencies [72c2292]
+    - @dexto/core@1.25.0
+    - @dexto/agent-config@1.25.0
+
+## 1.24.0
+
+### Patch Changes
+
+- @dexto/core@1.24.0
+- @dexto/agent-config@1.24.0
+
+## 1.23.0
+
+### Patch Changes
+
+- @dexto/core@1.23.0
+- @dexto/agent-config@1.23.0
+
 ## 1.22.8
 
 ### Patch Changes

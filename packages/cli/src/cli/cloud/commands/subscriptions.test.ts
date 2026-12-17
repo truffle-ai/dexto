@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const unusedSignIn = async (): Promise<never> => {
@@ -179,7 +180,11 @@ describe('subscription accounts over the Dexto MCP', () => {
         replies = [{ accounts: [workPro, teamMax] }];
         expect(await cli('subscriptions', 'list', '--json'), stderr).toBe(0);
         expect(calls).toEqual([{ name: 'dexto_subscriptions_list', arguments: {} }]);
-        expect(output()).toEqual({ accounts: [workPro, teamMax] });
+        expect(JSON.parse(stdout)).toEqual({
+            data: jsonKeys([workPro, teamMax]),
+            has_more: false,
+            next_after: null,
+        });
     });
 
     it('lists accounts as a table at a terminal, with the share of each window left', async () => {
@@ -207,6 +212,147 @@ describe('subscription accounts over the Dexto MCP', () => {
         expect(JSON.parse(stderr).error.fix).toContain('--scope models:read');
     });
 
+    describe('status', () => {
+        const CHAT = '6f1c2b9e-3d4a-4f5b-8c7d-1e2f3a4b5c6d';
+        const ready = {
+            id: 'chatgpt_k3f9q2xa',
+            product: 'chatgpt',
+            name: 'Work Pro',
+            badge: 'WP',
+            enabled: true,
+            state: 'ready',
+            plan: 'ChatGPT Pro',
+            windows: [],
+            headroom: 25,
+            bindingWindow: 'weekly',
+            nextResetAt: null,
+            observedAgeSeconds: 60,
+            stale: false,
+        };
+        const limited = {
+            ...ready,
+            id: 'claude_code_q8m2',
+            product: 'claude',
+            name: 'Team Max',
+            badge: 'TM',
+            state: 'limited',
+            plan: 'Claude Max',
+            headroom: 0,
+            bindingWindow: 'session',
+            nextResetAt: '2026-12-07T15:00:00.000Z',
+        };
+        const forNewWork = [
+            {
+                product: 'chatgpt',
+                sourceId: 'chatgpt_k3f9q2xa',
+                reason: 'only_usable',
+                stale: false,
+                waitUntil: null,
+            },
+            {
+                product: 'claude',
+                sourceId: null,
+                reason: 'all_limited',
+                stale: false,
+                waitUntil: '2026-12-07T15:00:00.000Z',
+            },
+        ];
+        const setup = [{ feature: 'chatgpt', name: 'ChatGPT plan', state: 'connected' }];
+        const statusReply = {
+            asOf: '2026-12-07T12:00:00.000Z',
+            accounts: [ready, limited],
+            chat: null,
+            forNewWork,
+            setup,
+        };
+        const chatReply = {
+            ...statusReply,
+            chat: {
+                sourceId: 'claude_code_q8m2',
+                product: 'claude',
+                why: null,
+                alternatives: [],
+                lastRun: {
+                    sourceKind: 'subscription',
+                    sourceId: 'chatgpt_k3f9q2xa',
+                    fellBack: true,
+                },
+            },
+        };
+
+        it('prints each account and the pick for new work as JSON, sending no chat', async () => {
+            replies = [statusReply];
+            expect(await cli('subscriptions', 'status', '--json'), stderr).toBe(0);
+            expect(calls).toEqual([{ name: 'dexto_accounts_status', arguments: {} }]);
+            expect(output()).toEqual(jsonKeys(statusReply));
+        });
+
+        it.each([true, false])(
+            'preserves invisible Unicode in account names (explicit JSON: %s)',
+            async (explicitJson) => {
+                const name = 'Work\u200b\u200fPro';
+                replies = [{ ...statusReply, accounts: [{ ...ready, name }] }];
+                expect(
+                    await cli('subscriptions', 'status', ...(explicitJson ? ['--json'] : [])),
+                    stderr
+                ).toBe(0);
+                expect(output().accounts[0].name).toBe(name);
+                expect(stdout).not.toContain('\u200b');
+                expect(stdout).not.toContain('\u200f');
+            }
+        );
+
+        it("forwards --chat as the sessionId and keeps the last run's source", async () => {
+            replies = [chatReply];
+            expect(await cli('subscriptions', 'status', '--chat', CHAT, '--json'), stderr).toBe(0);
+            expect(calls).toEqual([
+                { name: 'dexto_accounts_status', arguments: { sessionId: CHAT } },
+            ]);
+            expect(output().chat.last_run).toEqual(jsonKeys(chatReply.chat.lastRun));
+        });
+
+        it('shows headroom, the account for new work and the last run at a terminal', async () => {
+            stdoutIsTerminal = true;
+            replies = [chatReply];
+            expect(await cli('subscriptions', 'status', '--chat', CHAT), stderr).toBe(0);
+            const lines = stdout.trim().split('\n');
+            expect(lines[0]).toMatch(/^id\s+product\s+name\s+state\s+plan\s+headroom\s+resets/i);
+            expect(lines[1]).toMatch(
+                /chatgpt_k3f9q2xa\s+chatgpt\s+Work Pro\s+ready\s+ChatGPT Pro\s+25% left \(weekly\)\s+-/
+            );
+            expect(lines[2]).toMatch(
+                /claude_code_q8m2\s+claude\s+Team Max\s+limited.*0% left \(session\)\s+2026-12-07T15:00:00.000Z/
+            );
+            expect(stdout).toContain('chatgpt: Work Pro (chatgpt_k3f9q2xa), only_usable');
+            expect(stdout).toContain('claude: none, all_limited until 2026-12-07T15:00:00.000Z');
+            expect(stdout).toContain(
+                `Chat ${CHAT}: on Team Max (claude_code_q8m2); last run: subscription Work Pro (chatgpt_k3f9q2xa), fell back`
+            );
+        });
+
+        it('refuses a --chat that is not a chat id before calling', async () => {
+            expect(await cli('subscriptions', 'status', '--chat', 'not-a-chat', '--json')).toBe(2);
+            expect(stderr).toContain('--chat');
+            expect(calls).toEqual([]);
+        });
+
+        it("keeps Cloud's refusal of a chat that is not the person's", async () => {
+            replies = [new OperationRefusal('not_found', 'Owned chat was not found.')];
+            expect(await cli('subscriptions', 'status', '--chat', CHAT, '--json')).toBe(5);
+            expect(JSON.parse(stderr).error.message).toContain('Owned chat was not found');
+        });
+
+        it('turns a missing model permission into the sign-in that grants it', async () => {
+            replies = [
+                new Refusal('consent_required', 'The model permission is required.', [
+                    'models:read',
+                ]),
+            ];
+            expect(await cli('subscriptions', 'status', '--json')).toBe(3);
+            expect(JSON.parse(stderr).error.fix).toContain('--scope models:read');
+        });
+    });
+
     it('renames an account and prints it', async () => {
         replies = [{ account: { ...workPro, name: 'Side Pro', badge: 'SP' } }];
         expect(
@@ -219,7 +365,9 @@ describe('subscription accounts over the Dexto MCP', () => {
                 arguments: { sourceId: 'chatgpt_k3f9q2xa', name: 'Side Pro' },
             },
         ]);
-        expect(output()).toEqual({ account: { ...workPro, name: 'Side Pro', badge: 'SP' } });
+        expect(output()).toEqual(
+            jsonKeys({ account: { ...workPro, name: 'Side Pro', badge: 'SP' } })
+        );
     });
 
     it('turns an account off and on', async () => {
@@ -250,7 +398,7 @@ describe('subscription accounts over the Dexto MCP', () => {
             )
         ).toBe(0);
         expect(output()).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_subscription_update',
             arguments: { sourceId: 'chatgpt_k3f9q2xa', name: 'Side Pro' },
         });
@@ -258,7 +406,7 @@ describe('subscription accounts over the Dexto MCP', () => {
             await cli('subscriptions', 'remove', 'chatgpt_k3f9q2xa', '--dry-run', '--json')
         ).toBe(0);
         expect(output()).toEqual({
-            dryRun: true,
+            dry_run: true,
             tool: 'dexto_connection_disconnect',
             arguments: { name: 'chatgpt_k3f9q2xa' },
         });
@@ -399,7 +547,7 @@ describe('subscription accounts over the Dexto MCP', () => {
             arguments: { provider: 'codex', attemptId: 'attempt-1' },
         });
         expect(calls[2]).toEqual({ name: 'dexto_subscriptions_list', arguments: {} });
-        expect(output()).toEqual({ account: sidePro });
+        expect(output()).toEqual(jsonKeys({ account: sidePro }));
     });
 
     it('says so when the ChatGPT login is already one of the accounts', async () => {
@@ -431,7 +579,7 @@ describe('subscription accounts over the Dexto MCP', () => {
             outcome: 'existing_account',
             message:
                 'That chatgpt login is already one of your accounts: it is signed in again under its own name, and no account was added.',
-            nextCommand: 'dexto subscriptions list',
+            next_command: 'dexto subscriptions list',
         });
     });
 
@@ -465,7 +613,7 @@ describe('subscription accounts over the Dexto MCP', () => {
                 arguments: { provider: 'claude', account: { name: 'Team Max' } },
             },
         ]);
-        expect(output()).toMatchObject({ outcome: 'started', attemptId: 'attempt-2' });
+        expect(output()).toMatchObject({ outcome: 'started', attempt_id: 'attempt-2' });
     });
 
     it('points a refused named Claude sign-in at dexto connect claude', async () => {
@@ -513,7 +661,7 @@ describe('subscription accounts over the Dexto MCP', () => {
         expect(
             await cli('subscriptions', 'add', 'claude', '--name', 'Team Max', '--no-wait', '--json')
         ).toBe(0);
-        expect(output().nextCommand).toBe(
+        expect(output().next_command).toBe(
             "dexto subscriptions add claude --name 'Team Max' --chat 00000000-0000-4000-8000-000000000003"
         );
     });

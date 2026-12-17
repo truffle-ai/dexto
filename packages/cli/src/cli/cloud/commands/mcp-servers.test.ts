@@ -7,6 +7,7 @@ import { resolveConnection } from '../connection.js';
 import { cloudCommands, CLOUD_GROUPS } from '../host.js';
 import { runCloud, type CloudHost } from '../run.js';
 import type { CloudRuntime } from '../runtime.js';
+import { jsonKeys } from '../output.js';
 
 const MCP = 'https://app.dexto.ai/mcp';
 const unusedSignIn = async (): Promise<never> => {
@@ -139,7 +140,7 @@ describe('remote MCP server import', () => {
                 },
             },
         ]);
-        expect(JSON.parse(stdout)).toEqual(reply);
+        expect(JSON.parse(stdout)).toEqual(jsonKeys(reply));
     });
 
     it('submits Vault placement and provenance without a credential value', async () => {
@@ -195,7 +196,7 @@ describe('remote MCP server import', () => {
                 },
             },
         ]);
-        expect(JSON.parse(stdout)).toEqual(reply);
+        expect(JSON.parse(stdout)).toEqual(jsonKeys(reply));
     });
 
     it('requires permission and noninteractive confirmation before calling', async () => {
