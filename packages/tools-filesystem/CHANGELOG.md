@@ -1,5 +1,14 @@
 # @dexto/tools-filesystem
 
+## 1.25.3
+
+### Patch Changes
+
+- Updated dependencies [0743717]
+- Updated dependencies [15edf2c]
+    - @dexto/core@1.25.3
+    - @dexto/agent-config@1.25.3
+
 ## 1.25.2
 
 ### Patch Changes
