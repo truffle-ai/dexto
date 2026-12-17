@@ -160,7 +160,15 @@ const CASES: readonly { argv: readonly string[]; replies: Record<string, unknown
         argv: ['apps', 'uninstalled'],
         replies: {
             dexto_apps_uninstalled_list: {
-                apps: [{ appId: 'notes', title: 'Notes', dataDeletedOn: AT }],
+                apps: [
+                    {
+                        appId: 'notes',
+                        authorityRevision: 3,
+                        dataDeletedOn: AT,
+                        installId: '11111111-1111-4111-8111-111111111111',
+                        title: 'Notes',
+                    },
+                ],
             },
         },
     },
