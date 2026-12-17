@@ -174,6 +174,23 @@ export class LLMError {
         );
     }
 
+    /**
+     * The provider's content filter ended the reply before any text or tool call. It is an
+     * outcome, not a glitch, so it is never retried.
+     */
+    static contentFiltered(provider: LLMProvider, model: string) {
+        return new DextoRuntimeError(
+            LLMErrorCode.CONTENT_FILTERED,
+            ErrorScope.LLM,
+            ErrorType.THIRD_PARTY,
+            "The model's provider blocked this reply under its content rules.",
+            { details: { provider, model } },
+            'Rephrase the message',
+            undefined,
+            'non_retryable'
+        );
+    }
+
     static streamStalled(provider: LLMProvider, model: string, idleTimeoutMs: number) {
         return new DextoRuntimeError(
             LLMErrorCode.STREAM_STALLED,

@@ -167,6 +167,62 @@ describe('dexto cloud', () => {
         expect(stdout).toContain('cloud files download');
     });
 
+    it("lists a runnable command's subcommands in its help", async () => {
+        expect(await runCloud(host, ['import', '--help', '--json'])).toBe(0);
+        const help = JSON.parse(stdout);
+        expect(help.usage).toBe('dexto import');
+        expect(help.commands).toContainEqual({
+            summary: expect.any(String),
+            usage: 'dexto import list',
+        });
+
+        stdout = '';
+        expect(await runCloud(host, ['credits', 'topup', '--help', '--table'])).toBe(0);
+        expect(stdout).toContain('Commands:');
+        expect(stdout).toContain('credits topup status <id>');
+    });
+
+    it('leaves commands out of help for a command with no subcommands', async () => {
+        expect(await runCloud(host, ['import', 'list', '--help', '--json'])).toBe(0);
+        expect(JSON.parse(stdout)).not.toHaveProperty('commands');
+    });
+
+    it('reaches every command by walking help from each top-level word', async () => {
+        const seen = new Set<string>();
+        const queue = [...new Set(host.commands.map((command) => command.path[0] ?? ''))].map(
+            (word) => [word]
+        );
+        const visited = new Set<string>();
+        for (let words = queue.shift(); words !== undefined; words = queue.shift()) {
+            if (visited.has(words.join(' '))) continue;
+            visited.add(words.join(' '));
+            stdout = '';
+            expect(await runCloud(host, [...words, '--help', '--json'])).toBe(0);
+            const help: { usage: string; commands?: { usage: string }[] } = JSON.parse(stdout);
+            seen.add(help.usage);
+            for (const child of help.commands ?? []) {
+                seen.add(child.usage);
+                // Placeholders such as <id> are not words to type; walk the literal path.
+                queue.push(
+                    child.usage
+                        .split(' ')
+                        .slice(1)
+                        .filter((word) => !/^[<[]/u.test(word))
+                );
+            }
+        }
+        const unreached = host.commands
+            .map((command) =>
+                [
+                    'dexto',
+                    ...command.path,
+                    ...(command.arguments === undefined ? [] : [command.arguments]),
+                ].join(' ')
+            )
+            .filter((usage) => !seen.has(usage));
+        expect(unreached).toEqual([]);
+    });
+
     it('states the cloud API path restriction in help', async () => {
         expect(await runCloud(host, ['cloud', 'api', '--help', '--json'])).toBe(0);
         expect(stdout).toContain('only /v1/');
@@ -198,8 +254,69 @@ describe('dexto cloud', () => {
         expect(requests[0]?.headers.has('dexto-cloud-project')).toBe(false);
 
         await dextoAccounts.writeLogin(dir, 'default', signedIn());
-        await runCloud(host, ['cloud', 'projects', 'list', '--project', 'prj_side']);
-        expect(requests[1]?.headers.get('dexto-cloud-project')).toBe('prj_side');
+        expect(await runCloud(host, ['cloud', 'projects', 'list', '--project', 'prj_side'])).toBe(
+            0
+        );
+        // The first request checks prj_side is one of your Cloud projects; the second acts in it.
+        expect(requests[1]?.headers.has('dexto-cloud-project')).toBe(false);
+        expect(requests[2]?.headers.get('dexto-cloud-project')).toBe('prj_side');
+    });
+
+    it.each([
+        ['--project', ['loops', 'list', '--project', 'dexto-project-1', '--json'], {}],
+        ['DEXTO_CLOUD_PROJECT', ['loops', 'list', '--json'], { DEXTO_CLOUD_PROJECT: 'zzz' }],
+        ['--project on whoami', ['whoami', '--project', 'not-a-real-project'], {}],
+    ])(
+        'fails with exit 5 and your Cloud projects for an unknown %s, before the command runs',
+        async (_name, argv, environment) => {
+            await dextoAccounts.writeLogin(dir, 'default', signedIn());
+            host = { ...host, runtime: { ...host.runtime, environment } };
+            host = {
+                ...host,
+                resolveConnection: (overrides) =>
+                    resolveConnection({
+                        dir,
+                        environment,
+                        overrides,
+                        refresh: async (login) => login,
+                    }),
+            };
+
+            expect(await runCloud(host, argv)).toBe(5);
+
+            const named = argv.includes('--project') ? argv[argv.indexOf('--project') + 1] : 'zzz';
+            expect(JSON.parse(stderr)).toEqual({
+                error: {
+                    code: 'not_found',
+                    message: `No Cloud project ${named}. Your Cloud projects: Main (prj_main), Side (prj_side). --project names a Cloud project; for a Dexto Project, use the command's --in-project or <project> instead.`,
+                    fix: 'dexto cloud projects list',
+                },
+            });
+            expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+                '/v1/projects',
+            ]);
+            expect(stdout).toBe('');
+        }
+    );
+
+    it('ignores a named project for a key, which acts only in its own', async () => {
+        reply = () => Response.json({ ...PROJECTS, data: PROJECTS.data.slice(0, 1) });
+
+        expect(
+            await runCloud(host, [
+                'cloud',
+                'projects',
+                'list',
+                '--api-key',
+                'dxt_key',
+                '--project',
+                'prj_side',
+                '--json',
+            ])
+        ).toBe(0);
+        // No project check: the one request is the command's own, sent as the key alone.
+        expect(requests).toHaveLength(1);
+        expect(requests[0]?.headers.has('dexto-cloud-project')).toBe(false);
     });
 
     it('reads the key from stdin with --api-key -, keeping it out of the command line', async () => {
@@ -231,10 +348,7 @@ describe('dexto cloud', () => {
         expect(JSON.parse(stdout)).toEqual(PROJECTS);
     });
 
-    it.each([
-        [['chat', 'move', 'local-chat', '--to', 'cloud', '--json']],
-        [['connect', 'linear', '--json']],
-    ])('holds %j out of 2.0: usage exit 2, no request, no local agent', async (argv) => {
+    it('holds chat move out of 2.0: usage exit 2, no request, no local agent', async () => {
         await dextoAccounts.writeLogin(dir, 'default', signedIn());
         host = {
             ...host,
@@ -243,19 +357,50 @@ describe('dexto cloud', () => {
             },
         };
 
-        expect(await runCloud(host, argv)).toBe(2);
+        expect(
+            await runCloud(host, ['chat', 'move', 'local-chat', '--to', 'cloud', '--json'])
+        ).toBe(2);
         expect(stdout).toBe('');
         expect(requests).toHaveLength(0);
     });
 
-    it('registers neither held command, and keeps their released neighbours', () => {
+    it('holds chat move while registering connector sign-in', () => {
         const registered = host.commands.map((command) => command.path.join(' '));
 
         expect(registered).not.toContain('chat move');
-        expect(registered).not.toContain('connect');
         expect(registered).toEqual(
-            expect.arrayContaining(['chat watch', 'connect claude', 'connect codex'])
+            expect.arrayContaining(['chat watch', 'connect', 'connect claude', 'connect codex'])
         );
+    });
+
+    it('requires sign-in when starting a catalog connector while signed out', async () => {
+        expect(await runCloud(host, ['connect', 'linear', '--json'])).toBe(3);
+        expect(JSON.parse(stderr).error.code).toBe('needs_sign_in');
+        expect(requests).toHaveLength(0);
+    });
+
+    // --project is a global option, so applications create reads it after runCloud takes it.
+    it('applications create sends the global --project as its cloudProjectId', async () => {
+        const project = '6f1c2f2e-4c2d-4f8e-9b8a-0d7c5e3a2b1f';
+        const argv = ['applications', 'create', 'orders', 'Orders', '--project', project];
+
+        expect(await runCloud(host, [...argv, '--dry-run', '--json'])).toBe(0);
+        expect(JSON.parse(stdout)).toMatchObject({
+            arguments: { slug: 'orders', title: 'Orders', cloudProjectId: project },
+            dry_run: true,
+            tool: 'dexto_application_create',
+        });
+        expect(requests).toHaveLength(0);
+    });
+
+    it('applications create refuses a --project that is not a UUID: exit 2, nothing sent', async () => {
+        const argv = ['applications', 'create', 'orders', 'Orders', '--project', 'not-a-uuid'];
+
+        expect(await runCloud(host, [...argv, '--dry-run', '--json'])).toBe(2);
+        expect(stdout).toBe('');
+        expect(stderr).toContain('invalid_input');
+        expect(stderr).toContain('--project must be a UUID');
+        expect(requests).toHaveLength(0);
     });
 
     it('needs a sign-in: exit 3 with the command that fixes it', async () => {
@@ -272,17 +417,46 @@ describe('dexto cloud', () => {
         });
     });
 
-    it("names the permission a sign-in lacks and how to grant it, from the API's refusal", async () => {
+    it.each(['cloud:write', 'computers:write', 'automations:write'])(
+        'exits 3 headlessly naming %s and its explicit login command',
+        async (scope) => {
+            await dextoAccounts.writeLogin(dir, 'default', signedIn());
+            reply = () =>
+                Response.json(
+                    {
+                        error: {
+                            code: 'forbidden',
+                            message: `This needs ${scope}.`,
+                            requestId: 'req_1',
+                            retryable: false,
+                            details: { scope },
+                        },
+                    },
+                    { status: 403 }
+                );
+
+            const code = await runCloud(host, ['cloud', 'projects', 'create', 'New']);
+
+            expect(code).toBe(3);
+            expect(JSON.parse(stderr).error).toMatchObject({
+                code: 'needs_permission',
+                fix: `dexto login --device --scope ${scope}`,
+            });
+            expect(granted).toEqual([]);
+        }
+    );
+
+    it('reports a feature the account does not have as not_available, with no sign-in fix', async () => {
         await dextoAccounts.writeLogin(dir, 'default', signedIn());
         reply = () =>
             Response.json(
                 {
                     error: {
-                        code: 'forbidden',
-                        message: 'This needs cloud:write.',
+                        code: 'feature_flag_denied',
+                        message: 'This feature is not available for the current account.',
                         requestId: 'req_1',
                         retryable: false,
-                        details: { scope: 'cloud:write' },
+                        details: { flagKey: 'managed_gpu', reason: 'not_granted' },
                     },
                 },
                 { status: 403 }
@@ -291,10 +465,9 @@ describe('dexto cloud', () => {
         const code = await runCloud(host, ['cloud', 'projects', 'create', 'New']);
 
         expect(code).toBe(3);
-        expect(JSON.parse(stderr).error).toMatchObject({
-            code: 'needs_permission',
-            fix: 'dexto login --device --scope cloud:write',
-        });
+        const error = JSON.parse(stderr).error;
+        expect(error).toMatchObject({ code: 'not_available', api_code: 'feature_flag_denied' });
+        expect(error.fix).toBeUndefined();
         expect(granted).toEqual([]);
     });
 
@@ -414,6 +587,98 @@ describe('dexto cloud', () => {
             );
 
         expect(await runCloud(host, ['cloud', 'api', 'GET', '/v1/agents/nope'])).toBe(5);
+    });
+
+    it.each(['computers:write', 'automations:write'])(
+        'shows the full request as rows before a %s step-up and honors a decline',
+        async (scope) => {
+            await dextoAccounts.writeLogin(dir, 'default', {
+                ...signedIn(),
+                signedInAs: {
+                    account: { email: 'sam@acme.co', id: 'acc_1', name: 'Sam Rivera' },
+                    organization: { id: 'org_1', name: 'Acme', slug: 'acme' },
+                },
+            });
+            reply = () =>
+                Response.json(
+                    {
+                        error: {
+                            code: 'forbidden',
+                            message: `This needs ${scope}.`,
+                            details: { scope },
+                        },
+                    },
+                    { status: 403 }
+                );
+            const questions: string[] = [];
+            const requested = [
+                'cloud:read',
+                'drive:read',
+                'runs:read',
+                'artifacts:read',
+                'sessions:write',
+                'projects:write',
+                'drive:write',
+                'chats:sync',
+                scope,
+            ];
+            host = {
+                ...host,
+                runtime: {
+                    ...host.runtime,
+                    stdoutIsTerminal: true,
+                    prompt: async (question) => {
+                        questions.push(question);
+                        return 'no';
+                    },
+                },
+                signInForScopes: async (_overrides, extra, confirm) => {
+                    if (!(await confirm(requested))) return false;
+                    granted.push(extra);
+                    return true;
+                },
+            };
+            expect(await runCloud(host, ['cloud', 'projects', 'create', 'New', '--table'])).toBe(3);
+            expect(questions).toEqual([
+                [
+                    `This needs ${scope}. Sign in again to request:`,
+                    '  Account       sam@acme.co',
+                    '  Organization  Acme',
+                    `  From          this computer (${os.hostname()})`,
+                    `  Access        9 permissions: ${requested.join(' ')}`,
+                    'Continue? [y/N] ',
+                ].join('\n'),
+            ]);
+            expect(granted).toEqual([]);
+            expect(requests).toHaveLength(1);
+        }
+    );
+
+    it.each([
+        ['a command', ['cloud', 'projects', 'create', 'New', '--table']],
+        ['a workspace app', ['workspace', 'drive', '--table']],
+    ])('reports a failed step-up sign-in from %s as an error, not a crash', async (_name, argv) => {
+        await dextoAccounts.writeLogin(dir, 'default', signedIn());
+        reply = () =>
+            Response.json(
+                {
+                    error: {
+                        code: 'forbidden',
+                        message: 'This needs computers:write.',
+                        details: { scope: 'computers:write' },
+                    },
+                },
+                { status: 403 }
+            );
+        host = {
+            ...host,
+            runtime: { ...host.runtime, stdoutIsTerminal: true, prompt: async () => 'y' },
+            signInForScopes: async () => {
+                throw new Error('Could not read the sign-in metadata.');
+            },
+        };
+        expect(await runCloud(host, argv)).toBe(1);
+        expect(stderr).toContain('Could not read the sign-in metadata.');
     });
 
     it('keeps cloud api on the public API', async () => {

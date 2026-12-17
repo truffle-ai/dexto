@@ -144,6 +144,20 @@ export default [
         },
     },
 
+    {
+        files: ['packages/cloud-client/**/*.ts'],
+        languageOptions: {
+            globals: {
+                Blob: 'readonly',
+                Headers: 'readonly',
+                HeadersInit: 'readonly',
+                ReadableStream: 'readonly',
+                Request: 'readonly',
+                TextDecoder: 'readonly',
+                TextEncoder: 'readonly',
+            },
+        },
+    },
     // Ignore patterns (keep existing ignores)
     {
         ignores: [
@@ -158,6 +172,7 @@ export default [
             'test-temp/**',
             '**/*.min.js',
             '**/generated/**',
+            'packages/cli/src/cli/assets/cloud-deploy/{agent-bundle,function-runtime}.mjs',
             'docs/.docusaurus/**',
             'scripts/dev.js',
             'scripts/dev-status.js',
