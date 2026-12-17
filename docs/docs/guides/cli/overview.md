@@ -622,7 +622,7 @@ dexto apps get "$APP_ID" --json
 dexto apps uninstalled --json
 ```
 
-These read only and need `apps:read`. List returns `{activeAppId, apps}`: each App's id, title, delivery and action names. Get returns one App with each action's exact input schema, whether it runs headless or needs the App's UI, its level, and the App's launch URL when it has one; an App you cannot reach fails with the server's not-found message. Uninstalled returns `{apps}`: each uninstalled App whose data is kept, with the date that data is deleted. Run a headless App action with `dexto workspace <app> <operation>`; an action that needs the App's UI runs only in the App itself, in Dexto. Installing Apps from the store and removing kept data are not `apps` commands.
+These read only and need `apps:read`. List returns `{activeAppId, apps}`: each App's id, title, delivery and action names. Get returns one App with each action's exact input schema, whether it runs headless or needs the App's UI, its level, and the App's launch URL when it has one; an App you cannot reach fails with the server's not-found message. Uninstalled returns `{apps}`: each uninstalled App whose data is kept, with the date that data is deleted. Run a headless App action with `dexto workspace <app> <operation>`; an action that needs the App's UI runs only in the App itself, in Dexto. Installing Apps from the store is not an `apps` command.
 
 Deploy an App you packaged, or check the installed App against its package:
 
@@ -632,6 +632,15 @@ dexto apps verify "$APP_ID" ./"$APP_ID"/.dexto/deploy-request.json --json
 ```
 
 The package is the `deploy-request.json` the dexto-apps packer writes, up to 40 MiB, and the App id is the `appId` it names. Both upload the package and then call `dexto_app_deploy` or `dexto_app_deployment_verify` with it, printing the tool's result. Deploy needs `apps:write` and your agreement: it asks at a terminal, and without one it fails with `needs_confirmation` until you pass `--yes`, before uploading anything. Dexto checks the package, then takes the upload, so each deploy uploads afresh. Verify needs `apps:read`, never deploys and takes nothing; `matchesPackage` says whether the installed build is the package's.
+
+To remove an uninstalled App's kept data for good, before its deletion date, name the App twice:
+
+```bash
+dexto apps uninstalled --json
+dexto apps remove-data "$APP_ID" --confirm-app-id "$APP_ID" --install-id "$INSTALL_ID" --authority-revision "$REVISION" --yes --json
+```
+
+Dexto removes only the exact install and authority revision your person reviewed, both listed by `dexto apps uninstalled`. With `--yes`, pass both `--install-id` and `--authority-revision` or nothing is called; if the App was restored or reinstalled since, it fails with `conflict` (a later revision) or `not_found` (that install is gone), and removes nothing. At a terminal without `--yes`, it looks the install up itself and asks about that exact install, revision and deletion date; with no terminal it fails with `needs_confirmation`, naming them, and its fix is the rerun with both pins and `--yes`. Pass `--install-id` too when the App has data kept from several installs. `--dry-run` shows the looked-up call without making it. This needs `apps:read` and `apps:write` and cannot be undone. `--confirm-app-id` must equal the App id, or nothing is called; `--json` prints the server's result unchanged.
 
 ## Your Dexto Workspace
 
