@@ -1483,7 +1483,9 @@ describe('ChatSession', () => {
         });
 
         async function useRealHook(
-            beforeLLMRequest: (ctx: { abortSignal?: AbortSignal }) => Promise<{ ok: true }>
+            beforeLLMRequest: (ctx: {
+                abortSignal?: AbortSignal | undefined;
+            }) => Promise<{ ok: true }>
         ) {
             const hooks = new HookManager(
                 { agentEventBus: mockServices.agentEventBus, stores: new InMemoryDextoStores() },
