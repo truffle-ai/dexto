@@ -11,10 +11,10 @@ Connect Dexto to [ClickHouse Loom](https://github.com/ClickHouse/loom) to read a
 ## Prerequisites
 
 - Node.js 22 and pnpm.
-- A running Loom deployment. Follow the [Loom quickstart](https://clickhouse.github.io/loom/getting-started/quickstart/) to install and start Loom first.
+- A running Loom deployment. Follow the [Loom quickstart](https://loom.clickhouse.com/docs/getting-started/quickstart) to install and start Loom first.
 - Authentication enabled on that deployment: `LOOM_AUTH_REQUIRED=true` with `LOOM_IDENTITY_PROVIDER` set to `trust-network` or `gateway`. `single-user` mode turns authentication off, so a caller without a token can write and a viewer token limits nothing; keep it for one local user ([deployment settings](https://loom.clickhouse.com/docs/operations/deployment)).
 - The deployment's complete MCP URL, including `/mcp`, reachable from the machine running Dexto. Use HTTPS for a remote deployment. Use the default `core` toolset for this example; the `assistant` toolset does not expose `loom_op`.
-- A dedicated, scoped Loom token whose `ns_roles` gives the namespace you intend to read the `viewer` role. Ask your deployment administrator to issue it. A flat token with `roles: [viewer]` is not enough: it can still write where its subject holds a live writer grant, while nothing widens a scoped token ([tokens and grants](https://loom.clickhouse.com/docs/guides/tokens-and-grants)). Do not use an operator token.
+- A dedicated, scoped Loom token whose `ns_roles` gives the namespace you intend to read the `viewer` role. Ask your deployment administrator to issue it. A flat token with `roles: [viewer]` is not enough: it can still write where its subject holds a live writer grant. For an ordinary namespace, the scoped role is authoritative and the token cannot write. A repository namespace is the exception: a repository's members also write its team rows with a viewer grant (`memory.set`, and `memory.update` and `memory.delete` of their own rows), so for read-only access to a repository use a token whose `ns_write` claim excludes it, or read from an ordinary namespace ([tokens and grants](https://loom.clickhouse.com/docs/guides/tokens-and-grants)). Do not use an operator token.
 - A memory key already saved in that namespace, such as a project's build command. The script reads existing data and creates no memory.
 
 Provide these values through your shell or secret manager:
@@ -96,7 +96,7 @@ Run it from a trusted terminal after setting the four required environment varia
 node read-loom.mjs
 ```
 
-The manager discovers tools over MCP, then calls Loom's `loom_op` tool with `op: 'memory.get'`. Loom fills the caller identity from the token; the request explicitly selects the namespace and memory key, and the user when `LOOM_USER_ID` is set. See the [Loom MCP reference](https://clickhouse.github.io/loom/reference/mcp/) for toolsets and authentication.
+The manager discovers tools over MCP, then calls Loom's `loom_op` tool with `op: 'memory.get'`. Loom fills the caller identity from the token; the request explicitly selects the namespace and memory key, and the user when `LOOM_USER_ID` is set. See the [Loom MCP reference](https://loom.clickhouse.com/docs/reference/mcp) for toolsets and authentication.
 
 The MCP response contains the memory result. A found memory includes `found: true` and its stored value; `found: false` means no matching memory was returned. The script prints this response, so choose a memory suitable for display in your terminal. A missing key is not a connection failure. An authentication error, unavailable server or tool error must not be interpreted as an empty memory.
 
@@ -117,7 +117,7 @@ mcpServers:
 
 Dexto expands the environment variables when it loads the configuration. Ask the agent to read the known memory key in the permitted namespace. Starting an agent requires its separately configured model and may incur provider costs; the standalone example above does not.
 
-This connection exposes Loom tools to Dexto. It does not replace Dexto's session storage or automatically copy conversations into Loom. The scoped viewer token cannot write memories. Granting additional roles or sending retrieved content to a model is a separate application decision. Code and document retrieval also require those data to be indexed or ingested in the Loom deployment; connecting the endpoint alone does not populate them.
+This connection exposes Loom tools to Dexto. It does not replace Dexto's session storage or automatically copy conversations into Loom. The scoped viewer token cannot write memories in an ordinary namespace; in a repository namespace it stays read-only only when its `ns_write` claim excludes that repository. Granting additional roles or sending retrieved content to a model is a separate application decision. Code and document retrieval also require those data to be indexed or ingested in the Loom deployment; connecting the endpoint alone does not populate them.
 
 ## Troubleshooting
 
