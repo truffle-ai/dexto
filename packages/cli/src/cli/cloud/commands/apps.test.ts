@@ -276,14 +276,27 @@ describe('dexto apps remove-data', () => {
         );
     });
 
-    it('refuses without --yes when nobody is at the terminal, naming the install, and removes nothing', async () => {
+    it('refuses without --yes when nobody is at the terminal, suggesting a rerun pinned to the install', async () => {
         const { context } = contextWith(['apps:read', 'apps:write']);
         listing(retained);
         await expect(run(context, { 'confirm-app-id': 'notes' })).rejects.toMatchObject({
             kind: 'needs_confirmation',
-            message: expect.stringContaining(retained.installId),
+            message: expect.stringContaining('authority revision 3'),
+            fix: `dexto apps remove-data notes --install-id ${retained.installId} --authority-revision 3 --yes`,
         });
         expect(query).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds to the suggested rerun only the pins it was not given', async () => {
+        const { context: base } = contextWith(['apps:read', 'apps:write']);
+        const invocation = [...base.invocation, '--install-id', retained.installId];
+        const context: CommandContext = { ...base, invocation };
+        listing(retained);
+        await expect(
+            run(context, { 'confirm-app-id': 'notes', 'install-id': retained.installId })
+        ).rejects.toMatchObject({
+            fix: `dexto apps remove-data notes --install-id ${retained.installId} --authority-revision 3 --yes`,
+        });
     });
 
     it('asks at a terminal about the exact install and removes nothing unless the person says yes', async () => {

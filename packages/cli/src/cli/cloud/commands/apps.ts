@@ -10,7 +10,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { z } from 'zod';
-import { requireConsent } from '../../interaction.js';
+import { requireConsent, rerunWith } from '../../interaction.js';
 import {
     argument,
     flag,
@@ -411,11 +411,22 @@ const removeData: Command = {
                 { dryRun: true, tool: REMOVE_TOOL, arguments: call },
                 `Would call ${REMOVE_TOOL} with ${JSON.stringify(call)}.`
             );
-        await requireConsent(
-            context,
-            yes,
-            `Permanently remove the retained data of uninstalled App ${appId}: install ${install.installId} at authority revision ${install.authorityRevision}, otherwise deleted on ${install.dataDeletedOn}.`
-        );
+        const what = `Permanently remove the retained data of uninstalled App ${appId}: install ${install.installId} at authority revision ${install.authorityRevision}, otherwise deleted on ${install.dataDeletedOn}.`;
+        // With nobody to ask, the rerun must carry the pins that --yes requires.
+        if (!yes && context.runtime.prompt === null)
+            throw new CommandFailure(
+                'needs_confirmation',
+                `${what} Run it again with --yes once your person has agreed.`,
+                rerunWith(
+                    context,
+                    ...(installId === undefined ? ['--install-id', install.installId] : []),
+                    ...(authorityRevision === undefined
+                        ? ['--authority-revision', String(install.authorityRevision)]
+                        : []),
+                    '--yes'
+                )
+            );
+        await requireConsent(context, yes, what);
         const result = await queryWorkspaceTool(context, REMOVE_TOOL, call);
         context.output.result(result, `Removed the retained data of App ${appId}.`);
     },
