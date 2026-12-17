@@ -64,7 +64,8 @@
     {
       "inputSchema": {
         "properties": {
-          "appId": {}
+          "appId": {},
+          "path": {}
         }
       },
       "name": "dexto_app_open"
