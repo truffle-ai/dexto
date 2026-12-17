@@ -571,7 +571,7 @@ To remove an uninstalled App's kept data for good, before its deletion date, nam
 dexto apps remove-data "$APP_ID" --confirm-app-id "$APP_ID" --yes --json
 ```
 
-This needs `apps:write` and cannot be undone. `--confirm-app-id` must equal the App id, or nothing is called. It asks before it runs: pass `--yes` once your person has agreed, or `--dry-run` to see the call without making it. Without `--yes` and with no terminal to ask at, it fails with `needs_confirmation` and removes nothing. An App with no kept data fails with the server's not-found message; `--json` prints the server's result unchanged.
+It first reads `dexto apps uninstalled` to find the App's kept install and its authority revision, and removes exactly that one. If the App has data kept from several installs, pass `--install-id`; pass `--authority-revision` (both are columns of `dexto apps uninstalled`) to remove only if nothing changed since your person reviewed it, or it fails with `conflict`. This needs `apps:read` and `apps:write` and cannot be undone. `--confirm-app-id` must equal the App id, or nothing is called. It asks before it runs: pass `--yes` once your person has agreed, or `--dry-run` to see the looked-up call without making it. Without `--yes` and with no terminal to ask at, it fails with `needs_confirmation` and removes nothing. An App with no kept data fails with `not_found`; `--json` prints the server's result unchanged.
 
 ## Your Dexto Workspace
 

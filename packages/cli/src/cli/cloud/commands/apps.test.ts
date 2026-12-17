@@ -36,7 +36,13 @@ const detail = {
     ok: true,
     status: 'available',
 };
-const retained = { appId: 'notes', dataDeletedOn: '2026-12-23T00:00:00.000Z', title: 'Notes' };
+const retained = {
+    appId: 'notes',
+    authorityRevision: 3,
+    dataDeletedOn: '2026-12-23T00:00:00.000Z',
+    installId: '11111111-1111-4111-8111-111111111111',
+    title: 'Notes',
+};
 
 function contextWith(scopes: readonly string[], json = true, prompt: unknown = null) {
     const output = { json, list: vi.fn(), record: vi.fn(), result: vi.fn() };
@@ -178,22 +184,31 @@ describe('dexto apps', () => {
 
 describe('dexto apps remove-data', () => {
     const removed = { appId: 'notes', status: 'removed' };
+    const other = {
+        appId: 'tasks',
+        authorityRevision: 1,
+        dataDeletedOn: '2026-12-24T00:00:00.000Z',
+        installId: '22222222-2222-4222-8222-222222222222',
+        title: 'Tasks',
+    };
+    const reviewed = { installId: retained.installId, authorityRevision: 3 };
+    const call = { appId: 'notes', confirmAppId: 'notes', ...reviewed };
     const run = (context: CommandContext, values: Record<string, string | boolean>) =>
         removeData?.run(context, { positionals: ['notes'], values });
+    const listing = (...apps: readonly object[]) => query.mockResolvedValueOnce({ apps });
 
-    it('removes with both App ids once the person agreed, printing the tool result as JSON', async () => {
-        const { context, output } = contextWith(['apps:write']);
+    it('looks up the install and authority revision, then removes once the person agreed', async () => {
+        const { context, output } = contextWith(['apps:read', 'apps:write']);
+        listing(other, retained);
         query.mockResolvedValueOnce(removed);
         await run(context, { 'confirm-app-id': 'notes', yes: true });
-        expect(query).toHaveBeenCalledWith(context, 'dexto_app_data_remove', {
-            appId: 'notes',
-            confirmAppId: 'notes',
-        });
+        expect(query).toHaveBeenNthCalledWith(1, context, 'dexto_apps_uninstalled_list', {});
+        expect(query).toHaveBeenNthCalledWith(2, context, 'dexto_app_data_remove', call);
         expect(output.result).toHaveBeenCalledWith(removed, expect.any(String));
     });
 
     it('refuses without --confirm-app-id, or with another App id, and calls nothing', async () => {
-        const { context } = contextWith(['apps:write']);
+        const { context } = contextWith(['apps:read', 'apps:write']);
         await expect(run(context, { yes: true })).rejects.toThrow('--confirm-app-id');
         await expect(run(context, { 'confirm-app-id': 'other', yes: true })).rejects.toThrow(
             '--confirm-app-id'
@@ -201,38 +216,78 @@ describe('dexto apps remove-data', () => {
         expect(query).not.toHaveBeenCalled();
     });
 
-    it('refuses without --yes when nobody is at the terminal, and calls nothing', async () => {
-        const { context } = contextWith(['apps:write']);
-        await expect(run(context, { 'confirm-app-id': 'notes' })).rejects.toMatchObject({
-            kind: 'needs_confirmation',
+    it('fails as not_found when Dexto keeps no data for the App, and removes nothing', async () => {
+        const { context } = contextWith(['apps:read', 'apps:write']);
+        listing(other);
+        await expect(run(context, { 'confirm-app-id': 'notes', yes: true })).rejects.toMatchObject({
+            kind: 'not_found',
         });
-        expect(query).not.toHaveBeenCalled();
-    });
-
-    it('asks at a terminal and calls nothing unless the person says yes', async () => {
-        const prompt = vi.fn().mockResolvedValueOnce('n').mockResolvedValueOnce('y');
-        const { context: terminal } = contextWith(['apps:write'], false, prompt);
-        await expect(run(terminal, { 'confirm-app-id': 'notes' })).rejects.toMatchObject({
-            kind: 'needs_confirmation',
-        });
-        expect(query).not.toHaveBeenCalled();
-        query.mockResolvedValueOnce(removed);
-        await run(terminal, { 'confirm-app-id': 'notes' });
         expect(query).toHaveBeenCalledTimes(1);
     });
 
-    it('shows the call under --dry-run without asking or calling', async () => {
-        const { context, output } = contextWith([]);
+    it('needs --install-id when the App has several retained installs, then uses that one', async () => {
+        const second = { ...retained, authorityRevision: 5, installId: other.installId };
+        const { context } = contextWith(['apps:read', 'apps:write']);
+        listing(retained, second);
+        await expect(run(context, { 'confirm-app-id': 'notes', yes: true })).rejects.toThrow(
+            '--install-id'
+        );
+        expect(query).toHaveBeenCalledTimes(1);
+        listing(retained, second);
+        query.mockResolvedValueOnce(removed);
+        await run(context, { 'confirm-app-id': 'notes', 'install-id': other.installId, yes: true });
+        expect(query).toHaveBeenLastCalledWith(context, 'dexto_app_data_remove', {
+            ...call,
+            authorityRevision: 5,
+            installId: other.installId,
+        });
+    });
+
+    it('refuses as a conflict when --authority-revision no longer matches the listing', async () => {
+        const { context } = contextWith(['apps:read', 'apps:write']);
+        listing(retained);
+        await expect(
+            run(context, { 'authority-revision': '2', 'confirm-app-id': 'notes', yes: true })
+        ).rejects.toMatchObject({ kind: 'conflict' });
+        expect(query).toHaveBeenCalledTimes(1);
+        listing(retained);
+        query.mockResolvedValueOnce(removed);
+        await run(context, { 'authority-revision': '3', 'confirm-app-id': 'notes', yes: true });
+        expect(query).toHaveBeenLastCalledWith(context, 'dexto_app_data_remove', call);
+    });
+
+    it('refuses without --yes when nobody is at the terminal, and removes nothing', async () => {
+        const { context } = contextWith(['apps:read', 'apps:write']);
+        listing(retained);
+        await expect(run(context, { 'confirm-app-id': 'notes' })).rejects.toMatchObject({
+            kind: 'needs_confirmation',
+        });
+        expect(query).not.toHaveBeenCalledWith(context, 'dexto_app_data_remove', call);
+    });
+
+    it('asks at a terminal and removes nothing unless the person says yes', async () => {
+        const prompt = vi.fn().mockResolvedValueOnce('n').mockResolvedValueOnce('y');
+        const { context: terminal } = contextWith(['apps:read', 'apps:write'], false, prompt);
+        listing(retained);
+        await expect(run(terminal, { 'confirm-app-id': 'notes' })).rejects.toMatchObject({
+            kind: 'needs_confirmation',
+        });
+        expect(query).not.toHaveBeenCalledWith(terminal, 'dexto_app_data_remove', call);
+        listing(retained);
+        query.mockResolvedValueOnce(removed);
+        await run(terminal, { 'confirm-app-id': 'notes' });
+        expect(query).toHaveBeenLastCalledWith(terminal, 'dexto_app_data_remove', call);
+    });
+
+    it('shows the looked-up call under --dry-run without asking or removing', async () => {
+        const { context, output } = contextWith(['apps:read']);
+        listing(retained);
         await run(context, { 'confirm-app-id': 'notes', 'dry-run': true });
         expect(output.result).toHaveBeenCalledWith(
-            {
-                dryRun: true,
-                tool: 'dexto_app_data_remove',
-                arguments: { appId: 'notes', confirmAppId: 'notes' },
-            },
+            { dryRun: true, tool: 'dexto_app_data_remove', arguments: call },
             expect.any(String)
         );
-        expect(query).not.toHaveBeenCalled();
+        expect(query).toHaveBeenCalledTimes(1);
     });
 
     it('asks for apps:write before any call', async () => {
@@ -243,9 +298,10 @@ describe('dexto apps remove-data', () => {
         expect(query).not.toHaveBeenCalled();
     });
 
-    it('passes the server not-found error through unchanged', async () => {
-        const { context } = contextWith(['apps:write']);
+    it('passes the server error through unchanged', async () => {
+        const { context } = contextWith(['apps:read', 'apps:write']);
         const failure = new Error('Uninstalled app data not found.');
+        listing(retained);
         query.mockRejectedValueOnce(failure);
         await expect(run(context, { 'confirm-app-id': 'notes', yes: true })).rejects.toBe(failure);
     });
