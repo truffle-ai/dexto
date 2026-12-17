@@ -418,6 +418,17 @@ dexto docs read cli/output
 
 `search` takes `--limit` (1 to 20, default 5) and returns `{results}`, each with `title`, `path`, `url`, `description` and a `snippet`. `read` prints the page as Markdown, or with `--json` its `{title, path, url, description, markdown}`; with no path it reads the docs home. A path with no page exits with a `not_found` failure. Both need a signed-in user, as other workspace commands do.
 
+## Search your capability catalog
+
+Page through the capabilities your account can use: Dexto platform tools, tools from your connected MCP servers, and managed connections:
+
+```bash
+dexto capabilities search "deploy a site" --json
+dexto capabilities search github --limit 50 --after 50 --json
+```
+
+This needs `capabilities:read` and searches only what your sign-in can see; it never calls a capability. `--limit` takes 1 to 100 (default 20) and `--after` skips that many results. JSON is the list shape every command prints, `{data, has_more, next_after}`, with the match count beside it as `total`; pass `next_after` as `--after` for the next page, which is `null` on the last. Each item names the capability, its paths in `aliases`, its description and whether it can be invoked. To find a command to run for something you want to do, use `dexto find` instead.
+
 ## Report a Dexto bug
 
 Send Dexto a structured bug report as you, from a JSON file, stdin or `--data`:

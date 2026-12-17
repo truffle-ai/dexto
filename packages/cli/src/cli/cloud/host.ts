@@ -11,6 +11,7 @@ import { appCommands } from './commands/apps.js';
 import { applicationCommands } from './commands/applications.js';
 import { artifactCommands } from './commands/artifacts.js';
 import { autobotCommands } from './commands/autobots.js';
+import { capabilityCommands } from './commands/capabilities.js';
 import { contactCommands } from './commands/contacts.js';
 import { gigProposalCommands } from './commands/gig-proposals.js';
 import { marketplaceCommands } from './commands/marketplace.js';
@@ -137,6 +138,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...artifactCommands,
         ...gigCommands,
         ...autobotCommands,
+        ...capabilityCommands,
         ...contactCommands,
         ...gigProposalCommands,
         ...networkCommands,
