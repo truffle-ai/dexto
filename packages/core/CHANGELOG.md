@@ -1,5 +1,13 @@
 # @dexto/core
 
+## 1.25.3
+
+### Patch Changes
+
+- 0743717: End a cancelled run once even when a hook ignores the abort and times out, keep the original setup error when a `run:complete` subscriber throws, and stop a cancelled stream from releasing a newer run that took the session.
+- 15edf2c: Keep a session busy until a cancelled stream unwinds, so a newer run never receives its late `run:complete` or loses its own completion to it.
+    - @dexto/llm@1.25.3
+
 ## 1.25.2
 
 ### Patch Changes

@@ -1,5 +1,28 @@
 # dexto
 
+## 3.2.0
+
+### Minor Changes
+
+- 7c97e08: Add `dexto apps remove-data <app_id> --confirm-app-id <app_id>` to permanently remove an uninstalled App's retained data. It removes only the install and authority revision from `dexto apps uninstalled` that the person reviewed (`--install-id` and `--authority-revision`, required with `--yes`), asks first (or takes `--yes`), offers `--dry-run`, and needs `apps:read` and `apps:write`.
+
+### Patch Changes
+
+- Updated dependencies [0743717]
+- Updated dependencies [15edf2c]
+    - @dexto/core@1.25.3
+    - @dexto/agent-config@1.25.3
+    - @dexto/agent-management@1.25.3
+    - @dexto/analytics@1.25.3
+    - @dexto/client-sdk@1.25.3
+    - @dexto/image-local@1.25.3
+    - @dexto/image-logger-agent@1.25.3
+    - @dexto/storage@1.25.3
+    - @dexto/tui@1.25.3
+    - @dexto/llm@1.25.3
+    - @dexto/cloud-client@1.25.3
+    - @dexto/registry@1.25.3
+
 ## 3.1.2
 
 ### Patch Changes
