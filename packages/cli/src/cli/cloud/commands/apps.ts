@@ -357,7 +357,7 @@ const removeData: Command = {
     options: {
         'authority-revision': {
             description:
-                'Only remove if the install is still at this authority revision from `dexto apps uninstalled`.',
+                'The authority revision your person reviewed, from `dexto apps uninstalled`. Required with --yes; a later revision is refused.',
             type: 'string',
             valueName: 'N',
         },
@@ -367,7 +367,7 @@ const removeData: Command = {
         },
         'install-id': {
             description:
-                'Which retained install to remove, from `dexto apps uninstalled`. Needed when the App has several.',
+                'The retained install your person reviewed, from `dexto apps uninstalled`. Required with --yes, and when the App has several.',
             type: 'string',
             valueName: 'ID',
         },
@@ -379,9 +379,9 @@ const removeData: Command = {
     },
     path: ['apps', 'remove-data'],
     summary:
-        "Permanently remove an uninstalled App's retained data. Pass its id twice: as app_id and --confirm-app-id. The install and authority revision come from `dexto apps uninstalled`.",
+        "Permanently remove an uninstalled App's retained data. Pass its id twice: as app_id and --confirm-app-id. With --yes, also pass the --install-id and --authority-revision your person reviewed in `dexto apps uninstalled`.",
     examples: [
-        'dexto apps remove-data "$APP_ID" --confirm-app-id "$APP_ID" --yes --json',
+        'dexto apps remove-data "$APP_ID" --confirm-app-id "$APP_ID" --dry-run --json',
         'dexto apps remove-data "$APP_ID" --confirm-app-id "$APP_ID" --install-id "$INSTALL_ID" --authority-revision "$REVISION" --yes --json',
     ],
     async run(context, input) {
@@ -391,6 +391,13 @@ const removeData: Command = {
         const installId = stringOption(input, 'install-id');
         const authorityRevision = integerOption(input, 'authority-revision');
         const dryRun = flag(input, 'dry-run');
+        const yes = flag(input, 'yes');
+        // --yes stands for a person's earlier agreement, so it must name the install they reviewed:
+        // a fresh lookup alone could reach a later install of the same App.
+        if (yes && !dryRun && (installId === undefined || authorityRevision === undefined))
+            throw new UsageError(
+                '--yes needs the reviewed --install-id and --authority-revision from `dexto apps uninstalled`.'
+            );
         await requireLoginScopes(context, dryRun ? SCOPES : [...SCOPES, 'apps:write']);
         const install = await reviewedRetainedInstall(context, appId, installId, authorityRevision);
         const call = {
@@ -406,8 +413,8 @@ const removeData: Command = {
             );
         await requireConsent(
             context,
-            flag(input, 'yes'),
-            `Permanently remove the retained data of uninstalled App ${appId}.`
+            yes,
+            `Permanently remove the retained data of uninstalled App ${appId}: install ${install.installId} at authority revision ${install.authorityRevision}, otherwise deleted on ${install.dataDeletedOn}.`
         );
         const result = await queryWorkspaceTool(context, REMOVE_TOOL, call);
         context.output.result(result, `Removed the retained data of App ${appId}.`);

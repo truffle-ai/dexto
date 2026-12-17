@@ -568,10 +568,11 @@ The package is the `deploy-request.json` the dexto-apps packer writes, up to 40 
 To remove an uninstalled App's kept data for good, before its deletion date, name the App twice:
 
 ```bash
-dexto apps remove-data "$APP_ID" --confirm-app-id "$APP_ID" --yes --json
+dexto apps uninstalled --json
+dexto apps remove-data "$APP_ID" --confirm-app-id "$APP_ID" --install-id "$INSTALL_ID" --authority-revision "$REVISION" --yes --json
 ```
 
-It first reads `dexto apps uninstalled` to find the App's kept install and its authority revision, and removes exactly that one. If the App has data kept from several installs, pass `--install-id`; pass `--authority-revision` (both are columns of `dexto apps uninstalled`) to remove only if nothing changed since your person reviewed it, or it fails with `conflict`. This needs `apps:read` and `apps:write` and cannot be undone. `--confirm-app-id` must equal the App id, or nothing is called. It asks before it runs: pass `--yes` once your person has agreed, or `--dry-run` to see the looked-up call without making it. Without `--yes` and with no terminal to ask at, it fails with `needs_confirmation` and removes nothing. An App with no kept data fails with `not_found`; `--json` prints the server's result unchanged.
+Dexto removes only the exact install and authority revision your person reviewed, both listed by `dexto apps uninstalled`. With `--yes`, pass both `--install-id` and `--authority-revision` or nothing is called; if the App was restored or reinstalled since, it fails with `conflict` (a later revision) or `not_found` (that install is gone), and removes nothing. At a terminal without `--yes`, it looks the install up itself and asks about that exact install, revision and deletion date; with no terminal it fails with `needs_confirmation`, naming them. Pass `--install-id` too when the App has data kept from several installs. `--dry-run` shows the looked-up call without making it. This needs `apps:read` and `apps:write` and cannot be undone. `--confirm-app-id` must equal the App id, or nothing is called; `--json` prints the server's result unchanged.
 
 ## Your Dexto Workspace
 
