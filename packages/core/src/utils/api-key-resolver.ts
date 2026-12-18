@@ -57,9 +57,9 @@ function resolveDextoApiKeyFromAuthConfig(): string | undefined {
             return undefined;
         }
 
-        // Dexto API keys are often bootstrapped into process.env at startup.
-        // Re-reading auth.json here ensures relogin/rotation takes effect without restart.
-        process.env.DEXTO_API_KEY = authKey;
+        // Re-reading auth.json here ensures relogin/rotation takes effect without restart. The key is
+        // returned, never written to process.env: DEXTO_API_KEY there comes before a saved sign-in, so
+        // a dexto 1.x key left in auth.json would otherwise act and bill instead of the sign-in.
         return authKey;
     } catch {
         return undefined;

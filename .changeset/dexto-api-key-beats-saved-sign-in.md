@@ -1,4 +1,5 @@
 ---
+'@dexto/core': patch
 '@dexto/agent-management': patch
 'dexto': patch
 ---
