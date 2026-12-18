@@ -81,14 +81,14 @@ describe('Dexto models on the sign-in', () => {
         expect(sent[0]?.headers.has('dexto-cloud-project')).toBe(false);
     });
 
-    it('sends the sign-in, not DEXTO_API_KEY, when both are there', async () => {
+    it('sends DEXTO_API_KEY, not the sign-in, when both are there', async () => {
         await writeLogin(dir, 'default', signedIn());
         options = { ...options, environment: { DEXTO_API_KEY: 'dxt_env' } };
 
         await call();
 
-        expect(sent[0]?.headers.get('authorization')).toBe('Bearer access-1');
-        expect(sent[0]?.headers.get('dexto-cloud-project')).toBe('prj_main');
+        expect(sent[0]?.headers.get('authorization')).toBe('Bearer dxt_env');
+        expect(sent[0]?.headers.has('dexto-cloud-project')).toBe(false);
     });
 
     it("sends the sign-in's token and Cloud project to the public API", async () => {
@@ -124,7 +124,6 @@ describe('Dexto models on the sign-in', () => {
         await writeLogin(dir, 'default', signedIn({ expiresAt: new Date().toISOString() }));
         options = {
             ...options,
-            environment: { DEXTO_API_KEY: 'dxt_env' },
             refresh: async () => {
                 throw new SignInExpired(null);
             },
@@ -183,12 +182,12 @@ describe('Dexto models on the sign-in', () => {
         await expect(dextoModelAccess(options)).resolves.toEqual({ status: 'ready' });
     });
 
-    it('judges the sign-in, not DEXTO_API_KEY, when both are there', async () => {
-        options = { ...options, environment: { DEXTO_API_KEY: 'dxt_env' } };
-        await expect(dextoModelAccess(options)).resolves.toEqual({ status: 'ready' });
-
+    it('judges DEXTO_API_KEY, not the sign-in, when both are there', async () => {
         await writeLogin(dir, 'default', signedIn({ scopes: ['cloud:read'] }));
         await expect(dextoModelAccess(options)).resolves.toEqual({ status: 'needs_scope' });
+
+        options = { ...options, environment: { DEXTO_API_KEY: 'dxt_env' } };
+        await expect(dextoModelAccess(options)).resolves.toEqual({ status: 'ready' });
     });
 
     it('is how the model auth resolver runs dexto-nova', async () => {

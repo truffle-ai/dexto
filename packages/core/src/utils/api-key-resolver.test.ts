@@ -42,7 +42,16 @@ describe('resolveApiKeyForProvider', () => {
         const { resolveApiKeyForProvider } = await import('./api-key-resolver.js');
 
         expect(resolveApiKeyForProvider('dexto-nova')).toBe('fresh-auth-key');
-        expect(process.env.DEXTO_API_KEY).toBe('fresh-auth-key');
+        expect(process.env.DEXTO_API_KEY).toBe('stale-env-key');
+    });
+
+    it('never puts the auth.json key into the environment, where it would beat a sign-in', async () => {
+        fs.writeFileSync(authPath, JSON.stringify({ dextoApiKey: 'dexto1-key' }));
+
+        const { resolveApiKeyForProvider } = await import('./api-key-resolver.js');
+
+        expect(resolveApiKeyForProvider('dexto-nova')).toBe('dexto1-key');
+        expect(process.env.DEXTO_API_KEY).toBeUndefined();
     });
 
     it('falls back to environment variables for non-Dexto providers', async () => {

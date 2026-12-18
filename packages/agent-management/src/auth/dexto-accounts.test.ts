@@ -280,14 +280,19 @@ describe('accounts', () => {
         const resolve = (apiKey: string | null, environment: Record<string, string>) =>
             resolveCredential({ dir, apiKey, environment, profile: null, refresh: noRefresh });
 
-        it('uses the sign-in when DEXTO_API_KEY is set too', async () => {
+        it('uses DEXTO_API_KEY over a saved sign-in', async () => {
             await writeLogin(dir, 'default', oauthLogin());
 
             await expect(resolve(null, { DEXTO_API_KEY: 'dxt_env' })).resolves.toMatchObject({
+                kind: 'api_key',
+                token: 'dxt_env',
+                source: 'environment',
+                profile: 'default',
+            });
+            await expect(resolve(null, { DEXTO_API_KEY: '  ' })).resolves.toMatchObject({
                 kind: 'oauth',
                 token: 'access-1',
                 source: 'sign_in',
-                profile: 'default',
             });
         });
 
@@ -325,14 +330,14 @@ describe('accounts', () => {
             });
         });
 
-        it('names the profile whose sign-in expired, and uses no DEXTO_API_KEY instead', async () => {
+        it('names the profile whose sign-in expired', async () => {
             await writeLogin(dir, 'work', oauthLogin({ expiresAt: new Date().toISOString() }));
 
             await expect(
                 resolveCredential({
                     dir,
                     apiKey: null,
-                    environment: { DEXTO_API_KEY: 'dxt_env', DEXTO_PROFILE: 'work' },
+                    environment: { DEXTO_PROFILE: 'work' },
                     profile: null,
                     refresh: async () => {
                         throw new SignInExpired(null);
@@ -343,7 +348,7 @@ describe('accounts', () => {
             );
         });
 
-        it('refreshes an expiring sign-in even when DEXTO_API_KEY is set', async () => {
+        it('uses DEXTO_API_KEY without refreshing an expiring sign-in', async () => {
             await writeLogin(dir, 'default', oauthLogin({ expiresAt: new Date().toISOString() }));
 
             await expect(
@@ -352,14 +357,9 @@ describe('accounts', () => {
                     apiKey: null,
                     environment: { DEXTO_API_KEY: 'dxt_env' },
                     profile: null,
-                    refresh: async (login) => ({
-                        ...login,
-                        accessToken: 'access-2',
-                        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-                    }),
+                    refresh: noRefresh,
                 })
-            ).resolves.toMatchObject({ kind: 'oauth', token: 'access-2', source: 'sign_in' });
-            expect(await readLogin(dir, 'default')).toMatchObject({ accessToken: 'access-2' });
+            ).resolves.toMatchObject({ kind: 'api_key', token: 'dxt_env', source: 'environment' });
         });
 
         it('is signed out without a key or a saved login', async () => {

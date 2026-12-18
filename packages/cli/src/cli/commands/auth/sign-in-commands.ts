@@ -377,6 +377,13 @@ export async function whoami(
                 : credential.source === 'environment'
                   ? ' (from DEXTO_API_KEY)'
                   : ` (saved key, profile ${credential.profile})`;
+        if (
+            credential.source === 'environment' &&
+            (await readLogin(context.dir, credential.profile))?.kind === 'oauth'
+        )
+            context.note(
+                `DEXTO_API_KEY comes before the saved sign-in (profile ${credential.profile}), so the sign-in is not used. Unset DEXTO_API_KEY to use it.`
+            );
         context.result(
             { as: 'api_key', key: maskApiKey(credential.token), source: credential.source },
             field('api key', `${maskApiKey(credential.token)}${from}`)
@@ -384,8 +391,6 @@ export async function whoami(
         return;
     }
     const { login: saved } = credential;
-    if (nonEmpty(context.environment.DEXTO_API_KEY?.trim()) !== null)
-        context.note('DEXTO_API_KEY is set, but the saved sign-in comes first, so it is not used.');
     const text = signalOn()
         ? whoamiLines(credential.profile, saved).join('\n')
         : [
