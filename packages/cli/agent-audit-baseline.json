@@ -266,6 +266,13 @@
     "examples": true
   },
   {
+    "command": "apps remove-data",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "apps services",
     "json": true,
     "dryRun": false,
@@ -306,6 +313,13 @@
     "dryRun": true,
     "nonInteractiveFlag": false,
     "examples": false
+  },
+  {
+    "command": "asks answer",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
   },
   {
     "command": "autobots chat",
@@ -1498,6 +1512,13 @@
     "examples": false
   },
   {
+    "command": "projects handoff",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "projects install-recipe",
     "json": true,
     "dryRun": false,
@@ -1785,6 +1806,13 @@
     "examples": true
   },
   {
+    "command": "subscriptions status",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
     "command": "trace list",
     "json": true,
     "dryRun": false,
@@ -2058,6 +2086,13 @@
     "examples": false
   },
   {
+    "command": "workspace gigs propose",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "workspace gigs publish",
     "json": true,
     "dryRun": true,
@@ -2077,6 +2112,13 @@
     "dryRun": false,
     "nonInteractiveFlag": false,
     "examples": false
+  },
+  {
+    "command": "workspace gigs withdraw",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
   },
   {
     "command": "workspace mcp-servers import",
@@ -2110,6 +2152,27 @@
     "command": "workspace network send",
     "json": true,
     "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace postgres create",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace postgres grant",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace postgres migrate",
+    "json": true,
+    "dryRun": true,
     "nonInteractiveFlag": true,
     "examples": true
   },
@@ -2166,6 +2229,13 @@
     "command": "workspace share unshare-public",
     "json": true,
     "dryRun": true,
+    "nonInteractiveFlag": false,
+    "examples": true
+  },
+  {
+    "command": "workspace sites collections list",
+    "json": true,
+    "dryRun": false,
     "nonInteractiveFlag": false,
     "examples": true
   },

@@ -9,8 +9,8 @@
 # Actions) with organization `truffle-ai`, repository `dexto`, workflow filename
 # `changesets-publish.yml` and environment `npm-publish`. All 22 published packages have one
 # (7 Dec 2026; set with scripts/npm-trusted-publishers.sh), and every package.json carries the
-# matching `repository.url`. Every job that talks to npm through OIDC (release and the two dist-tag
-# jobs) runs in the `npm-publish` GitHub environment, which deploys from main only: the OIDC token
+# matching `repository.url`. Every job that talks to npm through OIDC runs in the `npm-publish`
+# GitHub environment, which deploys from main only: the OIDC token
 # carries the environment, and npm refuses a token without it. The publish step passes no
 # NPM_TOKEN: when the exchange fails, npm has only setup-node's placeholder token, the publish
 # fails, and npm-publish-guard.sh (NPM_AUTH=oidc) points at the Trusted Publisher settings.
@@ -19,11 +19,9 @@
 # check-trusted-publishing then confirms on the registry that every package this run published
 # went out through trusted publishing. Add a newly published package to that job's list.
 #
-# dist-tags (DEXTO-5353): move-next-up-to-latest and the hand move (run this workflow with
-# "move_dist_tag" on) move `dexto` and `@dexto/core` dist-tags through the same Trusted Publisher,
-# with no NPM_TOKEN, so on those two packages it also has "Allow npm dist-tag" checked (npmjs.com
-# only; `npm trust` has no flag for it). One entry for both keeps it alive: npm expires an entry
-# that has no successful publish within 2 days, and a dist-tag-only entry would never publish.
+# Dist-tag writes require separate Trusted Publisher permission (DEXTO-5353). Regular releases
+# skip reconciling `next` with `latest` (DEXTO-6238). The manually dispatched "move_dist_tag" mode
+# uses the release's Trusted Publisher and requires "Allow npm dist-tag" for the selected package.
 #
 # An earlier attempt was reverted on 14 Jan 2026 (a2ff7237186ce21f0ff36edbf7b79794432cf572): new
 # packages need a manual first publish and each package needs its own Trusted Publisher.
@@ -37,6 +35,10 @@ on:
   # dist-tag (the move-dist-tag job) and releases nothing.
   workflow_dispatch:
     inputs:
+      publish_cli_2_18_1:
+        description: 'Publish only the 2.18.1 Node startup hotfix (npm)'
+        type: boolean
+        default: false
       move_dist_tag:
         description: 'Only move an npm dist-tag (the three fields below); no release'
         type: boolean
@@ -65,7 +67,7 @@ permissions:
 
 jobs:
   release:
-    if: ${{ !inputs.move_dist_tag }}
+    if: ${{ !inputs.move_dist_tag && !inputs.publish_cli_2_18_1 }}
     outputs:
       published: ${{ steps.changesets.outputs.published }}
       published_packages: ${{ steps.changesets.outputs.publishedPackages }}
@@ -142,20 +144,101 @@ jobs:
           version: pnpm run changeset:version
           publish: bash scripts/npm-publish-guard.sh pnpm -w changeset publish
 
-  # Check on the registry that every package this run published went out through trusted
-  # publishing (`_npmUser.trustedPublisher`). Its own job: a mismatch fails loudly but never holds
-  # up the tag move or the binaries.
-  check-trusted-publishing:
-    needs: release
-    if: needs.release.outputs.published == 'true'
+  # A one-off backport while the pending main release contains breaking CLI changes.
+  # No arbitrary ref or package input, and the build has no publishing permissions.
+  build-cli-patch:
+    if: github.ref == 'refs/heads/main' && inputs.publish_cli_2_18_1 && !inputs.move_dist_tag
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bash scripts/pack-cli-2-18-1.sh "$RUNNER_TEMP/cli-patch"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20.6.1'
+      - name: Verify the old Node login failure is actionable
+        run: |
+          tar -xzf "$RUNNER_TEMP/cli-patch/dexto-2.18.1.tgz" -C "$RUNNER_TEMP/cli-patch"
+          status=0
+          output=$(node "$RUNNER_TEMP/cli-patch/package/dist/index.js" login 2>&1) || status=$?
+          test "$status" -eq 1
+          grep -Fq 'You are running v20.6.1.' <<< "$output"
+          ! grep -Eq 'SyntaxError|node:zlib' <<< "$output"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-2.18.1
+          path: ${{ runner.temp }}/cli-patch/dexto-2.18.1.tgz
+          if-no-files-found: error
+
+  publish-cli-patch:
+    needs: build-cli-patch
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: changesets-release
+      cancel-in-progress: false
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+      published_packages: ${{ steps.publish.outputs.published_packages }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-2.18.1
+          path: ${{ runner.temp }}/cli-patch
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+      - run: npm install -g npm@11.6.2
+      - name: Publish 2.18.1 or resume its post-publish checks
+        id: publish
+        env:
+          NPM_AUTH: oidc
+          NPM_CONFIG_PROVENANCE: 'true'
+        run: |
+          set -euo pipefail
+          latest=$(NPM_CONFIG_USERCONFIG=/dev/null npm view dexto dist-tags.latest --prefer-online)
+          case "$latest" in
+            2.18.0)
+              bash scripts/npm-publish-guard.sh npm publish "$RUNNER_TEMP/cli-patch/dexto-2.18.1.tgz" --tag latest --access public --ignore-scripts
+              ;;
+            2.18.1)
+              # npm already accepted the immutable version. Resume its provenance check.
+              echo '2.18.1 is already latest; resuming post-publish checks.'
+              ;;
+            *) echo "::error::Expected npm latest 2.18.0 or 2.18.1, found $latest"; exit 1 ;;
+          esac
+          echo 'published=true' >> "$GITHUB_OUTPUT"
+          echo 'published_packages=[{"name":"dexto","version":"2.18.1"}]' >> "$GITHUB_OUTPUT"
+
+  # Check on the registry that every package this run published went out through trusted
+  # publishing (`_npmUser.trustedPublisher`). This check runs independently of the binary build.
+  check-trusted-publishing:
+    needs: [release, publish-cli-patch]
+    if: ${{ !cancelled() && (needs.release.outputs.published == 'true' || needs.publish-cli-patch.outputs.published == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
       - name: Check every published package went out through trusted publishing
         env:
-          PUBLISHED_PACKAGES: ${{ needs.release.outputs.published_packages }}
+          PUBLISHED_PACKAGES: ${{ needs.release.outputs.published_packages || needs.publish-cli-patch.outputs.published_packages }}
         run: >-
           bash scripts/npm-check-trusted-publish.sh dexto
           @dexto/agent-config @dexto/agent-management @dexto/analytics @dexto/client-sdk
@@ -164,125 +247,13 @@ jobs:
           @dexto/tools-builtins @dexto/tools-filesystem @dexto/tools-lifecycle @dexto/tools-plan
           @dexto/tools-process @dexto/tools-scheduler @dexto/tools-todo @dexto/tui
 
-  # `next` is the newest of `latest` and the newest beta, so it must never sit below `latest`
-  # (DEXTO-2518). A stable publish moves `latest` only, so for `dexto` and `@dexto/core`, each on
-  # its own, move `next` up to `latest` when `next` is missing or older. A package that was not
-  # published, or was published as a prerelease (pre mode leaves `latest` alone), is skipped.
-  # This is its own job, not a step of `release`, so a
-  # newer push cancelling `release` cannot cut it short, and a failed tag move never holds up the
-  # standalone binaries. It needs no GitHub token.
-  #
-  # npm authentication: trusted publishing, no NPM_TOKEN (DEXTO-5353, see the header). npm 11.21.0
-  # or later exchanges the job's OIDC token for one that can move dist-tags.
-  # https://docs.npmjs.com/trusted-publishers#managing-dist-tags-with-trusted-publishing
-  move-next-up-to-latest:
-    needs: release
-    if: needs.release.outputs.published == 'true'
-    runs-on: ubuntu-latest
-    environment: npm-publish
-    permissions:
-      id-token: write
-    steps:
-      # No registry-url: setup-node's .npmrc only carries a token placeholder, and the default
-      # registry is npmjs.org.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install an npm that moves dist-tags with trusted publishing
-        run: |
-          npm install -g npm@11.21.3
-          npm --version
-      - name: Move next up to latest if it fell behind
-        env:
-          PUBLISHED_PACKAGES: ${{ needs.release.outputs.published_packages }}
-        run: |
-          set -euo pipefail
-
-          # Read anonymously, as move-dist-tag does.
-          view_tag() { NPM_CONFIG_USERCONFIG=/dev/null npm view "$1" "dist-tags.$2"; }
-
-          # Semver precedence with prereleases, so 2.3.0-beta.1 > 2.2.3 > 2.2.3-beta.9.
-          # Prints "behind" when next ($1) is missing or lower than latest ($2), else "ok".
-          compare_next() {
-            NEXT="$1" LATEST="$2" node -e '
-            const parse = (v) => {
-              const [core, pre] = v.split("+")[0].split(/-(.*)/s);
-              return { core: core.split(".").map(Number), pre: pre ? pre.split(".") : [] };
-            };
-            const comparePart = (a, b) => {
-              const [an, bn] = [/^\d+$/.test(a), /^\d+$/.test(b)];
-              if (an && bn) return Number(a) - Number(b);
-              if (an !== bn) return an ? -1 : 1;
-              return a < b ? -1 : a > b ? 1 : 0;
-            };
-            const compare = (x, y) => {
-              const [a, b] = [parse(x), parse(y)];
-              const core = a.core.map((n, i) => n - b.core[i]).find((d) => d !== 0) ?? 0;
-              if (core !== 0) return core;
-              if (!a.pre.length || !b.pre.length) return b.pre.length - a.pre.length;
-              for (let i = 0; i < Math.min(a.pre.length, b.pre.length); i++) {
-                const d = comparePart(a.pre[i], b.pre[i]);
-                if (d !== 0) return d;
-              }
-              return a.pre.length - b.pre.length;
-            };
-            const { LATEST, NEXT } = process.env;
-            console.log(!NEXT || compare(NEXT, LATEST) < 0 ? "behind" : "ok");
-          '
-          }
-
-          # Called in an `||` list, where bash ignores `set -e`, so every command that can fail
-          # returns explicitly.
-          move_next_up() {
-            local package="$1" version latest next behind attempt
-            version="$(jq -r --arg name "${package}" 'map(select(.name == $name)) | .[0].version // empty' <<< "${PUBLISHED_PACKAGES}")" || return 1
-            if [[ -z "${version}" ]]; then
-              echo "${package} was not published; next stays where it is."
-              return 0
-            fi
-            if [[ "${version}" == *-* ]]; then
-              echo "${package}@${version} is a prerelease, so latest did not move; next stays where it is."
-              return 0
-            fi
-
-            # The registry can serve the tags from before the publish for a short while, so wait
-            # for latest to show this version.
-            for attempt in {1..12}; do
-              latest="$(view_tag "${package}" latest)" || return 1
-              [[ "${latest}" == "${version}" ]] && break
-              echo "${package}: latest is '${latest}', waiting for ${version} (attempt ${attempt}/12)..."
-              sleep 10
-            done
-            if [[ "${latest}" != "${version}" ]]; then
-              echo "::warning::${package}: latest is '${latest}', not the published ${version}; leaving next alone."
-              return 0
-            fi
-            next="$(view_tag "${package}" next)" || return 1
-            behind="$(compare_next "${next}" "${latest}")" || return 1
-
-            if [[ "${behind}" != behind ]]; then
-              echo "${package}: next is ${next}, not below latest ${latest}; next stays where it is."
-              return 0
-            fi
-            echo "${package}: next is '${next:-missing}', below latest ${latest}; moving next to ${latest}."
-            npm dist-tag add "${package}@${latest}" next || return 1
-            echo "${package} dist-tags after the move:"
-            NPM_CONFIG_USERCONFIG=/dev/null npm dist-tag ls "${package}" || return 1
-          }
-
-          failed=0
-          for package in dexto @dexto/core; do
-            move_next_up "${package}" || { echo "::error::Could not check or move next for ${package}."; failed=1; }
-          done
-          exit "${failed}"
-
   # Moves a dist-tag of `dexto` or `@dexto/core` to a version already on npm, by hand only
   # (DEXTO-2518): run this workflow with "move_dist_tag" on. It never publishes. Guards run before
   # the write: the package must be `dexto` or `@dexto/core`, the version must exist on npm, the tag
   # must be `next` or `latest`, and `latest` never moves backwards or onto a prerelease. It lives in
   # this workflow, not its own file, so it uses the release's Trusted Publisher (see the header).
   move-dist-tag:
-    if: ${{ inputs.move_dist_tag }}
+    if: ${{ inputs.move_dist_tag && !inputs.publish_cli_2_18_1 }}
     runs-on: ubuntu-latest
     environment: npm-publish
     permissions:

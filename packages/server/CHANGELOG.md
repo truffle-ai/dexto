@@ -1,5 +1,60 @@
 # @dexto/server
 
+## 1.25.3
+
+### Patch Changes
+
+- Updated dependencies [0743717]
+- Updated dependencies [15edf2c]
+    - @dexto/core@1.25.3
+    - @dexto/agent-config@1.25.3
+    - @dexto/agent-management@1.25.3
+    - @dexto/image-local@1.25.3
+    - @dexto/storage@1.25.3
+    - @dexto/tools-scheduler@1.25.3
+    - @dexto/llm@1.25.3
+
+## 1.25.2
+
+### Patch Changes
+
+- Updated dependencies [7c3202f]
+    - @dexto/core@1.25.2
+    - @dexto/agent-config@1.25.2
+    - @dexto/agent-management@1.25.2
+    - @dexto/image-local@1.25.2
+    - @dexto/storage@1.25.2
+    - @dexto/tools-scheduler@1.25.2
+    - @dexto/llm@1.25.2
+
+## 1.25.1
+
+### Patch Changes
+
+- Updated dependencies [e9c88f1]
+    - @dexto/agent-management@1.25.1
+    - @dexto/image-local@1.25.1
+    - @dexto/core@1.25.1
+    - @dexto/storage@1.25.1
+    - @dexto/llm@1.25.1
+    - @dexto/agent-config@1.25.1
+    - @dexto/tools-scheduler@1.25.1
+
+## 1.25.0
+
+### Patch Changes
+
+- Updated dependencies [0e29c12]
+- Updated dependencies [e300bdf]
+- Updated dependencies [72c2292]
+    - @dexto/agent-management@1.25.0
+    - @dexto/core@1.25.0
+    - @dexto/image-local@1.25.0
+    - @dexto/agent-config@1.25.0
+    - @dexto/storage@1.25.0
+    - @dexto/tools-scheduler@1.25.0
+    - @dexto/llm@1.25.0
+
 ## 1.24.0
 
 ### Patch Changes

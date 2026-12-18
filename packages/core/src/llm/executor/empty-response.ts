@@ -27,3 +27,17 @@ function hasZeroUsage(usage: TokenUsage): boolean {
         (usage.cacheWriteTokens ?? 0) === 0
     );
 }
+
+/**
+ * The provider's content filter ended the reply before any text or tool call (reasoning alone is
+ * no output). TurnExecutor fails the turn with llm_content_filtered and never retries it.
+ */
+export function isContentFilteredBeforeOutput(
+    result: Pick<StreamProcessorResult, 'text' | 'finishReason' | 'toolCalls'>
+): boolean {
+    return (
+        result.finishReason === 'content-filter' &&
+        result.text === '' &&
+        result.toolCalls.length === 0
+    );
+}

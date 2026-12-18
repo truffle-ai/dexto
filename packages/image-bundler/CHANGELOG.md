@@ -1,5 +1,38 @@
 # @dexto/image-bundler
 
+## 1.25.3
+
+### Patch Changes
+
+- Updated dependencies [0743717]
+- Updated dependencies [15edf2c]
+    - @dexto/core@1.25.3
+    - @dexto/agent-config@1.25.3
+
+## 1.25.2
+
+### Patch Changes
+
+- Updated dependencies [7c3202f]
+    - @dexto/core@1.25.2
+    - @dexto/agent-config@1.25.2
+
+## 1.25.1
+
+### Patch Changes
+
+- @dexto/core@1.25.1
+- @dexto/agent-config@1.25.1
+
+## 1.25.0
+
+### Patch Changes
+
+- Updated dependencies [e300bdf]
+- Updated dependencies [72c2292]
+    - @dexto/core@1.25.0
+    - @dexto/agent-config@1.25.0
+
 ## 1.24.0
 
 ### Patch Changes

@@ -1366,6 +1366,57 @@ describe('ChatSession', () => {
             expect(runCompletes).toEqual([expect.objectContaining({ finishReason: 'cancelled' })]);
         });
 
+        test('does not start a stream while a cancelled stream is still unwinding', async () => {
+            const entered = createDeferred<void>();
+            const release = createDeferred<void>();
+            const runCompletes: SessionEventMap['run:complete'][] = [];
+            chatSession.eventBus.on('run:complete', (payload) => runCompletes.push(payload));
+            mockLLMService.stream.mockImplementationOnce(async () => {
+                entered.resolve();
+                await release.promise;
+                chatSession.eventBus.emit('run:complete', {
+                    finishReason: 'cancelled',
+                    stepCount: 1,
+                    durationMs: 1,
+                });
+                throw abortError();
+            });
+            const prior = chatSession.stream('first');
+            await entered.promise;
+            expect(chatSession.cancel()).toBe(true);
+
+            expect(chatSession.isBusy()).toBe(true);
+            await expect(chatSession.stream('second')).rejects.toMatchObject({
+                code: SessionErrorCode.SESSION_BUSY,
+            });
+
+            release.resolve();
+            await prior;
+            expect(chatSession.isBusy()).toBe(false);
+            mockLLMService.stream.mockImplementationOnce(async () => {
+                chatSession.eventBus.emit('run:complete', {
+                    finishReason: 'stop',
+                    stepCount: 1,
+                    durationMs: 1,
+                });
+                return { text: 'second' };
+            });
+            await expect(chatSession.stream('second')).resolves.toEqual({ text: 'second' });
+
+            expect(mockLLMService.stream).toHaveBeenCalledTimes(2);
+            expect(runCompletes).toEqual([
+                expect.objectContaining({ finishReason: 'cancelled' }),
+                expect.objectContaining({ finishReason: 'stop' }),
+            ]);
+            const forwardedCompletes = mockServices.agentEventBus.emit.mock.calls.filter(
+                ([name]: [string]) => name === 'run:complete'
+            );
+            expect(forwardedCompletes).toEqual([
+                ['run:complete', expect.objectContaining({ sessionId, finishReason: 'cancelled' })],
+                ['run:complete', expect.objectContaining({ sessionId, finishReason: 'stop' })],
+            ]);
+        });
+
         test('does not duplicate a completion emitted during turn driver setup', async () => {
             const runCompletes: SessionEventMap['run:complete'][] = [];
             chatSession.eventBus.on('run:complete', (payload) => runCompletes.push(payload));
@@ -1428,6 +1479,119 @@ describe('ChatSession', () => {
             await chatSession.stream('hello');
 
             expect(runCompletes).toEqual([expect.objectContaining({ finishReason: 'error' })]);
+            expect(chatSession.isBusy()).toBe(false);
+        });
+
+        async function useRealHook(
+            beforeLLMRequest: (ctx: {
+                abortSignal?: AbortSignal | undefined;
+            }) => Promise<{ ok: true }>
+        ) {
+            const hooks = new HookManager(
+                { agentEventBus: mockServices.agentEventBus, stores: new InMemoryDextoStores() },
+                [{ beforeLLMRequest: (_payload, ctx) => beforeLLMRequest(ctx) }],
+                mockLogger
+            );
+            await hooks.initialize();
+            mockServices.hookManager = hooks;
+        }
+
+        test('ends a cancelled setup once when a real hook honours the abort after it starts', async () => {
+            const entered = createDeferred<void>();
+            await useRealHook(async (ctx) => {
+                entered.resolve();
+                await new Promise<never>((_resolve, reject) => {
+                    ctx.abortSignal?.addEventListener('abort', () => reject(abortError()));
+                });
+                return { ok: true };
+            });
+            const runCompletes: SessionEventMap['run:complete'][] = [];
+            chatSession.eventBus.on('run:complete', (payload) => runCompletes.push(payload));
+
+            const pending = chatSession.createTurnDriver({ kind: 'start', content: 'hello' });
+            const rejection = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+            await entered.promise;
+            expect(chatSession.cancel()).toBe(true);
+            await rejection;
+
+            expect(mockLLMService.createTurnDriver).not.toHaveBeenCalled();
+            expect(runCompletes).toEqual([
+                expect.objectContaining({ finishReason: 'cancelled', stepCount: 0 }),
+            ]);
+            expect(chatSession.isBusy()).toBe(false);
+        });
+
+        test('ends a cancelled setup once when the hook ignores the abort and times out', async () => {
+            vi.useFakeTimers();
+            try {
+                const entered = createDeferred<void>();
+                await useRealHook(async () => {
+                    entered.resolve();
+                    return await new Promise<never>(() => {});
+                });
+                const runCompletes: SessionEventMap['run:complete'][] = [];
+                chatSession.eventBus.on('run:complete', (payload) => runCompletes.push(payload));
+
+                const pending = chatSession.createTurnDriver({ kind: 'start', content: 'hello' });
+                const rejection = expect(pending).rejects.toMatchObject({
+                    code: HookErrorCode.HOOK_EXECUTION_TIMEOUT,
+                });
+                await entered.promise;
+                expect(chatSession.cancel()).toBe(true);
+                await vi.advanceTimersByTimeAsync(5000);
+                await rejection;
+
+                expect(mockLLMService.createTurnDriver).not.toHaveBeenCalled();
+                expect(runCompletes).toEqual([
+                    expect.objectContaining({ finishReason: 'cancelled', stepCount: 0 }),
+                ]);
+                expect(chatSession.isBusy()).toBe(false);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        test('ends a cancelled stream once when the hook ignores the abort and times out', async () => {
+            vi.useFakeTimers();
+            try {
+                const entered = createDeferred<void>();
+                await useRealHook(async () => {
+                    entered.resolve();
+                    return await new Promise<never>(() => {});
+                });
+                const runCompletes: SessionEventMap['run:complete'][] = [];
+                chatSession.eventBus.on('run:complete', (payload) => runCompletes.push(payload));
+
+                const pending = chatSession.stream('hello');
+                await entered.promise;
+                expect(chatSession.cancel()).toBe(true);
+                await vi.advanceTimersByTimeAsync(5000);
+
+                await expect(pending).resolves.toEqual({ text: '' });
+                expect(mockLLMService.stream).not.toHaveBeenCalled();
+                expect(runCompletes).toEqual([
+                    expect.objectContaining({ finishReason: 'cancelled', stepCount: 0 }),
+                ]);
+                expect(chatSession.isBusy()).toBe(false);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        test('keeps the setup abort error when a run:complete subscriber throws', async () => {
+            chatSession.eventBus.on('run:complete', () => {
+                throw new Error('subscriber failed');
+            });
+            const caller = new AbortController();
+            caller.abort();
+
+            await expect(
+                chatSession.createTurnDriver({
+                    kind: 'start',
+                    content: 'hello',
+                    signal: caller.signal,
+                })
+            ).rejects.toMatchObject({ name: 'AbortError' });
             expect(chatSession.isBusy()).toBe(false);
         });
     });

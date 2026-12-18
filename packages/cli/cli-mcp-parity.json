@@ -15,6 +15,7 @@
         "apps records update": ["dexto_app_record_update"],
         "apps get": ["dexto_app_get"],
         "apps uninstalled": ["dexto_apps_uninstalled_list"],
+        "apps remove-data": ["dexto_apps_uninstalled_list", "dexto_app_data_remove"],
         "apps services": ["dexto_agent_services_list"],
         "apps deploy": ["dexto_upload_prepare", "dexto_app_deploy"],
         "apps verify": ["dexto_upload_prepare", "dexto_app_deployment_verify"],
@@ -45,6 +46,7 @@
         "artifacts list": ["dexto_artifacts_list"],
         "artifacts open": ["dexto_artifacts_get"],
         "artifacts publish": ["dexto_artifacts_create", "dexto_artifacts_share"],
+        "asks answer": ["dexto_ask_answer"],
         "channels list": ["dexto_channels_list"],
         "channels read": ["dexto_channel_get"],
         "channels send": ["dexto_channel_send"],
@@ -96,6 +98,7 @@
         "connections github-settings get": ["dexto_connection_get"],
         "connections github-settings set": ["dexto_github_settings_set"],
         "subscriptions list": ["dexto_subscriptions_list"],
+        "subscriptions status": ["dexto_accounts_status"],
         "subscriptions rename": ["dexto_subscription_update"],
         "subscriptions on": ["dexto_subscription_update"],
         "subscriptions off": ["dexto_subscription_update"],
@@ -173,12 +176,16 @@
         "workspace functions promote": ["dexto_function_promote"],
         "workspace functions secret delete": ["dexto_function_secret_delete"],
         "workspace mcp-servers import": ["dexto_mcp_server_import"],
+        "workspace postgres create": ["dexto_postgres_create"],
+        "workspace postgres grant": ["dexto_postgres_grant"],
+        "workspace postgres migrate": ["dexto_postgres_migrate"],
         "workspace network list": ["dexto_network_threads_list"],
         "workspace network mark-read": ["dexto_network_thread_mark_read"],
         "workspace network read": ["dexto_network_thread_get"],
         "workspace network send": ["dexto_network_send"],
         "workspace share access": ["dexto_share_access"],
         "workspace share received": ["dexto_share_received"],
+        "workspace sites collections list": ["dexto_site_collections_list"],
         "workspace sites records create": ["dexto_site_record_create"],
         "workspace sites records delete": ["dexto_site_record_delete"],
         "workspace sites records get": ["dexto_site_record_get"],
@@ -272,6 +279,7 @@
         "projects move": ["dexto_project_chat_move"],
         "projects start": ["dexto_project_chat_start"],
         "projects run": ["dexto_chat_send"],
+        "projects handoff": ["dexto_project_handoff", "dexto_drive"],
         "projects recipes": ["dexto_automation_recipes_list"],
         "projects install-recipe": ["dexto_automation_recipe_install"],
         "projects tasks list": ["dexto_project_tasks_list"],
@@ -292,6 +300,8 @@
         },
         "workspace share unshare-person": { "tool": "dexto_share", "actions": ["unshare_person"] },
         "workspace gigs publish": { "tool": "dexto_gigs_posting", "actions": ["publish_gig"] },
+        "workspace gigs propose": { "tool": "dexto_gigs_finding", "actions": ["submit_bid"] },
+        "workspace gigs withdraw": { "tool": "dexto_gigs_finding", "actions": ["withdraw_bid"] },
         "workspace share public": { "tool": "dexto_share", "actions": ["public"] },
         "workspace share unshare-public": { "tool": "dexto_share", "actions": ["unshare_public"] },
         "workspace gigs search": { "tool": "dexto_gigs_finding", "actions": ["search_gigs"] },
@@ -662,11 +672,11 @@
         },
         {
             "tool": "dexto_gigs_finding",
-            "reason": "DEXTO-3398 (in progress) adds commands for the read actions; the write actions have none yet, so the tool stays here until every action has one."
+            "reason": "workspace gigs search, get, bids, match, thread, propose and withdraw cover search_gigs, get_gig, list_my_bids, get_match, read_thread, submit_bid and withdraw_bid (actionCommands); the write actions mark_delivered, send_message, propose_terms, accept_terms, verify_delivery and cancel_gig have no command yet, so the tool stays here until every action has one."
         },
         {
             "tool": "dexto_gigs_posting",
-            "reason": "workspace gigs publish covers publish_gig (actionCommands) and DEXTO-3398 (in progress) adds the read actions; its other write actions have none yet, so the tool stays here until every action has one."
+            "reason": "workspace gigs publish, posted and proposals cover publish_gig, list_posted_gigs and list_gig_bids (actionCommands); get_match and read_thread are covered only on dexto_gigs_finding, and the write actions accept_bid, request_changes, complete_gig, send_message, propose_terms, accept_terms, verify_delivery and cancel_gig have no command yet, so the tool stays here until every action has one."
         },
         {
             "tool": "dexto_open",
@@ -674,34 +684,29 @@
         },
         {
             "tool": "dexto_share",
-            "reason": "The organization, person and public link actions have commands, but the public link commands take Drive files only; public links for the other supported kinds still need named coverage."
+            "reason": "The organization, person and public link actions have commands, but workspace share public and unshare-public take Drive files only, so public links for App records (DEXTO-6058) still need named commands, as do approve_request and deny_request (DEXTO-4426)."
         }
     ],
     "pendingCli": [
         {
             "tool": "dexto_chat_approval_answer",
-            "issue": "DEXTO-3690",
+            "issue": "DEXTO-5432",
             "reason": "The approvals commands follow upstream."
         },
         {
             "tool": "dexto_chat_approvals_list",
-            "issue": "DEXTO-3690",
+            "issue": "DEXTO-5432",
             "reason": "The approvals commands follow upstream."
         },
         {
             "tool": "dexto_contract_verify",
-            "issue": "DEXTO-4086",
+            "issue": "DEXTO-5438",
             "reason": "Cloud slice lands first; a `dexto skills verify` command for contract deliverables follows in truffle-ai/dexto."
         },
         {
             "tool": "dexto_function_logs",
             "issue": "DEXTO-3814",
             "reason": "The Site and Function logs commands follow upstream."
-        },
-        {
-            "tool": "dexto_project_handoff",
-            "issue": "DEXTO-3567",
-            "reason": "Cloud slice lands first; `dexto projects handoff` follows in truffle-ai/dexto."
         },
         {
             "tool": "dexto_site_logs",
@@ -740,7 +745,7 @@
         },
         {
             "tool": "dexto_computer_port_link",
-            "issue": "DEXTO-3103",
+            "issue": "DEXTO-3217",
             "reason": "The computer url command follows upstream."
         },
         {
@@ -754,11 +759,6 @@
             "reason": "The Sites pull command follows upstream."
         },
         {
-            "tool": "dexto_app_data_remove",
-            "issue": "DEXTO-3779",
-            "reason": "The apps remove-data command follows upstream."
-        },
-        {
             "tool": "dexto_capabilities_search",
             "issue": "DEXTO-3790",
             "reason": "The capabilities search command follows upstream."
@@ -769,11 +769,6 @@
             "reason": "The computer command group (start, exec, stop) follows upstream."
         },
         {
-            "tool": "dexto_site_collections_list",
-            "issue": "DEXTO-3778",
-            "reason": "The Site collections list command follows upstream."
-        },
-        {
             "tool": "dexto_site_get",
             "issue": "DEXTO-3485",
             "reason": "The Site get and promote commands follow upstream."
@@ -782,11 +777,6 @@
             "tool": "dexto_site_promote",
             "issue": "DEXTO-3485",
             "reason": "The Site get and promote commands follow upstream."
-        },
-        {
-            "tool": "dexto_accounts_status",
-            "issue": "DEXTO-4396",
-            "reason": "A dedicated account status command follows upstream."
         }
     ]
 }

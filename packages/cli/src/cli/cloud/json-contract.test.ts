@@ -160,7 +160,15 @@ const CASES: readonly { argv: readonly string[]; replies: Record<string, unknown
         argv: ['apps', 'uninstalled'],
         replies: {
             dexto_apps_uninstalled_list: {
-                apps: [{ appId: 'notes', title: 'Notes', dataDeletedOn: AT }],
+                apps: [
+                    {
+                        appId: 'notes',
+                        authorityRevision: 3,
+                        dataDeletedOn: AT,
+                        installId: '11111111-1111-4111-8111-111111111111',
+                        title: 'Notes',
+                    },
+                ],
             },
         },
     },
@@ -427,6 +435,29 @@ const CASES: readonly { argv: readonly string[]; replies: Record<string, unknown
                         unread: true,
                     },
                 ],
+            },
+        },
+    },
+    {
+        argv: ['workspace', 'sites', 'collections', 'list', SITE],
+        replies: {
+            dexto_site_collections_list: {
+                collections: [
+                    {
+                        access: {
+                            create: 'public',
+                            delete: 'private',
+                            read: 'private',
+                            update: 'private',
+                        },
+                        createdAt: AT,
+                        id: ID,
+                        name: 'signups',
+                        schema: { type: 'object', properties: { firstName: { type: 'string' } } },
+                        updatedAt: AT,
+                    },
+                ],
+                siteId: SITE,
             },
         },
     },

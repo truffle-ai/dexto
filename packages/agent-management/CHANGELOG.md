@@ -1,5 +1,51 @@
 # @dexto/agent-management
 
+## 1.25.3
+
+### Patch Changes
+
+- Updated dependencies [0743717]
+- Updated dependencies [15edf2c]
+    - @dexto/core@1.25.3
+    - @dexto/agent-config@1.25.3
+    - @dexto/tools-builtins@1.25.3
+    - @dexto/llm@1.25.3
+
+## 1.25.2
+
+### Patch Changes
+
+- Updated dependencies [7c3202f]
+    - @dexto/core@1.25.2
+    - @dexto/agent-config@1.25.2
+    - @dexto/tools-builtins@1.25.2
+    - @dexto/llm@1.25.2
+
+## 1.25.1
+
+### Patch Changes
+
+- e9c88f1: Add `dexto workspace postgres create <name>`, `migrate <resource_id> <migration_id> <file|->` and `grant <resource_id> <function_id> --access read|write`. They call `dexto_postgres_create`, `dexto_postgres_migrate` and `dexto_postgres_grant`, need `data_resources:write` (now a scope the CLI can ask for), ask first and take `--yes`, `--dry-run` and `--json`.
+    - @dexto/core@1.25.1
+    - @dexto/llm@1.25.1
+    - @dexto/agent-config@1.25.1
+    - @dexto/tools-builtins@1.25.1
+
+## 1.25.0
+
+### Minor Changes
+
+- 0e29c12: `dexto gpus provision|start|stop|delete` and `dexto gpus process start|stop` provision, start, stop and delete your Dexto-managed GPU sandboxes and start or stop processes in them, with `--json`, `--dry-run` and `--yes`. They need the `gpu:write` permission, which the CLI can now ask for at sign-in.
+
+### Patch Changes
+
+- Updated dependencies [e300bdf]
+- Updated dependencies [72c2292]
+    - @dexto/core@1.25.0
+    - @dexto/agent-config@1.25.0
+    - @dexto/tools-builtins@1.25.0
+    - @dexto/llm@1.25.0
+
 ## 1.24.0
 
 ### Minor Changes
