@@ -441,10 +441,10 @@ describe('sign-in commands', () => {
             expect(await describeSignIn(context)).toBe('API key dxt_123…abcd from DEXTO_API_KEY');
         });
 
-        it('names the sign-in when DEXTO_API_KEY is set too', async () => {
+        it('names DEXTO_API_KEY over a saved sign-in', async () => {
             await writeLogin(dir, 'default', signedIn(ACME));
             context = { ...context, environment: { DEXTO_API_KEY: 'dxt_1234567890abcd' } };
-            expect(await describeSignIn(context)).toBe('ada@example.com in Acme');
+            expect(await describeSignIn(context)).toBe('API key dxt_123…abcd from DEXTO_API_KEY');
         });
     });
 
@@ -619,17 +619,15 @@ describe('sign-in commands', () => {
             expect(values).toEqual([{ as: 'api_key', key: 'dxt_123…abcd', source: 'flag' }]);
         });
 
-        it('shows the sign-in when DEXTO_API_KEY is set too, and says the key is not used', async () => {
+        it('shows DEXTO_API_KEY over a saved sign-in, and says the sign-in is not used', async () => {
             await writeLogin(dir, 'default', signedIn(ACME));
             context = { ...context, environment: { DEXTO_API_KEY: 'dxt_1234567890abcd' } };
 
             await whoami(context, { profile: null, apiKey: null });
 
-            expect(values).toEqual([
-                expect.objectContaining({ as: 'person', source: 'sign_in', profile: 'default' }),
-            ]);
+            expect(values).toEqual([{ as: 'api_key', key: 'dxt_123…abcd', source: 'environment' }]);
             expect(notes).toEqual([
-                'DEXTO_API_KEY is set, but the saved sign-in comes first, so it is not used.',
+                'DEXTO_API_KEY comes before the saved sign-in (profile default), so the sign-in is not used. Unset DEXTO_API_KEY to use it.',
             ]);
             expect(JSON.stringify([printed, values, notes])).not.toContain('dxt_1234567890abcd');
         });

@@ -270,17 +270,21 @@ export interface ResolveCredentialInput extends ChooseCredentialInput {
 }
 
 /**
- * The one order every command picks a credential in: --api-key, then the profile's saved sign-in,
- * then DEXTO_API_KEY, then the profile's saved API key; null when signed out. So a DEXTO_API_KEY
- * left in the environment never overrides a sign-in. A sign-in's token may be expired here:
- * resolveCredential refreshes it.
+ * The one order every command picks a credential in: --api-key, then DEXTO_API_KEY, then the
+ * profile's saved sign-in or API key; null when signed out. A key someone sets for a run is the one
+ * it acts and bills as, never a sign-in saved on the machine for another account or organization.
+ * A sign-in's token may be expired here: resolveCredential refreshes it.
  */
 export async function chooseCredential(input: ChooseCredentialInput): Promise<Credential | null> {
     const profile = await resolveProfile(input.dir, input.profile, input.environment);
     if (input.apiKey !== null)
         return { kind: 'api_key', token: input.apiKey, source: 'flag', profile };
+    const environmentKey = nonEmpty(input.environment.DEXTO_API_KEY?.trim());
+    if (environmentKey !== null)
+        return { kind: 'api_key', token: environmentKey, source: 'environment', profile };
     const stored = await readLogin(input.dir, profile);
-    if (stored?.kind === 'oauth')
+    if (stored === null) return null;
+    if (stored.kind === 'oauth')
         return {
             kind: 'oauth',
             token: stored.accessToken,
@@ -288,10 +292,6 @@ export async function chooseCredential(input: ChooseCredentialInput): Promise<Cr
             profile,
             login: stored,
         };
-    const environmentKey = nonEmpty(input.environment.DEXTO_API_KEY?.trim());
-    if (environmentKey !== null)
-        return { kind: 'api_key', token: environmentKey, source: 'environment', profile };
-    if (stored === null) return null;
     return { kind: 'api_key', token: stored.apiKey, source: 'saved_key', profile };
 }
 

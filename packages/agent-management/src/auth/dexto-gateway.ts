@@ -61,7 +61,7 @@ export async function dextoModelAccess(options: DextoGatewayOptions): Promise<De
 
 /**
  * The runtime auth for `dexto-nova`: the public API's gateway, with a fetch that signs each request
- * with the credential resolveCredential picks then, so a sign-in beats DEXTO_API_KEY here too.
+ * with the credential resolveCredential picks then, so DEXTO_API_KEY beats a sign-in here too.
  */
 export function dextoGatewayRuntimeAuth(options: DextoGatewayOptions): LlmRuntimeAuthOverrides {
     return {
