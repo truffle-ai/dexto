@@ -1,5 +1,27 @@
 # dexto
 
+## 3.2.1
+
+### Patch Changes
+
+- 3c27e1e: Use `DEXTO_API_KEY` before a saved sign-in, as the CLI docs say, so a key set for a run acts and bills as its own account and organization instead of whatever sign-in is saved on the machine. `dexto whoami` notes a saved sign-in that the key overrides.
+
+    A `DEXTO_API_KEY` in a project `.env` now beats the user's sign-in, which changes which organization gets billed.
+
+- Updated dependencies [3c27e1e]
+    - @dexto/core@1.25.4
+    - @dexto/agent-management@1.25.4
+    - @dexto/agent-config@1.25.4
+    - @dexto/analytics@1.25.4
+    - @dexto/client-sdk@1.25.4
+    - @dexto/image-local@1.25.4
+    - @dexto/image-logger-agent@1.25.4
+    - @dexto/storage@1.25.4
+    - @dexto/tui@1.25.4
+    - @dexto/llm@1.25.4
+    - @dexto/cloud-client@1.25.4
+    - @dexto/registry@1.25.4
+
 ## 3.2.0
 
 ### Minor Changes

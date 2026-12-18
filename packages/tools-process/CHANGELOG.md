@@ -1,5 +1,13 @@
 # @dexto/tools-process
 
+## 1.25.4
+
+### Patch Changes
+
+- Updated dependencies [3c27e1e]
+    - @dexto/core@1.25.4
+    - @dexto/agent-config@1.25.4
+
 ## 1.25.3
 
 ### Patch Changes
