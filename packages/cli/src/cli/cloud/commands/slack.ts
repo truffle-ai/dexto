@@ -6,7 +6,7 @@ import { queryWorkspaceTool } from './workspace.js';
 const NotifySchema = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('thread') }),
     z.object({ kind: z.literal('dm') }),
-    z.object({ kind: z.literal('channel'), channelId: z.string() }),
+    z.object({ kind: z.literal('channel') }),
 ]);
 const WorkspaceSchema = z.object({
     installationId: z.string(),
@@ -28,7 +28,7 @@ const workspaces: Command = {
     path: ['slack', 'workspaces'],
     examples: ['dexto slack workspaces --json'],
     summary:
-        "List your organization's Slack workspaces: team, status, your own link, and where Dexto posts notices (notify; owners and admins only, null otherwise).",
+        "List your organization's Slack workspaces: team, status, your own link, and where Dexto posts notices (notify: thread, dm or channel; owners and admins only, null otherwise).",
     async run(context) {
         await requireLoginScopes(context, ['connections:read']);
         const result = WorkspacesSchema.parse(
@@ -45,9 +45,7 @@ const workspaces: Command = {
                         ? result.canManageSettings
                             ? ''
                             : 'admins only'
-                        : row.notify.kind === 'channel'
-                          ? `channel ${row.notify.channelId}`
-                          : row.notify.kind,
+                        : row.notify.kind,
             },
             { header: 'installation', value: (row) => row.installationId },
         ]);
