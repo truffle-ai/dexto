@@ -17,6 +17,7 @@ import { marketplaceCommands } from './commands/marketplace.js';
 import { networkCommands } from './commands/network.js';
 import { publicArtifactCommands } from './commands/public-artifacts.js';
 import { notificationCommands } from './commands/notifications.js';
+import { slackCommands } from './commands/slack.js';
 import { connectionCommands } from './commands/connections.js';
 import { subscriptionCommands } from './commands/subscriptions.js';
 import { channelCommands } from './commands/channels.js';
@@ -142,6 +143,7 @@ export function builtCloudCommands(dir: string, signIn: SignInFor): readonly Com
         ...networkCommands,
         ...publicArtifactCommands,
         ...notificationCommands,
+        ...slackCommands,
         ...gpuCommands,
         ...marketplaceCommands,
         ...siteRecordCommands,

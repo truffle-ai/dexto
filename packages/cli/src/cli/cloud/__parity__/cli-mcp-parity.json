@@ -54,6 +54,7 @@
         "notifications get": ["dexto_notification_get"],
         "notifications list": ["dexto_notifications_list"],
         "notifications mark-read": ["dexto_notifications_mark_read"],
+        "slack workspaces": ["dexto_slack_workspaces"],
         "gpus profiles": ["dexto_gpu_profiles_list"],
         "gpus list": ["dexto_gpu_sandboxes_list"],
         "gpus get": ["dexto_gpu_sandbox_get"],
