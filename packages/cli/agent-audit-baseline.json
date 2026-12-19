@@ -371,6 +371,13 @@
     "examples": false
   },
   {
+    "command": "channels search",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "channels send",
     "json": true,
     "dryRun": true,
@@ -1421,11 +1428,25 @@
     "examples": true
   },
   {
+    "command": "messages find",
+    "json": true,
+    "dryRun": false,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "messages list",
     "json": true,
     "dryRun": false,
     "nonInteractiveFlag": true,
     "examples": false
+  },
+  {
+    "command": "messages open",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
   },
   {
     "command": "messages read",

@@ -179,6 +179,53 @@ describe('dexto messages over the Dexto MCP', () => {
         await rm(path.dirname(dir), { recursive: true, force: true });
     });
 
+    it('finds a teammate, opens a conversation and searches joined channels', async () => {
+        await signIn(['messages:read', 'messages:write', 'contacts:write']);
+        replies = [
+            {
+                value: {
+                    members: [{ userId: ROOT_ID, name: 'Ada', handle: 'ada' }],
+                    hasMore: false,
+                },
+            },
+            { value: { conversationId: CONVERSATION_ID } },
+            { value: { channels: [{ id: ROOT_ID, title: 'general' }] } },
+        ];
+        expect(await cli('messages', 'find', 'Ada'), stderr).toBe(0);
+        expect(output().data[0].user_id).toBe(ROOT_ID);
+        stdout = '';
+        expect(await cli('messages', 'open', ROOT_ID, '--yes'), stderr).toBe(0);
+        expect(output().conversation_id).toBe(CONVERSATION_ID);
+        expect(await cli('channels', 'search', '#gen'), stderr).toBe(0);
+        expect(calls).toEqual([
+            { name: 'dexto_workspace_members_search', arguments: { query: 'Ada' } },
+            {
+                name: 'dexto_direct_conversation_open',
+                arguments: { recipientId: ROOT_ID, confirm: true },
+            },
+            { name: 'dexto_channels_search', arguments: { query: '#gen' } },
+        ]);
+    });
+
+    it('never prompts for consent to open a DM in JSON mode', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        const prompt = vi.fn(async () => 'yes');
+        host = { ...host, runtime: { ...host.runtime, prompt } };
+        expect(await cli('messages', 'open', ROOT_ID, '--json')).not.toBe(0);
+        expect(prompt).not.toHaveBeenCalled();
+        expect(calls).toEqual([]);
+    });
+
+    it('previews a DM without opening it and requires consent to open', async () => {
+        await signIn(['messages:write']);
+        expect(await cli('messages', 'open', ROOT_ID, '--dry-run')).toBe(0);
+        expect(output().dry_run).toBe(true);
+        expect(await cli('messages', 'open', ROOT_ID)).not.toBe(0);
+        expect(stderr).toContain('--yes');
+        expect(calls).toEqual([]);
+    });
+
     it('lists direct conversations as the tool returns them', async () => {
         replies = [
             {

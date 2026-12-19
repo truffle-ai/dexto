@@ -571,6 +571,14 @@
     {
       "inputSchema": {
         "properties": {
+          "query": {}
+        }
+      },
+      "name": "dexto_channels_search"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "approvalId": {},
           "confirm": {},
           "decision": {},
@@ -1608,6 +1616,15 @@
         }
       },
       "name": "dexto_direct_conversation_get"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "confirm": {},
+          "recipientId": {}
+        }
+      },
+      "name": "dexto_direct_conversation_open"
     },
     {
       "inputSchema": {
@@ -2800,6 +2817,14 @@
         }
       },
       "name": "dexto_upload_prepare"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "query": {}
+        }
+      },
+      "name": "dexto_workspace_members_search"
     }
   ],
   "chatGetUsage": true
