@@ -207,6 +207,16 @@ describe('dexto messages over the Dexto MCP', () => {
         ]);
     });
 
+    it('never prompts for consent to open a DM in JSON mode', async () => {
+        await signIn(['messages:write']);
+        terminal = true;
+        const prompt = vi.fn(async () => 'yes');
+        host = { ...host, runtime: { ...host.runtime, prompt } };
+        expect(await cli('messages', 'open', ROOT_ID, '--json')).not.toBe(0);
+        expect(prompt).not.toHaveBeenCalled();
+        expect(calls).toEqual([]);
+    });
+
     it('previews a DM without opening it and requires consent to open', async () => {
         await signIn(['messages:write']);
         expect(await cli('messages', 'open', ROOT_ID, '--dry-run')).toBe(0);

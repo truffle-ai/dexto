@@ -258,6 +258,13 @@ const open: Command = {
                 { dryRun: true, tool, arguments: { recipientId } },
                 `Would open a DM with ${recipientId}.`
             );
+        const yes = flag(input, 'yes');
+        if (context.output.json && !yes)
+            throw new CommandFailure(
+                'needs_confirmation',
+                'Pass --yes to open a DM in JSON mode.',
+                rerunWith(context, '--yes')
+            );
         await requireLoginScopes(context, ['messages:write']);
         const connection = await context.connection({ pin: true });
         if (connection.kind !== 'oauth')
@@ -266,11 +273,7 @@ const open: Command = {
                 'Opening a DM requires your personal sign-in.',
                 signInCommand(context, ['messages:write'])
             );
-        await requireConsent(
-            context,
-            flag(input, 'yes'),
-            `Open or unhide the conversation with ${recipientId}?`
-        );
+        await requireConsent(context, yes, `Open or unhide the conversation with ${recipientId}?`);
         const result = z
             .object({ conversationId: z.string() })
             .parse(await queryWorkspaceTool(context, tool, { recipientId, confirm: true }));
