@@ -1194,6 +1194,15 @@ export class ContextManager<TMessage = unknown> {
 
         // Use pre-computed system prompt if provided
         const prompt = systemPrompt ?? (await this.getSystemPrompt(contributorContext));
+        // Content that changes on every call goes after the history, never stored, so the
+        // system prompt and history stay a stable, cacheable prefix.
+        const afterHistory = await this.systemPromptManager.buildAfterHistory(contributorContext);
+        if (afterHistory !== '') {
+            messageHistory = [
+                ...messageHistory,
+                { role: 'user', content: [{ type: 'text', text: afterHistory }] },
+            ];
+        }
         return this.formatter.format([...messageHistory], llmContext, prompt) as TMessage[];
     }
 
