@@ -248,13 +248,25 @@ const search: Command = {
     async run(context, input) {
         const query = argument(input, 0, 'query');
         await requireLoginScopes(context, ['messages:read']);
-        const { channels } = z
-            .object({ channels: z.array(ChannelSchema.pick({ id: true, title: true })) })
+        const { channels, hasMore } = z
+            .object({
+                channels: z.array(
+                    ChannelSchema.pick({ id: true, title: true }).extend({
+                        handle: z.string().nullable().optional(),
+                    })
+                ),
+                hasMore: z.boolean().default(false),
+            })
             .parse(await queryWorkspaceTool(context, 'dexto_channels_search', { query }));
-        context.output.list({ data: channels, untrustedContent: true }, [
-            { header: 'id', value: (c) => c.id },
-            { header: 'title', value: (c) => c.title ?? '' },
-        ]);
+        context.output.list(
+            { data: channels, has_more: hasMore, next_after: null, untrustedContent: true },
+            [
+                { header: 'id', value: (c) => c.id },
+                { header: 'title', value: (c) => c.title ?? '' },
+                { header: 'handle', value: (c) => c.handle ?? '' },
+            ]
+        );
+        if (hasMore) context.output.note('More matches exist. Narrow the search.');
     },
 };
 export const channelCommands: readonly Command[] = [list, search, read, send];

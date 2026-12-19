@@ -180,7 +180,7 @@ describe('dexto messages over the Dexto MCP', () => {
     });
 
     it('finds a teammate, opens a conversation and searches joined channels', async () => {
-        await signIn(['messages:read', 'messages:write']);
+        await signIn(['messages:read', 'messages:write', 'contacts:write']);
         replies = [
             {
                 value: {

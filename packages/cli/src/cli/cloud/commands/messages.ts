@@ -214,7 +214,7 @@ const find: Command = {
     examples: ['dexto messages find Ada --json'],
     async run(context, input) {
         const query = argument(input, 0, 'query');
-        await requireLoginScopes(context, ['messages:read']);
+        await requireLoginScopes(context, ['messages:read', 'contacts:write']);
         const { members, hasMore } = z
             .object({
                 members: z.array(
