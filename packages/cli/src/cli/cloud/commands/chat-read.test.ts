@@ -323,13 +323,11 @@ describe('chat get', () => {
 });
 
 describe('chat models', () => {
-    it('lists the models from dexto_chat_models with their routes', async () => {
+    it('lists each source with its models and marks the current one', async () => {
         const { context, list } = harness();
         const grok = {
             id: 'grok-4.7',
             name: 'Grok 4.7',
-            current: true,
-            routes: ['dexto_credits'],
             maxInputTokens: 256000,
             pricePerMillion: null,
             reasoning: true,
@@ -337,27 +335,82 @@ describe('chat models', () => {
         const opus = {
             id: 'claude-opus-5-5',
             name: 'Claude Opus 5.5',
-            current: false,
-            routes: ['dexto_credits', 'claude_code'],
             maxInputTokens: null,
             pricePerMillion: null,
             reasoning: null,
         };
-        const models = [grok, opus];
-        query.mockResolvedValueOnce({ models });
+        const current = { sourceId: 'dexto', model: 'grok-4.7' };
+        query.mockResolvedValueOnce({
+            current,
+            sources: [
+                {
+                    id: 'dexto',
+                    kind: 'dexto',
+                    label: 'Dexto credits',
+                    status: null,
+                    models: [grok, opus],
+                },
+                {
+                    id: 'claude_k3f9',
+                    kind: 'claude_code',
+                    label: null,
+                    status: null,
+                    models: [opus],
+                },
+            ],
+        });
         await command('models').run(context, input([]));
         expect(scopes).toHaveBeenCalledWith(context, ['sessions:read']);
         expect(query).toHaveBeenCalledWith(context, 'dexto_chat_models', {});
-        expect(list).toHaveBeenCalledWith({ data: models }, expect.any(Array));
-        const columns: { header: string; value: (row: typeof grok | typeof opus) => unknown }[] =
-            list.mock.calls[0]?.[1];
-        expect(columns.map((column) => column.value(opus))).toEqual([
+        const [page, columns] = list.mock.calls[0] ?? [];
+        expect(page).toEqual({
+            current,
+            data: [
+                { source: 'dexto', kind: 'dexto', label: 'Dexto credits', current: true, ...grok },
+                { source: 'dexto', kind: 'dexto', label: 'Dexto credits', current: false, ...opus },
+                {
+                    source: 'claude_k3f9',
+                    kind: 'claude_code',
+                    label: null,
+                    current: false,
+                    ...opus,
+                },
+            ],
+        });
+        const rows: { header: string; value: (row: unknown) => unknown }[] = columns;
+        expect(rows.map((column) => column.header)).toEqual([
+            'source',
+            'label',
+            'model',
+            'name',
+            'current',
+        ]);
+        expect(rows.map((column) => column.value(page.data[2]))).toEqual([
+            'claude_k3f9',
+            'claude_code',
             'claude-opus-5-5',
             'Claude Opus 5.5',
-            'dexto_credits, claude_code',
             '',
         ]);
-        expect(columns.at(-1)?.value(grok)).toBe('yes');
+        expect(rows.at(-1)?.value(page.data[0])).toBe('yes');
+    });
+
+    it('marks nothing current when no source is current', async () => {
+        const { context, list } = harness();
+        query.mockResolvedValueOnce({
+            current: null,
+            sources: [
+                {
+                    id: 'dexto',
+                    kind: 'dexto',
+                    label: 'Dexto credits',
+                    status: null,
+                    models: [{ id: 'grok-4.7', name: 'Grok 4.7' }],
+                },
+            ],
+        });
+        await command('models').run(context, input([]));
+        expect(list.mock.calls[0]?.[0].data[0].current).toBe(false);
     });
 });
 

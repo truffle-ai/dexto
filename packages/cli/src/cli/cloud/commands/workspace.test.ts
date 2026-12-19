@@ -1112,6 +1112,8 @@ describe('dexto workspace', () => {
                 '--yes',
                 '--model',
                 'model-1',
+                '--source',
+                'openai_key_1',
                 '--title',
                 'Bug',
             ])
@@ -1125,6 +1127,7 @@ describe('dexto workspace', () => {
                     computerId: 'computer-1',
                     browserProfileId: 'profile-1',
                     model: 'model-1',
+                    sourceId: 'openai_key_1',
                     title: 'Bug',
                     confirm: true,
                 },
@@ -1154,6 +1157,24 @@ describe('dexto workspace', () => {
             });
         }
     );
+
+    it('starts on a source alone as sourceId', async () => {
+        expect(await runCloud(host, ['chat', 'start', 'Hello', '--source', 'dexto'])).toBe(0);
+        expect(calls).toContainEqual({
+            method: 'tools/call',
+            params: {
+                name: 'dexto_chat_start',
+                arguments: { message: 'Hello', sourceId: 'dexto' },
+            },
+        });
+    });
+
+    it('refuses the removed --route flag before starting a chat', async () => {
+        expect(await runCloud(host, ['chat', 'start', 'Hello', '--route', 'dexto_credits'])).toBe(
+            2
+        );
+        expect(calls.some((call) => call.method === 'tools/call')).toBe(false);
+    });
 
     it('omits unset chat start choices', async () => {
         expect(await runCloud(host, ['chat', 'start', 'Hello'])).toBe(0);
