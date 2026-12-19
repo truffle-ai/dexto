@@ -2761,6 +2761,12 @@
     },
     {
       "inputSchema": {
+        "properties": {}
+      },
+      "name": "dexto_slack_workspaces"
+    },
+    {
+      "inputSchema": {
         "properties": {
           "limit": {},
           "name": {},
