@@ -205,4 +205,76 @@ const send: Command = {
     },
 };
 
-export const messageCommands: readonly Command[] = [list, read, send];
+const find: Command = {
+    arguments: '<query>',
+    path: ['messages', 'find'],
+    options: YES_OPTION,
+    summary:
+        'Find teammates by name, @handle or exact email. Choose a user ID before opening a DM.',
+    examples: ['dexto messages find Ada --json'],
+    async run(context, input) {
+        const query = argument(input, 0, 'query');
+        await requireLoginScopes(context, ['messages:read']);
+        const { members, hasMore } = z
+            .object({
+                members: z.array(
+                    z.object({
+                        userId: z.string(),
+                        name: z.string(),
+                        handle: z.string().nullable(),
+                    })
+                ),
+                hasMore: z.boolean(),
+            })
+            .parse(await queryWorkspaceTool(context, 'dexto_workspace_members_search', { query }));
+        context.output.list(
+            { data: members, has_more: hasMore, next_after: null, untrustedContent: true },
+            [
+                { header: 'user id', value: (m) => m.userId },
+                { header: 'name', value: (m) => m.name },
+                { header: 'handle', value: (m) => m.handle ?? '' },
+            ]
+        );
+        if (hasMore) context.output.note('More matches exist. Narrow the search.');
+    },
+};
+
+const open: Command = {
+    arguments: '<user_id>',
+    path: ['messages', 'open'],
+    options: {
+        ...YES_OPTION,
+        'dry-run': { type: 'boolean', description: 'Preview without opening a conversation.' },
+    },
+    summary: 'Open or resume a teammate DM without sending a message.',
+    examples: ['dexto messages open "$USER_ID" --yes --json'],
+    async run(context, input) {
+        const recipientId = argument(input, 0, 'user_id');
+        if (!z.string().uuid().safeParse(recipientId).success)
+            throw new UsageError('Use a user ID from dexto messages find.');
+        const tool = 'dexto_direct_conversation_open';
+        if (flag(input, 'dry-run'))
+            return context.output.result(
+                { dryRun: true, tool, arguments: { recipientId } },
+                `Would open a DM with ${recipientId}.`
+            );
+        await requireLoginScopes(context, ['messages:write']);
+        const connection = await context.connection({ pin: true });
+        if (connection.kind !== 'oauth')
+            throw new CommandFailure(
+                'needs_sign_in',
+                'Opening a DM requires your personal sign-in.',
+                signInCommand(context, ['messages:write'])
+            );
+        await requireConsent(
+            context,
+            flag(input, 'yes'),
+            `Open or unhide the conversation with ${recipientId}?`
+        );
+        const result = z
+            .object({ conversationId: z.string() })
+            .parse(await queryWorkspaceTool(context, tool, { recipientId, confirm: true }));
+        context.output.result(result, `Conversation: ${result.conversationId}`);
+    },
+};
+export const messageCommands: readonly Command[] = [list, find, open, read, send];

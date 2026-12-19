@@ -78,6 +78,8 @@ const SKIPPED: ReadonlySet<string> = new Set([
 /** List commands whose last word isn't `list`. */
 const OTHER_LISTS = [
     'admin users find',
+    'channels search',
+    'messages find',
     'applications history',
     'applications operations',
     'apps services',
@@ -198,6 +200,19 @@ const CASES: readonly { argv: readonly string[]; replies: Record<string, unknown
                         waitingOnYou: false,
                     },
                 ],
+            },
+        },
+    },
+    {
+        argv: ['channels', 'search', 'gen'],
+        replies: { dexto_channels_search: { channels: [{ id: ID, title: 'general' }] } },
+    },
+    {
+        argv: ['messages', 'find', 'Ada'],
+        replies: {
+            dexto_workspace_members_search: {
+                members: [{ userId: ID, name: 'Ada', handle: null }],
+                hasMore: false,
             },
         },
     },
