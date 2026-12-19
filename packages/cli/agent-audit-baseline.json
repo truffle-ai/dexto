@@ -2205,6 +2205,20 @@
     "examples": true
   },
   {
+    "command": "workspace share approve-request",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
+    "command": "workspace share deny-request",
+    "json": true,
+    "dryRun": true,
+    "nonInteractiveFlag": true,
+    "examples": true
+  },
+  {
     "command": "workspace share organization",
     "json": true,
     "dryRun": true,
