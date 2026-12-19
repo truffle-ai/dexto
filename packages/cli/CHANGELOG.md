@@ -1,5 +1,11 @@
 # dexto
 
+## 3.2.2
+
+### Patch Changes
+
+- 0600141: Find workspace teammates with `dexto messages find`, open a conversation with `dexto messages open`, and search joined channels with `dexto channels search`.
+
 ## 3.2.1
 
 ### Patch Changes
