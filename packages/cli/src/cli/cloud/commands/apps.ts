@@ -154,21 +154,51 @@ const ServiceSchema = z
         title: z.string(),
     })
     .passthrough();
-const ServicesSchema = z.object({ services: z.array(ServiceSchema) }).passthrough();
+const ExportSchema = z
+    .object({
+        appId: z.string(),
+        installId: z.string(),
+        deploymentId: z.string(),
+        serviceId: z.string(),
+        operation: z.string(),
+        interaction: z.string(),
+        contractVersion: z.number(),
+        authorityRevision: z.number(),
+        metadata: z.object({ collectionRef: z.string().optional() }).passthrough(),
+    })
+    .passthrough();
+const ServicesSchema = z
+    .object({
+        services: z.array(ServiceSchema),
+        serviceExports: z.array(ExportSchema).optional(),
+    })
+    .passthrough();
+
+const EXPORT_COLUMNS: readonly Column<z.output<typeof ExportSchema>>[] = [
+    { header: 'service', maxLength: 100, value: (entry) => entry.serviceId },
+    { header: 'operation', maxLength: 128, value: (entry) => entry.operation },
+    { header: 'version', value: (entry) => entry.contractVersion },
+    { header: 'interaction', value: (entry) => entry.interaction },
+    { header: 'app', value: (entry) => entry.appId },
+    { header: 'install', value: (entry) => entry.installId },
+    { header: 'deployment', value: (entry) => entry.deploymentId },
+    { header: 'revision', value: (entry) => entry.authorityRevision },
+    { header: 'collection', maxLength: 512, value: (entry) => entry.metadata.collectionRef ?? '' },
+];
 
 const SERVICE_COLUMNS: readonly Column<z.output<typeof ServiceSchema>>[] = [
-    { header: 'service', value: (service) => service.id },
+    { header: 'service', maxLength: 100, value: (service) => service.id },
     { header: 'app', value: (service) => service.title },
     { header: 'install', value: (service) => service.installId },
     { header: 'deployment', value: (service) => service.deploymentId },
-    { header: 'collection', value: (service) => service.collectionRef ?? '' },
+    { header: 'collection', maxLength: 512, value: (service) => service.collectionRef ?? '' },
     { header: 'description', value: (service) => service.description },
 ];
 
 const services: Command = {
     path: ['apps', 'services'],
     summary:
-        'List the agent services your installed Apps offer, each with the install and deployment to request it from a Project task (dexto projects tasks request-service).',
+        'List installed App services and versioned operations. Project tasks can request delegated operations.',
     examples: ['dexto apps services --json', 'dexto apps services --service writing.draft --json'],
     options: {
         service: {
@@ -189,7 +219,11 @@ const services: Command = {
         );
         // JSON keeps each service's input schema; people get a table of where to send requests.
         const { services, ...facts } = result;
-        context.output.list({ ...facts, data: services }, SERVICE_COLUMNS);
+        if (context.output.json || !facts.serviceExports?.length) {
+            return context.output.list({ ...facts, data: services }, SERVICE_COLUMNS);
+        }
+        if (services.length) context.output.list({ data: services }, SERVICE_COLUMNS);
+        context.output.list({ data: facts.serviceExports }, EXPORT_COLUMNS);
     },
 };
 
