@@ -2243,6 +2243,7 @@
         "properties": {
           "collectionRef": {},
           "deploymentId": {},
+          "exportRef": {},
           "input": {},
           "installId": {},
           "project": {},
