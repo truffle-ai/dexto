@@ -335,6 +335,73 @@ describe('projects tasks over the Dexto MCP', () => {
             expect(output()).toEqual(jsonKeys(accepted));
         });
 
+        it('sends the exact delegated reference alongside the service and input', async () => {
+            replies = [{ requestId: REQUEST_ID, taskId: TASK_ID, status: 'accepted' }];
+            expect(
+                await cli(
+                    ...request(
+                        '--operation',
+                        'compose',
+                        '--contract-version',
+                        '2',
+                        '--authority-revision',
+                        '3',
+                        '--request-id',
+                        REQUEST_ID,
+                        '--data',
+                        '{}'
+                    )
+                ),
+                stderr
+            ).toBe(0);
+            expect(calls).toEqual([
+                {
+                    name: 'dexto_project_service_request',
+                    arguments: {
+                        project: PROJECT_ID,
+                        task: TASK_ID,
+                        serviceId: 'writing.draft',
+                        installId: INSTALL_ID,
+                        deploymentId: DEPLOYMENT_ID,
+                        input: {},
+                        requestId: REQUEST_ID,
+                        exportRef: {
+                            operation: 'compose',
+                            contractVersion: 2,
+                            authorityRevision: 3,
+                        },
+                    },
+                },
+            ]);
+        });
+
+        it('pins a delegated operation and rejects incomplete selections before sending', async () => {
+            const args = [
+                '--operation',
+                'compose',
+                '--contract-version',
+                '2',
+                '--authority-revision',
+                '0',
+            ];
+            expect(await cli(...request('--data', '{}', ...args, '--dry-run')), stderr).toBe(0);
+            expect(output().arguments.exportRef).toEqual({
+                operation: 'compose',
+                contractVersion: 2,
+                authorityRevision: 0,
+            });
+            for (const partial of [
+                args.slice(2),
+                args.slice(0, 4),
+                args.slice(0, 2),
+                ['--operation', '*', ...args.slice(2)],
+                [...args.slice(0, 5), '-1'],
+            ]) {
+                expect(await cli(...request('--data', '{}', ...partial))).toBe(2);
+            }
+            expect(calls).toEqual([]);
+        });
+
         it('makes a request id when none is given and previews with --dry-run', async () => {
             expect(await cli(...request('--data', '"Launch"', '--dry-run')), stderr).toBe(0);
             expect(calls).toEqual([]);

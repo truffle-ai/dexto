@@ -166,6 +166,32 @@ describe('dexto apps', () => {
         expect(people.output.list).toHaveBeenCalledWith({ data: [] }, expect.any(Array));
     });
 
+    it('shows versioned exports in the table and keeps them separate in JSON', async () => {
+        const entry = {
+            appId: 'trainer',
+            serviceId: 'training.gym',
+            operation: 'predict',
+            interaction: 'direct',
+            contractVersion: 2,
+            authorityRevision: 0,
+            installId: 'i',
+            deploymentId: 'd',
+            metadata: { effect: 'unknown' },
+        };
+        const value = { services: [], serviceExports: [entry], untrustedContent: true };
+        const people = contextWith(['apps:read'], false);
+        query.mockResolvedValueOnce(value);
+        await services?.run(people.context, { positionals: [], values: {} });
+        expect(people.output.list).toHaveBeenCalledWith({ data: [entry] }, expect.any(Array));
+        const machine = contextWith(['apps:read']);
+        query.mockResolvedValueOnce(value);
+        await services?.run(machine.context, { positionals: [], values: {} });
+        expect(machine.output.list).toHaveBeenCalledWith(
+            { data: [], serviceExports: [entry], untrustedContent: true },
+            expect.any(Array)
+        );
+    });
+
     it('needs an App id before calling', async () => {
         const { context } = contextWith(['apps:read']);
         await expect(get?.run(context, { positionals: [], values: {} })).rejects.toThrow('app_id');

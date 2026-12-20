@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { CommandFailure } from '../../failure.js';
 import {
     argument,
+    boundedOption,
+    type CommandInput,
     choiceOption,
     DRY_RUN_OPTION,
     flag,
@@ -264,12 +266,33 @@ const ServiceOutcomeSchema = z.discriminatedUnion('status', [
         .passthrough(),
 ]);
 
+function delegatedExport(input: CommandInput) {
+    const operation = stringOption(input, 'operation');
+    const contractVersion = boundedOption(input, 'contract-version', 1, Number.MAX_SAFE_INTEGER);
+    const authorityRevision = boundedOption(
+        input,
+        'authority-revision',
+        0,
+        Number.MAX_SAFE_INTEGER
+    );
+    if (operation === undefined && contractVersion === undefined && authorityRevision === undefined)
+        return undefined;
+    if (operation === undefined || contractVersion === undefined || authorityRevision === undefined)
+        throw new UsageError(
+            'Supply --operation, --contract-version and --authority-revision together.'
+        );
+    if (!/^[a-zA-Z][a-zA-Z0-9_.-]{0,127}$/u.test(operation))
+        throw new UsageError('Use the exact --operation from dexto apps services.');
+    return { operation, contractVersion, authorityRevision };
+}
+
 const requestService: Command = {
     path: ['projects', 'tasks', 'request-service'],
     arguments: '<project> <task>',
     summary:
         "Ask an installed App's agent service to work on a Project's open task. Find the service, install and deployment with dexto apps services; the result comes back to the task (dexto projects tasks service-result).",
     examples: [
+        'dexto projects tasks request-service "$PROJECT_ID" "$TASK_ID" --service editorial.writing --operation compose --contract-version 2 --authority-revision 3 --install "$INSTALL_ID" --deployment "$DEPLOYMENT_ID" --file input.json --request-id "$REQUEST_ID" --json',
         'dexto projects tasks request-service "$PROJECT_ID" "$TASK_ID" --service writing.draft --install "$INSTALL_ID" --deployment "$DEPLOYMENT_ID" --file input.json --request-id "$REQUEST_ID" --json',
     ],
     jsonOutput: {
@@ -283,6 +306,22 @@ const requestService: Command = {
             type: 'string',
             valueName: 'ID',
             description: "The App install's id from dexto apps services (required).",
+        },
+        operation: {
+            type: 'string',
+            valueName: 'NAME',
+            description:
+                'Delegated operation from apps services. Requires --contract-version and --authority-revision.',
+        },
+        'contract-version': {
+            type: 'string',
+            valueName: 'N',
+            description: 'Contract version of the selected operation.',
+        },
+        'authority-revision': {
+            type: 'string',
+            valueName: 'N',
+            description: 'Authority revision of the selected installation.',
         },
         deployment: {
             type: 'string',
@@ -315,6 +354,7 @@ const requestService: Command = {
         const serviceId = requiredOption(input, 'service');
         const installId = requiredOption(input, 'install');
         const deploymentId = requiredOption(input, 'deployment');
+        const exportRef = delegatedExport(input);
         const serviceInput = await readJsonBody(context, input);
         if (serviceInput === null)
             throw new UsageError("Give the service's input with --data or --file.");
@@ -325,6 +365,7 @@ const requestService: Command = {
             serviceId,
             installId,
             deploymentId,
+            ...(exportRef === undefined ? {} : { exportRef }),
             input: serviceInput,
             ...(collectionRef === undefined ? {} : { collectionRef }),
             requestId: requestId(stringOption(input, 'request-id')),
