@@ -6,6 +6,7 @@ import { jsonResult } from '../output.js';
 import { safeLines, unfiltered, type CloudRuntime } from './runtime.js';
 
 export interface Column<Row> {
+    readonly maxLength?: number;
     readonly header: string;
     readonly value: (row: Row) => string | number | boolean | null | undefined;
 }
@@ -174,7 +175,9 @@ function renderTable<Row>(
     columns: readonly Column<Row>[],
     color: boolean
 ): string {
-    const cells = rows.map((row) => columns.map((column) => cell(column.value(row))));
+    const cells = rows.map((row) =>
+        columns.map((column) => cell(column.value(row), column.maxLength))
+    );
     const widths = columns.map((column, index) =>
         Math.max(safeText(column.header).length, ...cells.map((row) => (row[index] ?? '').length))
     );
@@ -216,10 +219,10 @@ function recordField(value: unknown): string {
 
 const MAX_CELL = 60;
 
-function cell(value: string | number | boolean | null | undefined): string {
+function cell(value: string | number | boolean | null | undefined, maxLength = MAX_CELL): string {
     if (value === null || value === undefined) return '-';
     const text = safeText(String(value)).replace(/\s+/gu, ' ');
-    return text.length > MAX_CELL ? `${text.slice(0, MAX_CELL - 1)}…` : text;
+    return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
 }
 
 function dim(text: string, color: boolean): string {

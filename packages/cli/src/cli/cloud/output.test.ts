@@ -28,6 +28,17 @@ function tableOutput() {
 }
 
 describe('createOutput for people', () => {
+    it('keeps full operation names copyable without changing other cells or escaping', () => {
+        const { output, stdout } = tableOutput();
+        const name = 'a'.repeat(128);
+        output.list({ data: [name + ESC] }, [
+            { header: 'operation', value: (row) => row, maxLength: 128 },
+            { header: 'other', value: (row) => row },
+        ]);
+        expect(stdout()).toContain(name + '  ' + 'a'.repeat(59) + '…');
+        expect(stdout()).not.toMatch(RAW);
+    });
+
     it('prints table cells with no control, bidi or invisible characters', () => {
         const { output, stdout, stderr } = tableOutput();
         output.list(

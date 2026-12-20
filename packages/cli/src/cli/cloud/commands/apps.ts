@@ -175,23 +175,23 @@ const ServicesSchema = z
     .passthrough();
 
 const EXPORT_COLUMNS: readonly Column<z.output<typeof ExportSchema>>[] = [
-    { header: 'service', value: (entry) => entry.serviceId },
-    { header: 'operation', value: (entry) => entry.operation },
+    { header: 'service', maxLength: 100, value: (entry) => entry.serviceId },
+    { header: 'operation', maxLength: 128, value: (entry) => entry.operation },
     { header: 'version', value: (entry) => entry.contractVersion },
     { header: 'interaction', value: (entry) => entry.interaction },
     { header: 'app', value: (entry) => entry.appId },
     { header: 'install', value: (entry) => entry.installId },
     { header: 'deployment', value: (entry) => entry.deploymentId },
     { header: 'revision', value: (entry) => entry.authorityRevision },
-    { header: 'collection', value: (entry) => entry.metadata.collectionRef ?? '' },
+    { header: 'collection', maxLength: 512, value: (entry) => entry.metadata.collectionRef ?? '' },
 ];
 
 const SERVICE_COLUMNS: readonly Column<z.output<typeof ServiceSchema>>[] = [
-    { header: 'service', value: (service) => service.id },
+    { header: 'service', maxLength: 100, value: (service) => service.id },
     { header: 'app', value: (service) => service.title },
     { header: 'install', value: (service) => service.installId },
     { header: 'deployment', value: (service) => service.deploymentId },
-    { header: 'collection', value: (service) => service.collectionRef ?? '' },
+    { header: 'collection', maxLength: 512, value: (service) => service.collectionRef ?? '' },
     { header: 'description', value: (service) => service.description },
 ];
 
