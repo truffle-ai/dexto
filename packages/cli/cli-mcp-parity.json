@@ -17,6 +17,7 @@
         "apps uninstalled": ["dexto_apps_uninstalled_list"],
         "apps remove-data": ["dexto_apps_uninstalled_list", "dexto_app_data_remove"],
         "apps services": ["dexto_agent_services_list"],
+        "apps services propose": ["dexto_app_service_propose"],
         "apps deploy": ["dexto_upload_prepare", "dexto_app_deploy"],
         "apps verify": ["dexto_upload_prepare", "dexto_app_deployment_verify"],
         "applications list": ["dexto_applications_list"],

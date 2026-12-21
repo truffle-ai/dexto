@@ -106,6 +106,16 @@
     {
       "inputSchema": {
         "properties": {
+          "request": {},
+          "requestId": {},
+          "sessionId": {}
+        }
+      },
+      "name": "dexto_app_service_propose"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "applicationId": {},
           "cloudProjectId": {},
           "confirm": {},
