@@ -693,6 +693,16 @@
     ],
     "pendingCli": [
         {
+            "tool": "dexto_channel_create",
+            "issue": "DEXTO-6805",
+            "reason": "The channels create command follows upstream."
+        },
+        {
+            "tool": "dexto_channel_watch",
+            "issue": "DEXTO-6805",
+            "reason": "The channels watch command follows upstream."
+        },
+        {
             "tool": "dexto_chat_approval_answer",
             "issue": "DEXTO-5432",
             "reason": "The approvals commands follow upstream."

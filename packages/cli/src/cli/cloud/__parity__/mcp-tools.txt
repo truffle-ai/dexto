@@ -550,6 +550,17 @@
     {
       "inputSchema": {
         "properties": {
+          "confirm": {},
+          "name": {},
+          "requestKey": {},
+          "visibility": {}
+        }
+      },
+      "name": "dexto_channel_create"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "after": {},
           "before": {},
           "channelId": {},
@@ -564,6 +575,7 @@
         "properties": {
           "channelId": {},
           "confirm": {},
+          "details": {},
           "requestKey": {},
           "sendAs": {},
           "text": {},
@@ -571,6 +583,19 @@
         }
       },
       "name": "dexto_channel_send"
+    },
+    {
+      "inputSchema": {
+        "properties": {
+          "action": {},
+          "agent": {},
+          "channelId": {},
+          "confirm": {},
+          "expectedRevision": {},
+          "watchInstructions": {}
+        }
+      },
+      "name": "dexto_channel_watch"
     },
     {
       "inputSchema": {
