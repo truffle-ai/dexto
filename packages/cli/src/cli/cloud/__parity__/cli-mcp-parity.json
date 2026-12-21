@@ -17,6 +17,7 @@
         "apps uninstalled": ["dexto_apps_uninstalled_list"],
         "apps remove-data": ["dexto_apps_uninstalled_list", "dexto_app_data_remove"],
         "apps services": ["dexto_agent_services_list"],
+        "apps services propose": ["dexto_app_service_propose"],
         "apps deploy": ["dexto_upload_prepare", "dexto_app_deploy"],
         "apps verify": ["dexto_upload_prepare", "dexto_app_deployment_verify"],
         "applications list": ["dexto_applications_list"],
@@ -691,6 +692,16 @@
         }
     ],
     "pendingCli": [
+        {
+            "tool": "dexto_channel_create",
+            "issue": "DEXTO-6805",
+            "reason": "The channels create command follows upstream."
+        },
+        {
+            "tool": "dexto_channel_watch",
+            "issue": "DEXTO-6805",
+            "reason": "The channels watch command follows upstream."
+        },
         {
             "tool": "dexto_chat_approval_answer",
             "issue": "DEXTO-5432",

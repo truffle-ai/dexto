@@ -13,6 +13,10 @@ import { z } from 'zod';
 import { requireConsent, rerunWith } from '../../interaction.js';
 import {
     argument,
+    BODY_OPTIONS,
+    DRY_RUN_OPTION,
+    readJsonBody,
+    showDryRun,
     flag,
     integerOption,
     requiredOption,
@@ -304,6 +308,92 @@ const verify: Command = {
     },
 };
 
+const directRequest = z
+    .object({
+        tool: z.literal('dexto_app_service_call'),
+        arguments: z
+            .object({
+                installId: z.string().uuid(),
+                deploymentId: z.string().uuid(),
+                authorityRevision: z.number().int().nonnegative(),
+                ref: z
+                    .object({
+                        serviceId: z.string().min(1),
+                        operation: z.string().min(1),
+                        contractVersion: z.number().int().positive(),
+                    })
+                    .strict(),
+                input: z.json().refine((value) => JSON.stringify(value).length <= 2048),
+            })
+            .strict(),
+    })
+    .strict();
+
+const proposalReceipt = z.object({
+    sessionId: z.string().uuid(),
+    proposalId: z.string().uuid(),
+    reviewUrl: z.url({ protocol: /^https?$/ }),
+    expiresAt: z.string(),
+});
+
+const proposeService: Command = {
+    path: ['apps', 'services', 'propose'],
+    summary:
+        'Give the owner a review link for one direct service call. This never sends a message, approves access or runs the service.',
+    examples: [
+        'dexto apps services propose --session "$SESSION_ID" --request-id "$REQUEST_ID" --file request.json --json',
+    ],
+    jsonOutput: {
+        description:
+            'The pending proposal ID, target session, owner review URL and expiry. No service result or permission is returned.',
+        schema: z.toJSONSchema(proposalReceipt),
+    },
+    options: {
+        ...BODY_OPTIONS,
+        ...DRY_RUN_OPTION,
+        session: {
+            type: 'string',
+            valueName: 'UUID',
+            description: "The owner's private Dexto session.",
+        },
+        'request-id': {
+            type: 'string',
+            valueName: 'UUID',
+            description: 'Keep this UUID for retries of the same proposal.',
+        },
+    },
+    async run(context, input) {
+        const sessionId = requiredOption(input, 'session').toLowerCase();
+        const requestId = requiredOption(input, 'request-id');
+        if (
+            !z.string().uuid().safeParse(sessionId).success ||
+            !z.string().uuid().safeParse(requestId).success
+        )
+            throw new UsageError('Pass UUIDs for --session and --request-id.');
+        const parsed = directRequest.safeParse(await readJsonBody(context, input));
+        if (!parsed.success)
+            throw new UsageError(
+                'Pass a direct service request from serviceInvocation with --file or --data. Use tool dexto_app_service_call with the selected export and at most 2048 characters of JSON input.'
+            );
+        const args = { sessionId, requestId, request: parsed.data };
+        const tool = 'dexto_app_service_propose';
+        if (flag(input, 'dry-run')) return showDryRun(context, tool, args);
+        await requireLoginScopes(context, [
+            'apps:read',
+            'apps:execute',
+            'sessions:read',
+            'sessions:write',
+        ]);
+        const result = proposalReceipt
+            .extend({ sessionId: z.literal(sessionId) })
+            .parse(await queryWorkspaceTool(context, tool, args));
+        context.output.result(
+            result,
+            `Ask the owner to review this request in Dexto before ${result.expiresAt}.\n${result.reviewUrl}`
+        );
+    },
+};
+
 /** A package file's bytes, checked against what its upload can be. */
 export async function readPackage(
     given: string,
@@ -472,6 +562,7 @@ export const appCommands: readonly Command[] = [
     uninstalled,
     removeData,
     services,
+    proposeService,
     deploy,
     verify,
 ];

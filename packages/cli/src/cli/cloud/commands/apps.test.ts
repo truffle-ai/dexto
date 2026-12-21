@@ -66,6 +66,7 @@ describe('dexto apps', () => {
             'apps uninstalled',
             'apps remove-data',
             'apps services',
+            'apps services propose',
             'apps deploy',
             'apps verify',
         ]);
@@ -377,5 +378,88 @@ describe('dexto apps remove-data', () => {
         listing(retained);
         query.mockRejectedValueOnce(failure);
         await expect(run(context, agreed)).rejects.toBe(failure);
+    });
+});
+
+describe('apps services propose', () => {
+    const propose = appCommands.find(
+        (command) => command.path.join(' ') === 'apps services propose'
+    );
+    const request = {
+        tool: 'dexto_app_service_call',
+        arguments: {
+            installId: retained.installId,
+            deploymentId: retained.installId,
+            authorityRevision: 4,
+            ref: { serviceId: 'training.predict', operation: 'predict', contractVersion: 1 },
+            input: { model: 'wine' },
+        },
+    };
+    const sessionId = '22222222-2222-4222-8222-222222222222';
+    const requestId = '33333333-3333-4333-8333-333333333333';
+    const args = { requestId, sessionId, request };
+    const values = { session: sessionId, 'request-id': requestId, data: JSON.stringify(request) };
+    const scopes = ['apps:read', 'apps:execute', 'sessions:read', 'sessions:write'];
+    it('creates only an owner-review link with the selected session and a stable request ID', async () => {
+        const { context, output } = contextWith(scopes);
+        const response = {
+            proposalId: requestId,
+            sessionId,
+            reviewUrl: 'https://app.dexto.ai/review',
+            expiresAt: '2026-12-22T00:00:00Z',
+        };
+        query.mockResolvedValueOnce(response);
+        await propose?.run(context, { positionals: [], values });
+        expect(query).toHaveBeenCalledExactlyOnceWith(context, 'dexto_app_service_propose', args);
+        expect(output.result).toHaveBeenCalledWith(
+            response,
+            expect.stringContaining(response.reviewUrl)
+        );
+    });
+    it('preserves non-object JSON inputs and rejects a receipt for a different session', async () => {
+        const { context, output } = contextWith(scopes);
+        const scalar = { ...request, arguments: { ...request.arguments, input: 23 } };
+        query.mockResolvedValueOnce({
+            proposalId: requestId,
+            sessionId: requestId,
+            reviewUrl: 'https://app.dexto.ai/review',
+            expiresAt: '2026-12-22T00:00:00Z',
+        });
+        await expect(
+            propose?.run(context, {
+                positionals: [],
+                values: { ...values, data: JSON.stringify(scalar) },
+            })
+        ).rejects.toThrow();
+        expect(query).toHaveBeenCalledExactlyOnceWith(context, 'dexto_app_service_propose', {
+            ...args,
+            request: scalar,
+        });
+        expect(output.result).not.toHaveBeenCalled();
+    });
+    it('previews offline and refuses a missing grant or caller-controlled approval', async () => {
+        const { context, output } = contextWith(['apps:read']);
+        await propose?.run(context, { positionals: [], values: { ...values, 'dry-run': true } });
+        expect(output.result).toHaveBeenCalledWith(
+            { dryRun: true, tool: 'dexto_app_service_propose', arguments: args },
+            expect.any(String)
+        );
+        await expect(propose?.run(context, { positionals: [], values })).rejects.toThrow(
+            MissingScopeFailure
+        );
+        for (const data of [
+            JSON.stringify({ ...request, confirm: true }),
+            JSON.stringify({
+                ...request,
+                arguments: { ...request.arguments, input: { body: 'x'.repeat(2048) } },
+            }),
+            JSON.stringify({ ...request, tool: 'dexto_app_service_request' }),
+            JSON.stringify({ ...request, arguments: { ...request.arguments, grantId: 'forged' } }),
+        ]) {
+            await expect(
+                propose?.run(context, { positionals: [], values: { ...values, data } })
+            ).rejects.toThrow(/direct service/i);
+        }
+        expect(query).not.toHaveBeenCalled();
     });
 });
