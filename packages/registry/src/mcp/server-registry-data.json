@@ -631,7 +631,7 @@
   {
     "id": "health-vietnam",
     "name": "Health Vietnam",
-    "description": "Read-only, Zero-PHI health guides, 16 clinical & nutrition calculators, drug/lab educational lookup, and 15-language healthcare directory",
+    "description": "Read-only health guides, 60 clinical & nutrition calculators, 52 health quiz methodologies, and 15-language healthcare directory (no API key; avoid sending personal health data)",
     "category": "research",
     "icon": "🩺",
     "config": {
