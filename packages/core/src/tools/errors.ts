@@ -55,11 +55,17 @@ export class ToolError {
     /**
      * Tool execution timeout
      */
-    static executionTimeout(toolName: string, timeoutMs: number, sessionId?: string) {
-        const message =
+    static executionTimeout(
+        toolName: string,
+        timeoutMs: number,
+        sessionId?: string,
+        userMessage?: string
+    ) {
+        const timedOut =
             timeoutMs > 0
                 ? `Tool '${toolName}' execution timed out after ${timeoutMs}ms`
                 : `Tool '${toolName}' execution timed out`;
+        const message = userMessage ? `${timedOut}. ${userMessage}` : timedOut;
         return new DextoRuntimeError(
             ToolErrorCode.EXECUTION_TIMEOUT,
             ErrorScope.TOOLS,
