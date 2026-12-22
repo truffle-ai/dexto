@@ -973,6 +973,122 @@ describe('ToolManager - Unit Tests (Pure Logic)', () => {
             expect(mockAllowedToolsProvider.allowTool).not.toHaveBeenCalled();
         });
 
+        it('shows the host message with a timed-out recorded decision', async () => {
+            const execute = vi.fn();
+            const toolManager = createToolManager(
+                mockMcpManager,
+                mockApprovalManager,
+                mockAllowedToolsProvider,
+                'asks-you',
+                mockAgentEventBus,
+                { alwaysAllow: [] },
+                [
+                    defineTool({
+                        id: 'write_file',
+                        description: 'Write file',
+                        inputSchema: z.object({ path: z.string() }).strict(),
+                        execute,
+                    }),
+                ],
+                mockLogger
+            );
+            const prepared = await toolManager.prepareToolCall({
+                toolName: 'write_file',
+                input: { path: 'src/app.ts' },
+                toolCallId: 'call-timeout-decision',
+                sessionId: 'session-1',
+            });
+            if (prepared.kind !== 'approval-required') {
+                throw new Error('Expected approval-required prepared call');
+            }
+            mockApprovalManager.recordApprovalResponseRecord = vi.fn().mockResolvedValue({
+                status: 'created',
+                response: {
+                    approvalId: '00000000-0000-4000-8000-000000000003',
+                    sessionId: 'session-1',
+                    status: ApprovalStatus.CANCELLED,
+                    reason: 'timeout',
+                    timeoutMs: 120000,
+                    message: 'End this turn now',
+                },
+            });
+            const recorded = createRecordedToolApproval(
+                prepared,
+                '00000000-0000-4000-8000-000000000003'
+            );
+
+            await expect(
+                toolManager.applyApprovalDecision(recorded, {
+                    approvalId: '00000000-0000-4000-8000-000000000003',
+                    status: ApprovalStatus.CANCELLED,
+                    reason: 'timeout',
+                    timeoutMs: 120000,
+                    message: 'End this turn now',
+                })
+            ).resolves.toEqual({
+                kind: 'terminal',
+                modelVisibleResult: expect.objectContaining({
+                    requireApproval: true,
+                    approvalStatus: 'rejected',
+                    result: {
+                        error: "Tool 'write_file' was not executed because approval timed out after 120000ms: End this turn now.",
+                    },
+                }),
+                response: expect.objectContaining({
+                    approvalId: '00000000-0000-4000-8000-000000000003',
+                    status: ApprovalStatus.CANCELLED,
+                }),
+            });
+            expect(execute).not.toHaveBeenCalled();
+            expect(mockAllowedToolsProvider.allowTool).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['with the host message', 'End this turn now', '. End this turn now'],
+            ['without a host message', undefined, ''],
+        ])('reports a direct call timeout %s', async (_case, message, shown) => {
+            const execute = vi.fn();
+            const toolManager = createToolManager(
+                mockMcpManager,
+                mockApprovalManager,
+                mockAllowedToolsProvider,
+                'asks-you',
+                mockAgentEventBus,
+                { alwaysAllow: [] },
+                [
+                    defineTool({
+                        id: 'write_file',
+                        description: 'Write file',
+                        inputSchema: z.object({ path: z.string() }).strict(),
+                        execute,
+                    }),
+                ],
+                mockLogger
+            );
+            const response = {
+                approvalId: 'recorded-approval-id',
+                sessionId: 'session-1',
+                status: ApprovalStatus.CANCELLED,
+                reason: 'timeout',
+                timeoutMs: 120000,
+                ...(message === undefined ? {} : { message }),
+            };
+            mockApprovalManager.requestApprovalDecision = vi.fn().mockResolvedValue(response);
+            mockApprovalManager.recordApprovalResponseRecord = vi
+                .fn()
+                .mockResolvedValue({ status: 'created', response });
+
+            await expect(
+                toolManager.executeTool('write_file', { path: 'src/app.ts' }, 'call-timeout', {
+                    sessionId: 'session-1',
+                })
+            ).rejects.toMatchObject({
+                code: ToolErrorCode.EXECUTION_TIMEOUT,
+                message: `Tool 'write_file' execution timed out after 120000ms${shown}`,
+            });
+            expect(execute).not.toHaveBeenCalled();
+        });
+
         it('applies a cancelled recorded decision as one model-visible terminal result', async () => {
             const execute = vi.fn();
             const toolManager = createToolManager(

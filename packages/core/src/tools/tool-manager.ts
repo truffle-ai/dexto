@@ -1577,7 +1577,7 @@ export class ToolManager {
         ) {
             return `Tool '${toolName}' was not executed because approval timed out${
                 response.timeoutMs !== undefined ? ` after ${response.timeoutMs}ms` : ''
-            }.`;
+            }${response.message ? `: ${response.message}` : ''}.`;
         }
 
         const outcome =
@@ -2306,7 +2306,12 @@ export class ToolManager {
             this.logger.info(
                 `Tool approval timed out for ${toolName}, sessionId: ${sessionId ?? 'global'}`
             );
-            throw ToolError.executionTimeout(toolName, response.timeoutMs ?? 0, sessionId);
+            throw ToolError.executionTimeout(
+                toolName,
+                response.timeoutMs ?? 0,
+                sessionId,
+                response.message
+            );
         }
 
         this.logger.info(
