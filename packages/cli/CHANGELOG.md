@@ -1,5 +1,27 @@
 # dexto
 
+## 3.2.2
+
+### Patch Changes
+
+- cac83e0: Add `dexto apps services propose` to submit an app service request for review in a selected Dexto session.
+- ed3264a: Show versioned operations in apps services and let Project tasks request a specific delegated operation while preserving existing requests.
+- a1e445e: Recognize the optional exportRef field for versioned Project service requests in the CLI tool catalog.
+- 0600141: Find workspace teammates with `dexto messages find`, open a conversation with `dexto messages open`, and search joined channels with `dexto channels search`.
+- Updated dependencies [601d936]
+    - @dexto/core@1.25.5
+    - @dexto/agent-config@1.25.5
+    - @dexto/agent-management@1.25.5
+    - @dexto/analytics@1.25.5
+    - @dexto/client-sdk@1.25.5
+    - @dexto/image-local@1.25.5
+    - @dexto/image-logger-agent@1.25.5
+    - @dexto/storage@1.25.5
+    - @dexto/tui@1.25.5
+    - @dexto/llm@1.25.5
+    - @dexto/cloud-client@1.25.5
+    - @dexto/registry@1.25.5
+
 ## 3.2.1
 
 ### Patch Changes
