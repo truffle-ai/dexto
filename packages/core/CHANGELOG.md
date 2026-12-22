@@ -1,5 +1,12 @@
 # @dexto/core
 
+## 1.25.5
+
+### Patch Changes
+
+- 601d936: Show the host's message to the model when an approval times out, as every other denied or cancelled approval already does.
+    - @dexto/llm@1.25.5
+
 ## 1.25.4
 
 ### Patch Changes

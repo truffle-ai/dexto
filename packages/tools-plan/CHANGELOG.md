@@ -1,5 +1,13 @@
 # @dexto/tools-plan
 
+## 1.25.5
+
+### Patch Changes
+
+- Updated dependencies [601d936]
+    - @dexto/core@1.25.5
+    - @dexto/agent-config@1.25.5
+
 ## 1.25.4
 
 ### Patch Changes
