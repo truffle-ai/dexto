@@ -46,7 +46,7 @@ export const CURATED_MODEL_IDS_BY_PROVIDER: Partial<Record<LLMProvider, string[]
     xai: ['grok-4.3', 'grok-4.20-0309-reasoning', 'grok-4.20-0309-non-reasoning'],
     groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-32b'],
     cohere: ['command-a-03-2025', 'command-r-plus-08-2024', 'command-r-08-2024'],
-    minimax: ['MiniMax-M2.5', 'MiniMax-M2.1', 'MiniMax-M2'],
+    minimax: ['MiniMax-M4', 'MiniMax-M3', 'MiniMax-M2.5', 'MiniMax-M2.1', 'MiniMax-M2'],
     glm: ['glm-4.7', 'glm-4.5'],
     bedrock: [
         'anthropic.claude-sonnet-4-5-20250929-v1:0',
