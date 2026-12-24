@@ -265,6 +265,27 @@ mcpServers:
 
 ---
 
+### Magic Hour
+**Official MCP Server** by Magic Hour
+
+Create and edit AI videos, images, and voiceovers, including image to video, lip sync, face swap, and video translation. Needs a [Magic Hour API key](https://magichour.ai/developer?tab=api-keys). Each creation uses credits from the account that owns the key.
+
+```yaml
+mcpServers:
+  magic-hour:
+    type: http
+    url: https://mcp.magichour.ai/?profile=core
+    headers:
+      Authorization: "Bearer ${MAGIC_HOUR_API_KEY}"
+    timeout: 300000
+```
+
+**Tags:** video, image, audio, generation, lip-sync, face-swap
+
+**Homepage:** [Magic Hour MCP](https://magichour.ai/mcp)
+
+---
+
 ### Sora
 **Official MCP Server** by Truffle AI
 
