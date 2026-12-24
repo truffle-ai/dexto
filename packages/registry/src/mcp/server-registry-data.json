@@ -442,6 +442,27 @@
     "matchIds": ["runway"]
   },
   {
+    "id": "magic-hour",
+    "name": "Magic Hour",
+    "description": "Create and edit AI videos, images, and voiceovers, including image to video, lip sync, face swap, and video translation",
+    "category": "creative",
+    "icon": "🎬",
+    "config": {
+      "type": "http",
+      "url": "https://mcp.magichour.ai/?profile=core",
+      "headers": {
+        "Authorization": "Bearer ${MAGIC_HOUR_API_KEY}"
+      },
+      "timeout": 300000
+    },
+    "tags": ["video", "image", "audio", "generation", "lip-sync", "face-swap"],
+    "isOfficial": true,
+    "isInstalled": false,
+    "author": "Magic Hour",
+    "homepage": "https://magichour.ai/mcp",
+    "matchIds": ["magic-hour", "magic_hour"]
+  },
+  {
     "id": "perplexity",
     "name": "Perplexity",
     "description": "AI-powered search engine for real-time web search and research",
