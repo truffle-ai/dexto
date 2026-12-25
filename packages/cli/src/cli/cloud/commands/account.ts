@@ -99,6 +99,7 @@ export function accountCommands(signIn: SignInFor, creditsUrl: string): readonly
 
     const whoami: Command = {
         path: ['whoami'],
+        examples: ['dexto whoami --json'],
         summary: 'Show who Dexto commands act as: the profile, account, organization and project.',
         async run(context) {
             // Fails on a --project or DEXTO_CLOUD_PROJECT that names none of your Cloud projects.
