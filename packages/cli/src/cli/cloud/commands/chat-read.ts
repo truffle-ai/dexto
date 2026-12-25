@@ -52,15 +52,14 @@ const ChatPageSchema = z
     })
     .passthrough();
 const ChatModelsSchema = z.object({
-    models: z.array(
-        z
-            .object({
-                id: z.string(),
-                name: z.string(),
-                current: z.boolean(),
-                routes: z.array(z.string()),
-            })
-            .passthrough()
+    current: z.object({ sourceId: z.string(), model: z.string() }).nullable(),
+    sources: z.array(
+        z.object({
+            id: z.string(),
+            kind: z.string(),
+            label: z.string().nullable(),
+            models: z.array(z.object({ id: z.string(), name: z.string() }).passthrough()),
+        })
     ),
 });
 
@@ -348,7 +347,7 @@ const history: Command = {
 const models: Command = {
     path: ['chat', 'models'],
     summary:
-        'List the models your chats can run on now and how each can be paid for; current is what a new chat uses. Requires sessions:read.',
+        "List the sources your chats can run on (Dexto credits, a provider key or one of your accounts) with each one's models; current is what a new chat uses. Pass a source as --source. Requires sessions:read.",
     examples: ['dexto chat models', 'dexto chat models --json'],
     async run(context) {
         await requireLoginScopes(context, ['sessions:read']);
@@ -357,11 +356,22 @@ const models: Command = {
             await queryWorkspaceTool(context, 'dexto_chat_models', {}),
             'model list'
         );
-        context.output.list({ data: result.models }, [
-            { header: 'id', value: (model) => model.id },
-            { header: 'name', value: (model) => model.name },
-            { header: 'routes', value: (model) => model.routes.join(', ') },
-            { header: 'current', value: (model) => (model.current ? 'yes' : '') },
+        const { current } = result;
+        const data = result.sources.flatMap(({ id, kind, label, models }) =>
+            models.map((model) => ({
+                ...model,
+                source: id,
+                kind,
+                label,
+                current: current?.sourceId === id && current.model === model.id,
+            }))
+        );
+        context.output.list({ data, current }, [
+            { header: 'source', value: (row) => row.source },
+            { header: 'label', value: (row) => row.label ?? row.kind },
+            { header: 'model', value: (row) => row.id },
+            { header: 'name', value: (row) => row.name },
+            { header: 'current', value: (row) => (row.current ? 'yes' : '') },
         ]);
     },
 };

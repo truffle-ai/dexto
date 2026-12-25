@@ -101,6 +101,24 @@ describe('chat continue', () => {
         expect(JSON.parse(stdout())).toEqual(jsonKeys({ ...accepted, idempotencyKey: 'next-1' }));
     });
 
+    it('switches the source with --source as sourceId', async () => {
+        const { context } = harness('json');
+        query.mockResolvedValueOnce(accepted);
+        await run(context, { model: 'gpt-6.1', source: 'chatgpt_k3f9', 'idempotency-key': 'k' });
+        expect(query.mock.calls[0]?.[2]).toMatchObject({
+            model: 'gpt-6.1',
+            sourceId: 'chatgpt_k3f9',
+        });
+    });
+
+    it('refuses --source without --model before continuing', async () => {
+        const { context } = harness('json');
+        await expect(run(context, { source: 'dexto' })).rejects.toThrow(
+            '--source switches the chat together with --model'
+        );
+        expect(query).not.toHaveBeenCalled();
+    });
+
     it('picks a key when none is given and prints it for a retry', async () => {
         const { context, stdout } = harness('table');
         query.mockResolvedValueOnce(accepted);

@@ -511,10 +511,11 @@ const start: Command = {
     options: {
         title: { type: 'string', valueName: 'TEXT', description: 'Short chat title.' },
         ...MODEL_OPTIONS,
-        route: {
+        source: {
             type: 'string',
-            valueName: 'ROUTE',
-            description: 'Payment route for the chosen model; needs --model.',
+            valueName: 'ID',
+            description:
+                'Source to run on, from dexto chat models: dexto or one of your ChatGPT or Claude accounts (not a provider key). Alone, its own model.',
         },
         agent: {
             type: 'string',
@@ -540,7 +541,7 @@ const start: Command = {
         for (const [option, field] of Object.entries({
             title: 'title',
             model: 'model',
-            route: 'route',
+            source: 'sourceId',
             agent: 'agentId',
             repository: 'repository',
             continues: 'continuesSessionId',
@@ -548,8 +549,6 @@ const start: Command = {
             const value = stringOption(input, option);
             if (value !== undefined) args[field] = value;
         }
-        if (args.route !== undefined && args.model === undefined)
-            throw new UsageError('--route needs --model.');
         await requireLoginScopes(context, ['sessions:write']);
         const raw = await queryWorkspaceTool(context, 'dexto_project_chat_start', args);
         const declined = ChatDeclinedSchema.safeParse(raw);
