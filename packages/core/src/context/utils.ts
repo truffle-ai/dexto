@@ -783,7 +783,8 @@ async function expandBlobsInText(
         return [{ type: 'text', text }];
     }
 
-    const blobRefPattern = /@blob:[a-f0-9-]+/g;
+    // Only a whole id: `@blob:artifact` must not match its leading hex letters (`blob:a`).
+    const blobRefPattern = /@blob:[a-f0-9-]+(?![\w-])/g;
     const matches = [...text.matchAll(blobRefPattern)];
 
     if (matches.length === 0) {
