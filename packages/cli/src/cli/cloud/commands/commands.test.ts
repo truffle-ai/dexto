@@ -143,6 +143,38 @@ describe('cloud secrets, web and data-deletions', () => {
         ]);
     });
 
+    it('says in text and JSON help that --no-promote previews only Sites and Functions', async () => {
+        const terminal = { ...host, runtime: { ...host.runtime, stdoutIsTerminal: true } };
+        expect(await runCloud(terminal, ['cloud', 'deploy', '--help'])).toBe(0);
+        const text = stdout.replace(/\s+/gu, ' ');
+        expect(text).not.toMatch(/^\s*\{/u);
+        stdout = '';
+        expect(await runCloud(host, ['cloud', 'deploy', '--help', '--json'])).toBe(0);
+        expect(JSON.parse(stdout)).toBeTruthy();
+        for (const help of [text, stdout]) {
+            expect(help).toContain('Sites and Functions only');
+            expect(help).toContain('An Agent has no staged preview');
+            expect(help).toContain('--dry-run validates it without creating one');
+        }
+        expect(requests).toHaveLength(0);
+    });
+
+    it('rejects --no-promote for an Agent before making Cloud requests', async () => {
+        const folder = path.dirname(dir);
+        await writeFile(
+            path.join(folder, 'dexto.json'),
+            JSON.stringify({ slug: 'example', agent: { name: 'Example', instructions: 'Help.' } })
+        );
+        for (const flags of [['--no-promote'], ['--no-promote', '--dry-run']]) {
+            stderr = '';
+            expect(await runCloud(host, ['cloud', 'deploy', folder, '--json', ...flags])).toBe(2);
+            expect(JSON.parse(stderr).error.message).toBe(
+                '--no-promote is unavailable for a agent deployment.'
+            );
+        }
+        expect(requests).toHaveLength(0);
+    });
+
     it('rejects a static Agent bundle Site before making Cloud requests', async () => {
         const folder = path.dirname(dir);
         await writeFile(
