@@ -19,12 +19,28 @@ import {
     ANTHROPIC_INTERLEAVED_THINKING_BETA,
     requiresApiKey,
     supportsAnthropicInterleavedThinking,
+    isOpenRouterAnthropicModel,
     type LLMProvider,
 } from '@dexto/llm';
 import { getPrimaryApiKeyEnvVar, resolveApiKeyForProvider } from '../../utils/api-key-resolver.js';
 import { isCodexBaseURL } from '../providers/codex-base-url.js';
 import { HostRetryableModelRequestError } from '../executor/provider-error.js';
 import { findDextoProjectRoot } from '../../utils/execution-context.js';
+import { preserveOpenRouterThinkingBlocks } from '../providers/openrouter-thinking-stream.js';
+
+/**
+ * The fetch an OpenRouter client (`openrouter`, `dexto-nova`) uses. For a Claude model it keeps
+ * each signed thinking block apart in the client's stream accumulator, so the blocks go back to
+ * Anthropic unchanged in a tool loop.
+ */
+function openRouterClientFetch(
+    provider: 'openrouter' | 'dexto-nova',
+    model: string,
+    runtimeFetch: typeof fetch | undefined
+): typeof fetch | undefined {
+    if (!isOpenRouterAnthropicModel(provider, model)) return runtimeFetch;
+    return preserveOpenRouterThinkingBlocks(runtimeFetch ?? globalThis.fetch);
+}
 
 function isLanguageModel(value: unknown): value is LanguageModel {
     if (!value || typeof value !== 'object') return false;
@@ -405,12 +421,13 @@ export async function createVercelModel(
             // Model IDs are in OpenRouter format (e.g., 'anthropic/claude-sonnet-4-5-20250929')
             const orBaseURL = effectiveBaseURL || 'https://openrouter.ai/api/v1';
             const { createOpenRouter } = await import('@openrouter/ai-sdk-provider');
+            const orFetch = openRouterClientFetch('openrouter', model, runtimeFetch);
             const provider = createOpenRouter({
                 apiKey: apiKey ?? '',
                 baseURL: orBaseURL,
                 compatibility: 'strict',
                 ...(runtimeHeaders ? { headers: runtimeHeaders } : {}),
-                ...(runtimeFetch ? { fetch: runtimeFetch } : {}),
+                ...(orFetch ? { fetch: orFetch } : {}),
             });
             const chatModel = provider.chat(model);
             if (!isLanguageModel(chatModel)) {
@@ -498,12 +515,13 @@ export async function createVercelModel(
             // Dexto Gateway accepts OpenRouter's multimodal chat-completions content dialect.
             // The generic OpenAI-compatible provider rejects non-image file parts before sending.
             const { createOpenRouter } = await import('@openrouter/ai-sdk-provider');
+            const gatewayFetch = openRouterClientFetch('dexto-nova', model, runtimeFetch);
             const provider = createOpenRouter({
                 baseURL: dextoBaseURL,
                 compatibility: 'strict',
                 headers,
                 ...(apiKey?.trim() ? { apiKey } : requestAuth ? { apiKey: '' } : {}),
-                ...(runtimeFetch ? { fetch: runtimeFetch } : {}),
+                ...(gatewayFetch ? { fetch: gatewayFetch } : {}),
             });
             const chatModel = provider.chat(model);
             if (!isLanguageModel(chatModel)) {
