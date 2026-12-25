@@ -130,6 +130,24 @@ Contributors execute in ascending priority order (1 → 100+). Lower numbers app
 - **50-100:** File-based documentation
 - **100+:** Additional context and overrides
 
+## Placement
+
+By default a contributor goes in the system prompt. Set `placement: after-history` to send its
+content in a message after the conversation history instead. Use it for content that changes on
+every call, such as the current time: the system prompt comes before the history, so a changing
+system prompt makes the provider's prompt cache miss the whole conversation.
+
+```yaml
+- id: now
+  type: dynamic
+  priority: 10
+  source: date
+  placement: after-history
+```
+
+After-history contributors follow the same priority order among themselves. Their content is
+built for each model call and never stored in the conversation.
+
 ## Use Cases
 
 | Scenario | Recommended Approach |
