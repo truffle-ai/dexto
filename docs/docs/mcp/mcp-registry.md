@@ -44,7 +44,7 @@ mcpServers:
   linear:
     type: stdio
     command: npx
-    args: ["-y", "mcp-remote", "https://mcp.linear.app/sse"]
+    args: ["-y", "mcp-remote", "https://mcp.linear.app/mcp"]
     timeout: 30000
 ```
 
@@ -427,6 +427,26 @@ mcpServers:
 **Requirements:** Node >= 18.0.0
 
 **Homepage:** [GitHub - mcp-hfspace](https://github.com/llmindset/mcp-hfspace)
+
+---
+
+### Depot
+**Official MCP Server** by Depot
+
+Investigate failed CI runs and container builds, read their logs, and check build usage.
+
+```yaml
+mcpServers:
+  depot:
+    type: http
+    url: https://mcp.depot.dev/mcp
+    headers: {}
+    timeout: 30000
+```
+
+**Tags:** ci, builds, docker, logs
+
+**Homepage:** [Depot MCP](https://depot.dev/docs/mcp)
 
 ---
 
