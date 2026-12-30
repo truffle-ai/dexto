@@ -2857,6 +2857,23 @@
     {
       "inputSchema": {
         "properties": {
+          "action": {},
+          "disableAfterRun": {},
+          "dryRun": {},
+          "enabled": {},
+          "idempotencyKey": {},
+          "intervalSeconds": {},
+          "name": {},
+          "script": {},
+          "source": {},
+          "watcherId": {}
+        }
+      },
+      "name": "dexto_watcher"
+    },
+    {
+      "inputSchema": {
+        "properties": {
           "query": {}
         }
       },

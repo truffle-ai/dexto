@@ -50,6 +50,7 @@ const PRINTED_RUN = {
 const listedTools = (createLevel = 'work') =>
     [
         ['dexto_automation_create', 'Create Dexto automation', createLevel],
+        ['dexto_watcher', 'Manage Loop watchers', 'work'],
         ['dexto_automation_update', 'Update Dexto automation', 'work'],
         ['dexto_automation_trigger', 'Trigger Dexto automation', 'work'],
         ['dexto_automation_delete', 'Delete Dexto automation', 'act'],
@@ -761,5 +762,72 @@ describe('dexto loops', () => {
                 message: 'Invalid Dexto Slack destinations input.',
             });
         });
+    });
+    it.each(['create', 'list', 'get', 'update', 'dry-run', 'delete'])(
+        'calls the watcher %s action headlessly',
+        async (verb) => {
+            const body =
+                verb === 'create'
+                    ? {
+                          name: 'Check',
+                          source: { kind: 'loop', automationId: LOOP_ID },
+                          script: '{}',
+                          intervalSeconds: 300,
+                          idempotencyKey: 'same-key',
+                      }
+                    : verb === 'update'
+                      ? { enabled: true }
+                      : null;
+            const target = verb === 'create' || verb === 'list' ? [] : [RUN_ID];
+            replies = [{ watcher: { watcherId: RUN_ID } }];
+            expect(
+                await runCloud(host, [
+                    'loops',
+                    'watchers',
+                    verb,
+                    ...target,
+                    ...(body ? ['--data', JSON.stringify(body)] : []),
+                    '--json',
+                ])
+            ).toBe(0);
+            expect(calls).toEqual([
+                {
+                    name: 'dexto_watcher',
+                    arguments: {
+                        action: verb.replace('-', '_'),
+                        ...body,
+                        ...(target.length ? { watcherId: RUN_ID } : {}),
+                    },
+                },
+            ]);
+            expect(JSON.parse(stdout)).toEqual({ watcher: { watcher_id: RUN_ID } });
+            expect(prompts).toEqual([]);
+        }
+    );
+    it('previews the watcher mutation without testing the detector', async () => {
+        replies = [{ dryRun: true }];
+        expect(
+            await runCloud(host, ['loops', 'watchers', 'delete', RUN_ID, '--dry-run', '--json'])
+        ).toBe(0);
+        expect(calls).toEqual([
+            {
+                name: 'dexto_watcher',
+                arguments: { action: 'delete', watcherId: RUN_ID, dryRun: true },
+            },
+        ]);
+    });
+    it('refuses to override the watcher action through JSON', async () => {
+        expect(
+            await runCloud(host, [
+                'loops',
+                'watchers',
+                'update',
+                RUN_ID,
+                '--data',
+                '{"action":"delete"}',
+                '--json',
+            ])
+        ).toBe(2);
+        expect(calls).toEqual([]);
     });
 });

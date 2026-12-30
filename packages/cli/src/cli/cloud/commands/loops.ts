@@ -201,6 +201,7 @@ async function changeLoop(
     context: CommandContext,
     name:
         | 'dexto_automation_create'
+        | 'dexto_watcher'
         | 'dexto_automation_delete'
         | 'dexto_automation_trigger'
         | 'dexto_automation_update',
@@ -372,7 +373,75 @@ const slackDestinations: Command = {
     },
 };
 
+const watcherActions = {
+    list: 'List private Loop watchers.',
+    get: 'Inspect watcher health.',
+    create: 'Create paused. Supply name, source {kind:"loop",automationId}, script, intervalSeconds and idempotencyKey as JSON. Reuse that key for retries.',
+    update: 'Change watcher fields as JSON. After a successful dry-run, pass {"enabled":true} to enable.',
+    'dry-run':
+        'Test the stored watcher without sending a notification. This is required before enabling.',
+    delete: 'Delete a watcher.',
+};
+
+const watcherCommands = Object.entries(watcherActions).map(([verb, summary]): Command => {
+    const targeted = verb !== 'list' && verb !== 'create';
+    const body = verb === 'create' || verb === 'update';
+    const read = verb === 'list' || verb === 'get';
+    return {
+        path: ['loops', 'watchers', verb],
+        summary,
+        ...(targeted ? { arguments: '<watcher_id>' } : {}),
+        options: {
+            ...(body ? BODY_OPTIONS : {}),
+            ...(!read
+                ? {
+                      ...YES_OPTION,
+                      'dry-run': {
+                          type: 'boolean',
+                          description:
+                              'Preview this call without executing the detector or saving changes.',
+                      },
+                  }
+                : {}),
+        },
+        examples: [
+            `dexto loops watchers ${verb}${targeted ? ' "$WATCHER_ID"' : ''}${body ? ' --file watcher.json' : ''} --json`,
+        ],
+        async run(context, input) {
+            const fields = body ? await readLoopBody(context, input) : {};
+            if (['action', 'watcherId', 'dryRun', 'confirm'].some((key) => key in fields))
+                throw new UsageError(
+                    'Supply only watcher settings in the JSON body. Pass the watcher ID as an argument.'
+                );
+            const call = {
+                ...fields,
+                action: verb === 'dry-run' ? 'dry_run' : verb,
+                ...(targeted ? { watcherId: argument(input, 0, 'watcher_id') } : {}),
+            };
+            await requireLoginScopes(
+                context,
+                read ? ['automations:read'] : ['automations:read', 'automations:write']
+            );
+            const preview = !read && flag(input, 'dry-run');
+            const result =
+                read || preview
+                    ? await queryWorkspaceTool(context, 'dexto_watcher', {
+                          ...call,
+                          ...(preview ? { dryRun: true } : {}),
+                      })
+                    : await changeLoop(
+                          context,
+                          'dexto_watcher',
+                          call,
+                          `Watcher: ${verb}`,
+                          flag(input, 'yes')
+                      );
+            context.output.record(result);
+        },
+    };
+});
 export const loopCommands: readonly Command[] = [
+    ...watcherCommands,
     list,
     get,
     create,
