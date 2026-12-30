@@ -165,7 +165,7 @@
     "config": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "mcp-remote", "https://mcp.linear.app/sse"],
+      "args": ["-y", "mcp-remote", "https://mcp.linear.app/mcp"],
       "timeout": 30000
     },
     "tags": ["linear", "tasks", "projects"],
@@ -627,5 +627,24 @@
     "author": "CoinGecko",
     "homepage": "https://docs.coingecko.com/docs/mcp-server",
     "matchIds": ["coingecko"]
+  },
+  {
+    "id": "depot",
+    "name": "Depot",
+    "description": "Investigate failed CI runs and container builds, read their logs, and check build usage",
+    "category": "development",
+    "icon": "🏗️",
+    "config": {
+      "type": "http",
+      "url": "https://mcp.depot.dev/mcp",
+      "headers": {},
+      "timeout": 30000
+    },
+    "tags": ["ci", "builds", "docker", "logs"],
+    "isOfficial": true,
+    "isInstalled": false,
+    "author": "Depot",
+    "homepage": "https://depot.dev/docs/mcp",
+    "matchIds": ["depot"]
   }
 ]
