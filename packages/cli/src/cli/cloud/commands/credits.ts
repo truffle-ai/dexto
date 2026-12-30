@@ -58,12 +58,12 @@ function show(context: CommandContext, checkout: Checkout, stream: boolean): voi
     if (context.output.json && stream) context.runtime.writeOutput(`${safeJson(checkout, 0)}\n`);
     else context.output.result(checkout, showText(checkout));
 }
-/** Why a top-up ended unpaid: its link can't be paid again, so the next step is a new top-up. */
+/** Why the wait for a top-up ended. A payment on an expired link may still be credited later. */
 function endedFailure(checkout: Checkout): CommandFailure {
     return new CommandFailure(
         'failed',
         checkout.status === 'expired'
-            ? 'topup_expired: rerun to get a new link.'
+            ? 'topup_expired: This top-up link is no longer offered. If you paid on it, the credits are added once the payment goes through. Check the balance before starting another top-up.'
             : `Top-up failed${checkout.lastFailureReason ? `: ${checkout.lastFailureReason}` : ''}. Its checkout link can't be used again; start a new top-up for a new link.`,
         null
     );

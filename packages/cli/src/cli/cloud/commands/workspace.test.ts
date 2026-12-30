@@ -384,7 +384,8 @@ describe('dexto workspace', () => {
         expect(JSON.parse(stdout)).toMatchObject({ status: 'expired' });
         expect(JSON.parse(stderr).error).toMatchObject({
             code: 'failed',
-            message: expect.stringContaining('topup_expired'),
+            message:
+                'topup_expired: This top-up link is no longer offered. If you paid on it, the credits are added once the payment goes through. Check the balance before starting another top-up.',
         });
         expect(JSON.parse(stderr).error).not.toHaveProperty('fix');
     });
