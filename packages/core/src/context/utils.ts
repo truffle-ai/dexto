@@ -1,4 +1,5 @@
 import {
+    type AssistantMessage,
     InternalMessage,
     TextPart,
     ImagePart,
@@ -2276,8 +2277,45 @@ export function filterCompacted(history: readonly InternalMessage[]): InternalMe
 }
 
 /**
- * The cleanup the model sees after filterCompacted(): drops incomplete assistant outputs and the
- * tool results they called, and replaces pruned tool results with their placeholder.
+ * Ends the text of a stopped reply the model reads. It doesn't say who stopped it, and leaves it to
+ * the next message whether the old work goes on.
+ */
+export const STOPPED_REPLY_MARK =
+    '[This reply was stopped here, before it was finished. Follow the next message. Only continue this reply if that message asks for it.]';
+
+/**
+ * A stopped reply as the model reads it: the text that was written, then the mark. Its reasoning
+ * and tool calls may be half-written, so they are left out. Null when it has no text, or when a
+ * later reply answers the same message, which then takes its place.
+ */
+function stoppedReplyForModel(
+    history: readonly InternalMessage[],
+    index: number
+): AssistantMessage | null {
+    const message = history[index];
+    if (message?.role !== 'assistant' || message.assistantOutput.status !== 'stopped') return null;
+    const { reason } = message.assistantOutput;
+    if (reason !== 'cancelled' && reason !== 'user_stopped') return null;
+    const text = (message.content ?? []).filter((part) => part.type === 'text');
+    if (text.every((part) => part.text.trim() === '')) return null;
+    const next = history
+        .slice(index + 1)
+        .find((later) => later.role === 'user' || later.role === 'assistant');
+    if (next?.role === 'assistant') return null;
+
+    const {
+        reasoning: _reasoning,
+        reasoningMetadata: _reasoningMetadata,
+        toolCalls: _toolCalls,
+        ...rest
+    } = message;
+    return { ...rest, content: [...text, { type: 'text', text: STOPPED_REPLY_MARK }] };
+}
+
+/**
+ * The cleanup the model sees after filterCompacted(): reduces a stopped reply to its text, drops
+ * other incomplete assistant outputs and the tool results they called, and replaces pruned tool
+ * results with their placeholder.
  */
 export function prepareModelVisibleMessages(history: readonly InternalMessage[]): {
     messages: InternalMessage[];
@@ -2287,13 +2325,16 @@ export function prepareModelVisibleMessages(history: readonly InternalMessage[])
     prunedToolCount: number;
 } {
     const visibleToolCallIds = new Set<string>();
-    const visible = history.filter((message) => {
-        if (message.role !== 'assistant') return true;
-        if (message.assistantOutput.status !== 'complete') return false;
+    const visible = history.flatMap((message, index): InternalMessage[] => {
+        if (message.role !== 'assistant') return [message];
+        if (message.assistantOutput.status !== 'complete') {
+            const stopped = stoppedReplyForModel(history, index);
+            return stopped === null ? [] : [stopped];
+        }
         for (const toolCall of message.toolCalls ?? []) {
             visibleToolCallIds.add(toolCall.id);
         }
-        return true;
+        return [message];
     });
     const withToolResults = visible.filter(
         (message) => message.role !== 'tool' || visibleToolCallIds.has(message.toolCallId)

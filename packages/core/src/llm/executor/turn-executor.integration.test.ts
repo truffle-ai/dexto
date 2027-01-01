@@ -6939,4 +6939,168 @@ describe('TurnExecutor Integration Tests', () => {
             expect(formattedJson).not.toContain('Message 1 before summary');
         });
     });
+
+    describe('The message after a stopped reply', () => {
+        type StreamEvent = { type: string; [key: string]: unknown };
+
+        /** A reply that streams `events`, then is stopped as the AI SDK ends an aborted stream. */
+        function stoppedStream(events: StreamEvent[], controller: AbortController) {
+            return {
+                fullStream: (async function* () {
+                    yield* events;
+                    controller.abort();
+                    yield { type: 'abort' };
+                })(),
+            } as unknown as ReturnType<typeof streamText>;
+        }
+
+        /** Runs the person's next message and returns the messages that request carried. */
+        async function messagesOfNextRequest(text: string): Promise<ModelMessage[]> {
+            const before = vi.mocked(streamText).mock.calls.length;
+            await contextManager.addUserMessage([{ type: 'text', text }]);
+            await createExecutorWithContext(contextManager).execute({ mcpManager }, true);
+            expect(vi.mocked(streamText).mock.calls).toHaveLength(before + 1);
+            return vi.mocked(streamText).mock.calls[before]?.[0].messages ?? [];
+        }
+
+        it('carries the text the person already saw', async () => {
+            const controller = new AbortController();
+            vi.mocked(streamText).mockImplementationOnce(() =>
+                stoppedStream([{ type: 'text-delta', text: 'Once upon a' }], controller)
+            );
+            await contextManager.addUserMessage([{ type: 'text', text: 'Tell me a story' }]);
+            const stopped = await createExecutorWithContext(
+                contextManager,
+                controller.signal
+            ).execute({ mcpManager }, true);
+            expect(stopped.finishReason).toBe('cancelled');
+
+            const messages = await messagesOfNextRequest('Go on');
+
+            expect(
+                messages.map((message) => message.role).filter((role) => role !== 'system')
+            ).toEqual(['user', 'assistant', 'user']);
+            expect(
+                JSON.stringify(messages.find((message) => message.role === 'assistant'))
+            ).toContain('Once upon a');
+        });
+
+        it.each(['Go on', 'Do something else: what is 2 + 2?'])(
+            'leaves it to the next message whether the old work goes on: %s',
+            async (next) => {
+                const controller = new AbortController();
+                vi.mocked(streamText).mockImplementationOnce(() =>
+                    stoppedStream([{ type: 'text-delta', text: 'Once upon a' }], controller)
+                );
+                await contextManager.addUserMessage([{ type: 'text', text: 'Tell me a story' }]);
+                await createExecutorWithContext(contextManager, controller.signal).execute(
+                    { mcpManager },
+                    true
+                );
+
+                const messages = await messagesOfNextRequest(next);
+
+                // The mark closes the old reply, and the person's words come last, unchanged.
+                const reply = JSON.stringify(messages.at(-2));
+                expect(reply).toContain('Once upon a');
+                expect(reply).toContain('Follow the next message.');
+                expect(reply).toContain('Only continue this reply if that message asks for it.');
+                expect(messages.at(-1)?.role).toBe('user');
+                expect(JSON.stringify(messages.at(-1))).toContain(next);
+                expect(JSON.stringify(messages.at(-1))).not.toContain('stopped here');
+            }
+        );
+
+        it('carries the text without the reasoning and the tool call it was writing', async () => {
+            const controller = new AbortController();
+            vi.mocked(streamText).mockImplementationOnce(() =>
+                stoppedStream(
+                    [
+                        { type: 'reasoning-delta', text: 'Half a thought' },
+                        { type: 'text-delta', text: 'Let me look' },
+                        {
+                            type: 'tool-call',
+                            toolCallId: 'call-never-ran',
+                            toolName: 'look_up',
+                            input: { query: 'weather' },
+                        },
+                    ],
+                    controller
+                )
+            );
+            await contextManager.addUserMessage([{ type: 'text', text: 'Weather?' }]);
+            await createExecutorWithContext(contextManager, controller.signal).execute(
+                { mcpManager },
+                true
+            );
+
+            const request = JSON.stringify(await messagesOfNextRequest('Go on'));
+
+            expect(request).toContain('Let me look');
+            expect(request).not.toContain('Half a thought');
+            expect(request).not.toContain('call-never-ran');
+        });
+
+        it('keeps a tool step that finished before the stop', async () => {
+            const controller = new AbortController();
+            toolManager.addTools([
+                defineTool({
+                    id: 'look_up',
+                    description: 'Looks something up',
+                    inputSchema: z.object({ query: z.string() }).strict(),
+                    execute: vi.fn().mockResolvedValue({ answer: 'sunny' }),
+                }),
+            ]);
+            vi.mocked(streamText)
+                .mockImplementationOnce(
+                    () =>
+                        createMockStream({
+                            finishReason: 'tool-calls',
+                            toolCalls: [
+                                {
+                                    toolCallId: 'call-finished',
+                                    toolName: 'look_up',
+                                    args: { query: 'weather' },
+                                },
+                            ],
+                        }) as unknown as ReturnType<typeof streamText>
+                )
+                .mockImplementationOnce(() =>
+                    stoppedStream([{ type: 'text-delta', text: 'It is' }], controller)
+                );
+            await contextManager.addUserMessage([{ type: 'text', text: 'Weather?' }]);
+            await createExecutorWithContext(contextManager, controller.signal).execute(
+                { mcpManager },
+                true
+            );
+
+            const request = JSON.stringify(await messagesOfNextRequest('Go on'));
+
+            expect(request).toContain('call-finished');
+            expect(request).toContain('sunny');
+        });
+
+        it('leaves out a reply cut off by an error', async () => {
+            vi.mocked(streamText).mockImplementationOnce(
+                () =>
+                    ({
+                        fullStream: (async function* () {
+                            yield { type: 'text-delta', text: 'Cut off by an error' };
+                            throw new Error('provider failed');
+                        })(),
+                    }) as unknown as ReturnType<typeof streamText>
+            );
+            await contextManager.addUserMessage([{ type: 'text', text: 'Hello' }]);
+            await expect(
+                createExecutorWithContext(contextManager).execute({ mcpManager }, true)
+            ).rejects.toThrow();
+            expect(JSON.stringify(await contextManager.getHistory())).toContain(
+                'Cut off by an error'
+            );
+
+            const request = JSON.stringify(await messagesOfNextRequest('Again'));
+
+            expect(request).not.toContain('Cut off by an error');
+        });
+    });
 });
