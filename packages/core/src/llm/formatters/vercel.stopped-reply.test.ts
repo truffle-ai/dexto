@@ -8,13 +8,13 @@ import { createGroq } from '@ai-sdk/groq';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { createXai } from '@ai-sdk/xai';
+import type { LLMProvider } from '@dexto/llm';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { generateText, type LanguageModel } from 'ai';
 import { describe, expect, it } from 'vitest';
 import type { InternalMessage } from '../../context/types.js';
 import { prepareModelVisibleMessages, STOPPED_REPLY_MARK } from '../../context/utils.js';
 import { createMockLogger } from '../../logger/v2/test-utils.js';
-import type { LLMProvider } from '../types.js';
 import { VercelMessageFormatter } from './vercel.js';
 
 const AT_THE_NETWORK = 'request reached the network stub';
@@ -37,7 +37,12 @@ const routes: [string, LLMProvider, (fetch: typeof globalThis.fetch) => Language
         (fetch) =>
             createOpenAICompatible({ ...key, baseURL: 'https://x.test', name: 'x', fetch })('m'),
     ],
-    ['OpenRouter', 'openrouter', (fetch) => createOpenRouter({ ...key, fetch }).chat('m')],
+    [
+        'OpenRouter',
+        'openrouter',
+        // Its metadata type allows undefined, which LanguageModel's doesn't.
+        (fetch) => createOpenRouter({ ...key, fetch }).chat('m') as LanguageModel,
+    ],
     ['Anthropic', 'anthropic', (fetch) => createAnthropic({ ...key, fetch })('m')],
     ['Google', 'google', (fetch) => createGoogleGenerativeAI({ ...key, fetch })('m')],
     ['Vertex', 'vertex', (fetch) => createVertex({ ...vertexSettings, fetch })('m')],
