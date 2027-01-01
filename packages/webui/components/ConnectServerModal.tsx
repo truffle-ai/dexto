@@ -237,7 +237,7 @@ export default function ConnectServerModal({
                     .map((s) => s.trim())
                     .filter(Boolean),
                 env: envToRecord(envPairs),
-                timeout: 30000,
+                timeout: initialConfig?.timeout ?? 30000,
                 connectionMode: 'lenient',
             };
         } else if (serverType === 'sse') {
@@ -245,7 +245,7 @@ export default function ConnectServerModal({
                 type: 'sse',
                 url: url.trim(),
                 headers: headerPairs.length ? headersToRecord(headerPairs) : {},
-                timeout: 30000,
+                timeout: initialConfig?.timeout ?? 30000,
                 connectionMode: 'lenient',
             };
         } else {
@@ -253,7 +253,7 @@ export default function ConnectServerModal({
                 type: 'http',
                 url: url.trim(),
                 headers: headerPairs.length ? headersToRecord(headerPairs) : {},
-                timeout: 30000,
+                timeout: initialConfig?.timeout ?? 30000,
                 connectionMode: 'lenient',
             };
         }
