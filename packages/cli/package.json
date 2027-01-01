@@ -22,7 +22,7 @@
   "bugs": {
     "url": "https://github.com/truffle-ai/dexto/issues"
   },
-  "version": "3.2.1",
+  "version": "3.2.2",
   "engines": {
     "node": "^20.18.1 || >=22.2.0"
   },
