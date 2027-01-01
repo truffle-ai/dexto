@@ -6985,6 +6985,32 @@ describe('TurnExecutor Integration Tests', () => {
             ).toContain('Once upon a');
         });
 
+        it.each(['Go on', 'Do something else: what is 2 + 2?'])(
+            'leaves it to the next message whether the old work goes on: %s',
+            async (next) => {
+                const controller = new AbortController();
+                vi.mocked(streamText).mockImplementationOnce(() =>
+                    stoppedStream([{ type: 'text-delta', text: 'Once upon a' }], controller)
+                );
+                await contextManager.addUserMessage([{ type: 'text', text: 'Tell me a story' }]);
+                await createExecutorWithContext(contextManager, controller.signal).execute(
+                    { mcpManager },
+                    true
+                );
+
+                const messages = await messagesOfNextRequest(next);
+
+                // The mark closes the old reply, and the person's words come last, unchanged.
+                const reply = JSON.stringify(messages.at(-2));
+                expect(reply).toContain('Once upon a');
+                expect(reply).toContain('Follow the next message.');
+                expect(reply).toContain('Only continue this reply if that message asks for it.');
+                expect(messages.at(-1)?.role).toBe('user');
+                expect(JSON.stringify(messages.at(-1))).toContain(next);
+                expect(JSON.stringify(messages.at(-1))).not.toContain('stopped here');
+            }
+        );
+
         it('carries the text without the reasoning and the tool call it was writing', async () => {
             const controller = new AbortController();
             vi.mocked(streamText).mockImplementationOnce(() =>
