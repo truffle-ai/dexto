@@ -1,5 +1,13 @@
 # @dexto/core
 
+## 1.25.5
+
+### Patch Changes
+
+- 601d936: Show the host's message to the model when an approval times out, as every other denied or cancelled approval already does.
+- 82bb11d: After a reply is stopped, the next request carries the text that was already written, with a note that it was stopped. Before, the model didn't know it. Replies cut off by an error are still left out.
+    - @dexto/llm@1.25.5
+
 ## 1.25.4
 
 ### Patch Changes
